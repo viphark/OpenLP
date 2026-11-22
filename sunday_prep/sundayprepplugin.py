@@ -15,7 +15,10 @@ from openlp.core.lib.ui import create_action
 from openlp.core.state import State
 from openlp.core.ui.icons import UiIcons
 
-from .lib.builder import SUB_FOLDERS, SundayPrepBuilder
+from .lib.builder import SUB_FOLDERS, Report, SundayPrepBuilder
+
+NEW_SONGS_FOLDER = 'New songs'
+LIBRARY_REPORT_FILE = 'Song library check.txt'
 
 # Use whichever Qt binding OpenLP itself loaded: PyQt5 in OpenLP 3.1.x, PySide6 in newer versions.
 if 'PySide6' in sys.modules:
@@ -25,7 +28,7 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.0.0'
+__version__ = '1.1.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -60,6 +63,15 @@ class SundayPrepPlugin(Plugin):
                                           statustip=translate('SundayPrep', 'Fill announcements, sermon and closing '
                                                                             'loop from the Sunday folder.'),
                                           triggers=self.on_prepare))
+        self.menu.addAction(create_action(self.menu, 'sundayPrepAddSong',
+                                          text=translate('SundayPrep', 'Add song from text...'),
+                                          statustip=translate('SundayPrep', 'Paste lyrics (e.g. from a photo via '
+                                                                            'Google Lens) to add a new song.'),
+                                          triggers=self.on_add_song))
+        self.menu.addAction(create_action(self.menu, 'sundayPrepCheckSongs',
+                                          text=translate('SundayPrep', 'Check song library'),
+                                          statustip=translate('SundayPrep', 'List songs that need tidying up.'),
+                                          triggers=self.on_check_library))
         self.menu.addSeparator()
         self.menu.addAction(create_action(self.menu, 'sundayPrepFolder',
                                           text=translate('SundayPrep', 'Choose Sunday folder...'),
@@ -84,7 +96,8 @@ class SundayPrepPlugin(Plugin):
     def about():
         return translate('SundayPrep', '<strong>Sunday Prep</strong><br />Fills the walk-in announcement loop, '
                                        'the sermon slides and the closing loop from a shared folder, so the service '
-                                       'is ready with one click: Tools &gt; Sunday Prep &gt; Prepare this Sunday.')
+                                       'is ready with one click: Tools &gt; Sunday Prep &gt; Prepare this Sunday. '
+                                       'Also adds songs from pasted text and checks the song library.')
 
     def set_plugin_text_strings(self):
         self.text_strings[StringContent.Name] = {
@@ -112,6 +125,7 @@ class SundayPrepPlugin(Plugin):
         from .lib.openlp_items import make_image_item, make_pdf_item
         builder = SundayPrepBuilder(self.service_manager, make_image_item, make_pdf_item)
         report = builder.run(folder, self.settings.value(DELAY_KEY))
+        self._import_new_songs(folder, report)
         log.info('Sunday Prep report:\n%s', report.text)
         box = QtWidgets.QMessageBox.warning if report.warnings else QtWidgets.QMessageBox.information
         box(self.main_window, translate('SundayPrep', 'Sunday Prep'), report.text)
@@ -123,7 +137,7 @@ class SundayPrepPlugin(Plugin):
         if not chosen:
             return None
         folder = Path(chosen)
-        for name in SUB_FOLDERS:
+        for name in SUB_FOLDERS + [NEW_SONGS_FOLDER]:
             try:
                 (folder / name).mkdir(exist_ok=True)
             except OSError:
@@ -138,6 +152,50 @@ class SundayPrepPlugin(Plugin):
             int(self.settings.value(DELAY_KEY)), 2, 120, 1)
         if ok:
             self.settings.setValue(DELAY_KEY, value)
+
+    def _import_new_songs(self, folder, report: Report):
+        """Add any song text files from the New songs folder to the library."""
+        try:
+            from .lib.openlp_songs import import_new_songs
+            done, warnings = import_new_songs(folder / NEW_SONGS_FOLDER)
+        except Exception as error:
+            done, warnings = [], [f'New songs: could not be checked ({error}).']
+        report.done.extend(done)
+        report.warnings.extend(warnings)
+
+    def on_add_song(self):
+        from .lib.openlp_songs import check_songs_available, save_song, songs_with_title
+        from .lib.ui import AddSongDialog
+        try:
+            check_songs_available()
+        except Exception as error:
+            QtWidgets.QMessageBox.warning(self.main_window, translate('SundayPrep', 'Add song'), str(error))
+            return
+        dialog = AddSongDialog(self.main_window, songs_with_title, save_song)
+        if dialog.exec() and dialog.saved_title:
+            QtWidgets.QMessageBox.information(
+                self.main_window, translate('SundayPrep', 'Add song'),
+                f'"{dialog.saved_title}" was added to the song library.\n\nFind it in the Songs list to check '
+                f'the slides, or add it to the service.')
+
+    def on_check_library(self):
+        from .lib.library_check import check_library
+        from .lib.openlp_songs import load_library
+        from .lib.ui import ReportDialog
+        try:
+            report = check_library(load_library())
+        except Exception as error:
+            QtWidgets.QMessageBox.warning(self.main_window, translate('SundayPrep', 'Check song library'), str(error))
+            return
+        saved_to = None
+        folder = self._folder()
+        if folder and folder.is_dir():
+            try:
+                (folder / LIBRARY_REPORT_FILE).write_text(report.text, encoding='utf-8')
+                saved_to = folder / LIBRARY_REPORT_FILE
+            except OSError:
+                log.exception('Could not save the library report')
+        ReportDialog(self.main_window, translate('SundayPrep', 'Song library check'), report.text, saved_to).exec()
 
     def _folder(self):
         value = self.settings.value(FOLDER_KEY)

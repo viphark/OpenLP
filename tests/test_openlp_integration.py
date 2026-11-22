@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -87,7 +88,8 @@ def test_tools_menu(installed_plugin, qapp):
     tools = QtWidgets.QMenu()
     installed_plugin.add_tools_menu_item(tools)
     texts = [a.text() for a in installed_plugin.menu.actions() if a.text()]
-    assert texts == ['Prepare this Sunday', 'Choose Sunday folder...', 'Set loop timing...']
+    assert texts == ['Prepare this Sunday', 'Add song from text...', 'Check song library',
+                     'Choose Sunday folder...', 'Set loop timing...']
     assert not installed_plugin.menu.menuAction().isVisible()
 
 
@@ -184,3 +186,110 @@ def test_pdf_goes_through_openlps_real_presentation_code(tmp_path, registry, qap
     assert item.title == 'Sunday Prep: Sermon (Hope.pdf)'
     assert item.processor == 'Pdf'
     assert len(item.slides) == 2
+
+
+# ----- songs ---------------------------------------------------------------------------------------------------------
+
+LENS_TEXT = """Goodness Of God
+
+Verse 1
+G            C          G
+I love You Lord
+For Your mercy never fails me
+
+Chorus
+All my life You have been faithful
+All my life You have been so so good
+
+Verse 2
+I love Your voice
+
+Chorus
+"""
+
+
+@pytest.fixture
+def songs_db(registry):
+    from openlp.core.db.manager import DBManager
+    from openlp.plugins.songs.lib.db import init_schema
+    manager = DBManager('songs', init_schema)
+    songs = SimpleNamespace(manager=manager, is_active=lambda: True)
+    registry.register('plugin_manager', _plugin_manager(songs=songs))
+    registry.register_function('songs_load_list', lambda: None)
+    return manager
+
+
+def test_save_song_into_real_library(songs_db):
+    from openlp.plugins.songs.lib.db import Song
+    from openlp.plugins.songs.lib.openlyricsxml import SongXML
+    from sunday_prep.lib.lyrics import parse_lyrics
+    from sunday_prep.lib.openlp_songs import save_song, songs_with_title
+
+    song_id = save_song(parse_lyrics(LENS_TEXT))
+    song = songs_db.get_object(Song, song_id)
+    assert song.title == 'Goodness Of God'
+    assert song.verse_order == 'v1 c1 v2 c1'
+    verses = [(a['type'] + a['label'], text) for a, text in SongXML().get_verses(song.lyrics)]
+    assert verses == [('v1', 'I love You Lord\nFor Your mercy never fails me'),
+                      ('c1', 'All my life You have been faithful\nAll my life You have been so so good'),
+                      ('v2', 'I love Your voice')]
+    assert 'G' not in song.search_lyrics.split()  # chord line didn't make it into the lyrics
+    assert 'Sunday Prep' in song.comments
+    # Duplicate detection ignores case and punctuation, like OpenLP's own search
+    assert songs_with_title('goodness of god!') == ['Goodness Of God']
+    assert songs_with_title('Goodness') == []
+
+
+def test_library_check_on_real_library(songs_db):
+    from sunday_prep.lib.library_check import check_library
+    from sunday_prep.lib.lyrics import parse_lyrics
+    from sunday_prep.lib.openlp_songs import load_library, save_song
+    save_song(parse_lyrics(LENS_TEXT))
+    songs = load_library()
+    assert [s.title for s in songs] == ['Goodness Of God']
+    assert songs[0].verses[0][0] == 'v1' and songs[0].verse_order == 'v1 c1 v2 c1'
+    problems = check_library(songs).problems['Goodness Of God']
+    assert any('CCLI' in p for p in problems)
+    assert not any('verse order' in p.lower() for p in problems)
+
+
+def test_new_songs_folder(songs_db, tmp_path):
+    from sunday_prep.lib.openlp_songs import import_new_songs
+    folder = tmp_path / 'New songs'
+    folder.mkdir()
+    (folder / 'goodness.txt').write_text(LENS_TEXT, encoding='utf-8')
+    (folder / 'Way Maker.txt').write_text('Verse 1\nYou are here\n\nChorus\nWay maker', encoding='utf-16')
+    done, warnings = import_new_songs(folder)
+    assert len(done) == 2 and warnings == []
+    assert sorted(p.name for p in (folder / 'Imported').iterdir()) == ['Way Maker.txt', 'goodness.txt']
+    # Title taken from the file name when the text has none
+    from sunday_prep.lib.openlp_songs import songs_with_title
+    assert songs_with_title('Way Maker') == ['Way Maker']
+    # Same song again is not imported twice
+    (folder / 'again.txt').write_text(LENS_TEXT, encoding='utf-8')
+    done, warnings = import_new_songs(folder)
+    assert done == [] and 'already in the library' in warnings[0]
+    assert (folder / 'again.txt').exists()
+
+
+def test_add_song_dialog(qapp, registry):
+    from sunday_prep.lib.ui import AddSongDialog
+    saved = []
+    dialog = AddSongDialog(None, lambda title: [], saved.append)
+    assert not dialog.add_button.isEnabled()
+    dialog.text_edit.setPlainText(LENS_TEXT)
+    assert dialog.title_edit.text() == 'Goodness Of God'
+    assert 'Order: V1 C1 V2 C1' in dialog.preview.toPlainText()
+    assert 'chord' in dialog.notes_label.text()
+    dialog.title_edit.setText('Goodness of God')
+    dialog._title_edited('Goodness of God')
+    dialog.on_add()
+    assert saved and saved[0].title == 'Goodness of God'
+    assert dialog.saved_title == 'Goodness of God'
+
+
+def test_songs_plugin_switched_off(registry):
+    from sunday_prep.lib.openlp_songs import SongsUnavailable, check_songs_available
+    registry.register('plugin_manager', _plugin_manager(songs=SimpleNamespace(manager=None, is_active=lambda: False)))
+    with pytest.raises(SongsUnavailable, match='Manage Plugins'):
+        check_songs_available()

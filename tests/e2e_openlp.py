@@ -32,7 +32,7 @@ shutil.rmtree(work, ignore_errors=True)
 data = work / 'Data'
 sunday = work / 'Sunday'
 template_images = work / 'template-images'
-for folder in (data, sunday / 'Announcements', sunday / 'Sermon', template_images):
+for folder in (data, sunday / 'Announcements', sunday / 'Sermon', sunday / 'New songs', template_images):
     folder.mkdir(parents=True)
 
 # 1. Install the plugin exactly as the guide says
@@ -63,6 +63,26 @@ def pdf(path, pages):
 png(sunday / 'Announcements' / '1 Youth camp.png', 'orange')
 png(sunday / 'Announcements' / '2 Picnic.png', 'green')
 pdf(sunday / 'Sermon' / 'Hope.pdf', 3)
+# A new song, as the worship leader would save it (SongSelect-style text)
+(sunday / 'New songs' / 'way maker.txt').write_text(
+    'Way Maker\n\nVerse 1\nYou are here moving in our midst\n\nChorus\nWay maker miracle worker\n'
+    'Promise keeper\n\nVerse 2\nYou are here touching every heart\n\nChorus\n\n'
+    'CCLI Song # 7115744\nOsinachi Kalu Okoro Egbu\n\u00a9 2016 Integrity Music Europe\n', encoding='utf-8')
+PASTED = '''Goodness Of God
+
+Verse 1
+G            C          G
+I love You Lord
+For Your mercy never fails me
+
+Chorus
+All my life You have been faithful (x2)
+
+Bridge
+Your goodness is running after me
+
+Chorus
+'''
 for name in ('Welcome to Sunday', 'Tithes & Offerings', 'Communion'):
     png(template_images / f'{name}.png', 'navy')
 
@@ -153,6 +173,45 @@ def scenario():
         ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Announcements'))
         result['reopened_loop'] = [ann.auto_play_slides_loop, ann.timed_slide_interval]
 
+        # ----- Songs -----
+        songs_plugin = registry.get('plugin_manager').get_plugin_by_name('songs')
+        songs_media = songs_plugin.media_item
+
+        def song_slides(title_word):
+            hits = songs_media.search(title_word, False)
+            if not hits:
+                return None
+            list_item = songs_media.create_item_from_id(hits[0][0])
+            item = songs_media.build_service_item(list_item)
+            return [hits[0][1], [frame.get('verse', '') for frame in item.slides]]
+
+        result['new_songs_folder'] = {
+            'slides': song_slides('way maker'),
+            'moved_to_imported': (sunday / 'New songs' / 'Imported' / 'way maker.txt').is_file(),
+            'summary_mentions_it': 'New song added: "Way Maker"' in (result['first_run_message'] or ''),
+        }
+
+        # "Add song from text": paste into the real dialog and press Add
+        import contrib.plugins.sunday_prep.lib.ui as ui
+
+        def fake_exec(dialog):
+            dialog.text_edit.setPlainText(PASTED)
+            result['dialog_preview'] = dialog.preview.toPlainText()
+            dialog.on_add()
+            return 1
+        ui.AddSongDialog.exec = fake_exec
+        plugin.on_add_song()
+        result['pasted_song'] = song_slides('goodness')
+        result['add_song_message'] = messages[-1][2]
+
+        # Check song library
+        reports = []
+        ui.ReportDialog.exec = lambda dialog: reports.append(dialog.findChild(QtWidgets.QPlainTextEdit)
+                                                             .toPlainText()) or 1
+        plugin.on_check_library()
+        result['library_report'] = reports[0] if reports else None
+        result['library_report_saved'] = (sunday / 'Song library check.txt').is_file()
+
         # Send the announcements live, the way double-clicking it on Sunday does: does it start looping by itself?
         live = registry.get('live_controller')
         index = next(i for i, e in enumerate(sm.service_items) if e['service_item'].title.endswith('Announcements'))
@@ -171,7 +230,9 @@ def scenario():
             result['messages'] = messages
             (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
             ok = (result['live_auto_loop'][0] and result['advanced_by_itself'] and
-                  result['reopened_loop'] == [True, 7] and result['sermon'][2] == 3)
+                  result['reopened_loop'] == [True, 7] and result['sermon'][2] == 3 and
+                  result['new_songs_folder']['slides'] is not None and result['pasted_song'] is not None and
+                  result['library_report_saved'])
             os._exit(0 if ok else 2)
 
         QtCore.QTimer.singleShot(1500, check_live)

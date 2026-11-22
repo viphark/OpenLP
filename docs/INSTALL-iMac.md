@@ -33,6 +33,7 @@ Sunday Prep creates these folders inside it for you (step 5):
 | `Announcements` | Announcement images (PNG or JPG, e.g. from Canva). Number them to set the order: `1 Youth camp.png`, `2 Picnic.png` | Walk-in loop |
 | `Sermon` | This week's sermon slides **as a PDF** (in PowerPoint or Keynote: File → Export → PDF) | Sermon slides |
 | `Closing` | Optional. Images for a looping closing slide | Closing loop |
+| `New songs` | Optional. New songs as `.txt` files (e.g. SongSelect text downloads) | Added to the song library |
 
 Old announcements: just delete or move them out of the folder. Whatever is in the folder is what shows.
 
@@ -85,10 +86,39 @@ Don't rename them: if the title no longer starts with "Sunday Prep:", it will ad
 
 When the announcement item goes live it **starts looping by itself** at the set timing.
 
+## New songs
+
+**From a photo of a lyric sheet** (most common). See [WORSHIP-LEADER-new-songs.md](WORSHIP-LEADER-new-songs.md)
+for the worship leader's side.
+
+1. The worship leader pastes the song's text into the group chat (copied from his photo with Google Lens).
+2. On the iMac, copy that message.
+3. **Tools → Sunday Prep → Add song from text…** → paste.
+4. Check the right-hand side: title, verse order and each part (chord lines and "x2" are removed
+   automatically). Fix anything in the left-hand box or the title, then **Add to library**.
+
+**From a text file:** put `.txt` files in the `New songs` folder. **Prepare this Sunday** adds them to the library
+and moves the files into `New songs/Imported`. Songs already in the library (same title) are skipped and listed
+in the summary.
+
+Either way, the new song is a normal OpenLP song: find it in the Songs list to check the slides or edit it.
+
+## Tidying the song library
+
+**Tools → Sunday Prep → Check song library** lists songs that need attention. It doesn't change anything:
+- no verse order (choruses only show once)
+- verses too long for one slide (add `[---]` where it should split)
+- "x2", "Repeat chorus" or chord letters typed into the lyrics (they show on screen)
+- missing CCLI number or copyright (gaps in CCLI reports)
+- two songs with the same title
+
+The list is also saved as `Song library check.txt` in the Sunday folder, so you can work through it from any
+computer or phone. Run it again any time to see what's left.
+
 ## If something goes wrong
 
 - **The Sunday Prep menu isn't there:** check step 4's path exactly, then Settings → Manage Plugins.
-- **"plugin is switched off":** Settings → Manage Plugins, make Images and Presentations Active.
+- **"plugin is switched off":** Settings → Manage Plugins, make Images, Presentations and Songs Active.
 - **Sermon PDF won't load:** drag the PDF into the service by hand as usual. Check Settings → Presentations has
   PDF enabled.
 - **Turn it off completely:** Settings → Manage Plugins → Sunday Prep → Inactive. Your services keep working;

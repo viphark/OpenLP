@@ -9,6 +9,11 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
   live.
 - **Sermon slides** from the newest PDF in `Sunday/Sermon`. No PowerPoint, AirDrop or USB stick needed.
 - **Closing loop** (optional) from the images in `Sunday/Closing`.
+- **Add song from text:** paste lyrics (e.g. copied from a photo of a chord sheet with Google Lens) and it's split
+  into verses and choruses with the verse order worked out; chord lines and "x2" notes are removed.
+- **New songs folder:** `.txt` files in `Sunday/New songs` are added to the library during Prepare.
+- **Check song library:** a read-only to-do list of songs with no verse order, overlong verses, chords or "x2" in
+  the lyrics, missing CCLI details or duplicate titles.
 
 It updates the items in place each week, so they stay where you put them in your template. It warns about the
 usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoint sent instead of a PDF.
@@ -23,6 +28,10 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/folders.py` | Decides which files to use (no OpenLP code, easy to test) |
 | `sunday_prep/lib/builder.py` | Decides where items go in the service and whether to add or update |
 | `sunday_prep/lib/openlp_items.py` | Builds the items using OpenLP's own Images and Presentations plugins |
+| `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |
+| `sunday_prep/lib/library_check.py` | The song library report (no OpenLP code) |
+| `sunday_prep/lib/openlp_songs.py` | Reads/adds songs using OpenLP's own song import code |
+| `sunday_prep/lib/ui.py` | The "Add song from text" and report windows |
 
 It doesn't change OpenLP itself. It's loaded from OpenLP's community plugins folder and can be switched off in
 Settings → Manage Plugins.
@@ -31,7 +40,7 @@ Settings → Manage Plugins.
 
 ```
 pip install pytest
-pytest tests/test_folders.py tests/test_builder.py          # logic only, no OpenLP needed
+pytest tests/test_folders.py tests/test_builder.py tests/test_lyrics.py tests/test_library_check.py  # no OpenLP needed
 ```
 
 Against a real OpenLP source tree (tested with 3.1.2, PyQt5):
@@ -42,4 +51,6 @@ OPENLP_SRC=/path/to/openlp xvfb-run python tests/e2e_openlp.py /tmp/sp-e2e   # s
 ```
 
 The end-to-end script starts OpenLP with the plugin installed, opens a template, runs Prepare this Sunday twice,
-saves and reopens the service, sends the announcements live, and checks they loop by themselves.
+saves and reopens the service, sends the announcements live, and checks they loop by themselves. It also imports
+a song from the New songs folder, adds one through the paste window, checks OpenLP's Songs search finds both with
+the right slide order, and runs the library check.
