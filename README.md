@@ -1,1 +1,45 @@
-# OpenLP
+# OpenLP add-ons for our Sunday services
+
+## Sunday Prep
+
+An OpenLP plugin that fills the weekly service from a shared folder in one click
+(**Tools → Sunday Prep → Prepare this Sunday**):
+
+- **Walk-in announcement loop** from the images in `Sunday/Announcements`, set to loop automatically when it goes
+  live.
+- **Sermon slides** from the newest PDF in `Sunday/Sermon`. No PowerPoint, AirDrop or USB stick needed.
+- **Closing loop** (optional) from the images in `Sunday/Closing`.
+
+It updates the items in place each week, so they stay where you put them in your template. It warns about the
+usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoint sent instead of a PDF.
+
+**Install:** see [docs/INSTALL-iMac.md](docs/INSTALL-iMac.md). Needs OpenLP 3.1.0 or newer.
+
+### How it works
+
+| File | Job |
+|---|---|
+| `sunday_prep/sundayprepplugin.py` | The plugin: Tools menu, settings, summary pop-up |
+| `sunday_prep/lib/folders.py` | Decides which files to use (no OpenLP code, easy to test) |
+| `sunday_prep/lib/builder.py` | Decides where items go in the service and whether to add or update |
+| `sunday_prep/lib/openlp_items.py` | Builds the items using OpenLP's own Images and Presentations plugins |
+
+It doesn't change OpenLP itself. It's loaded from OpenLP's community plugins folder and can be switched off in
+Settings → Manage Plugins.
+
+### Tests
+
+```
+pip install pytest
+pytest tests/test_folders.py tests/test_builder.py          # logic only, no OpenLP needed
+```
+
+Against a real OpenLP source tree (tested with 3.1.2, PyQt5):
+
+```
+OPENLP_SRC=/path/to/openlp pytest tests/                    # + integration tests
+OPENLP_SRC=/path/to/openlp xvfb-run python tests/e2e_openlp.py /tmp/sp-e2e   # starts real OpenLP end-to-end
+```
+
+The end-to-end script starts OpenLP with the plugin installed, opens a template, runs Prepare this Sunday twice,
+saves and reopens the service, sends the announcements live, and checks they loop by themselves.

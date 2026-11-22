@@ -1,0 +1,152 @@
+"""
+Putting the Sunday folder's contents into the open service.
+
+The builder is given the service manager and two small "item factory" functions (see ``openlp_items.py``). That
+keeps all the decisions here, where they can be tested without running OpenLP.
+
+Items this plugin creates have titles starting with ``TITLE_PREFIX``. Next week, the plugin finds them by that title
+and replaces their contents *in the same position*, so once the operator has dragged an item to the right place and
+saved the template, it stays there.
+"""
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, List
+
+from .folders import find_images, find_sermon
+
+TITLE_PREFIX = 'Sunday Prep: '
+
+# Where a brand-new item goes the first time (before it exists in the template).
+AT_START = 'start'
+AT_END = 'end'
+BEFORE_LAST = 'before_last'
+
+
+@dataclass
+class Section:
+    folder: str  # sub-folder of the Sunday folder
+    label: str   # shown in the service, after TITLE_PREFIX
+    first_time_position: str
+    loop: bool
+    optional: bool = False  # optional sections are skipped quietly when their folder is missing or empty
+
+    @property
+    def title(self) -> str:
+        return TITLE_PREFIX + self.label
+
+
+ANNOUNCEMENTS = Section('Announcements', 'Announcements', AT_START, loop=True)
+SERMON = Section('Sermon', 'Sermon', BEFORE_LAST, loop=False)
+CLOSING = Section('Closing', 'Closing loop', AT_END, loop=True, optional=True)
+# Order matters for first-time placement: the sermon goes in before the last template item *before* the closing
+# loop is added to the end.
+SECTIONS = [SERMON, ANNOUNCEMENTS, CLOSING]
+
+SUB_FOLDERS = [ANNOUNCEMENTS.folder, SERMON.folder, CLOSING.folder]
+
+
+@dataclass
+class Report:
+    done: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+    placed_new: bool = False
+
+    @property
+    def text(self) -> str:
+        lines = [f'✔ {line}' for line in self.done]
+        if self.warnings:
+            lines += [''] + [f'⚠ {line}' for line in self.warnings]
+        if self.placed_new:
+            lines += ['', 'New items were added to this service. Drag them to where they belong, then save over '
+                          'your template so they stay there every week.']
+        return '\n'.join(lines) if lines else 'Nothing to do.'
+
+
+def find_existing(service_items, section: Section) -> int:
+    """Index of this section's item in the service, or -1."""
+    for index, entry in enumerate(service_items):
+        title = getattr(entry['service_item'], 'title', '') or ''
+        if title.startswith(section.title):
+            return index
+    return -1
+
+
+def first_time_position(where: str, count: int) -> int:
+    """Insert position for a brand-new item; -1 means append at the end."""
+    if where == AT_START:
+        return 0
+    if where == BEFORE_LAST and count >= 2:
+        return count - 1
+    return -1
+
+
+class SundayPrepBuilder:
+    def __init__(self, service_manager, make_image_item: Callable, make_pdf_item: Callable):
+        """
+        :param service_manager: OpenLP's ServiceManager (needs ``service_items`` and ``add_service_item``)
+        :param make_image_item: ``(paths, title, loop, delay) -> ServiceItem``
+        :param make_pdf_item: ``(path, title) -> ServiceItem``
+        """
+        self.service_manager = service_manager
+        self.make_image_item = make_image_item
+        self.make_pdf_item = make_pdf_item
+
+    def run(self, root: Path, loop_delay: int) -> Report:
+        report = Report()
+        if not root.is_dir():
+            report.warnings.append(f'The Sunday folder "{root}" could not be found. Choose it again from '
+                                   f'Tools > Sunday Prep > Choose Sunday folder.')
+            return report
+        for section in SECTIONS:
+            try:
+                self._run_section(root, section, loop_delay, report)
+            except Exception as error:  # never let one section stop the others
+                report.warnings.append(f'{section.label}: could not be prepared ({error}). '
+                                       f'Add it by hand this week.')
+        return report
+
+    def _run_section(self, root: Path, section: Section, delay: int, report: Report):
+        folder = root / section.folder
+        existing = find_existing(self.service_manager.service_items, section)
+
+        if section is SERMON:
+            pick = find_sermon(folder)
+            report.warnings.extend(pick.warnings)
+            if pick.pdf:
+                item = self.make_pdf_item(pick.pdf, f'{section.title} ({pick.pdf.name})')
+                summary = f'{section.label}: "{pick.pdf.name}"'
+            elif pick.images:
+                item = self.make_image_item(pick.images, f'{section.title} ({len(pick.images)} slides)', False,
+                                            delay)
+                summary = f'{section.label}: {len(pick.images)} image slides'
+            else:
+                self._report_missing(section, existing, report)
+                return
+        else:
+            images = find_images(folder)
+            if not images:
+                self._report_missing(section, existing, report)
+                return
+            item = self.make_image_item(images, section.title, section.loop, delay)
+            summary = f'{section.label}: {len(images)} image{"s" if len(images) != 1 else ""}'
+            if section.loop:
+                summary += f', looping every {delay} seconds'
+
+        if existing >= 0:
+            self.service_manager.add_service_item(item, replace=existing)
+            report.done.append(summary + ' (updated)')
+        else:
+            position = first_time_position(section.first_time_position, len(self.service_manager.service_items))
+            self.service_manager.add_service_item(item, position=position)
+            report.done.append(summary + ' (added)')
+            report.placed_new = True
+
+    @staticmethod
+    def _report_missing(section: Section, existing: int, report: Report):
+        if section.optional and existing < 0:
+            return
+        what = 'no PDF or images' if section is SERMON else 'no images'
+        message = f'{section.label}: {what} found in the "{section.folder}" folder.'
+        if existing >= 0:
+            message += ' The item already in the service was left as it was. Check it is current.'
+        report.warnings.append(message)

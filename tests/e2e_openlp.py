@@ -1,0 +1,200 @@
+"""
+End-to-end check: start a real OpenLP (portable mode, no window needed) with the plugin installed in its community
+plugins folder, then run "Prepare this Sunday" twice against OpenLP's real service manager.
+
+    OPENLP_SRC=/path/to/openlp-3.1.2 QT_QPA_PLATFORM=offscreen python tests/e2e_openlp.py /tmp/some-empty-dir
+
+Prints a JSON result and exits 0 on success.
+"""
+import json
+import os
+import shutil
+import sys
+import traceback
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+work = Path(sys.argv[1]).resolve()
+# OpenLP loads community plugins from the *system* OpenLP data folder, even in portable mode
+# (macOS: ~/Library/Application Support/openlp/Data). Sandbox it for the test (Linux: $XDG_DATA_HOME/openlp).
+os.environ['XDG_DATA_HOME'] = str(work / 'system-data')
+system_data = work / 'system-data' / 'openlp'
+sys.path.insert(0, os.environ['OPENLP_SRC'])
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from PyQt5 import QtCore, QtWidgets  # noqa: E402
+
+from openlp.core.common.enum import PluginStatus  # noqa: E402
+from openlp.core.common.settings import Settings  # noqa: E402
+from openlp.core.version import get_version  # noqa: E402
+
+shutil.rmtree(work, ignore_errors=True)
+data = work / 'Data'
+sunday = work / 'Sunday'
+template_images = work / 'template-images'
+for folder in (data, sunday / 'Announcements', sunday / 'Sermon', template_images):
+    folder.mkdir(parents=True)
+
+# 1. Install the plugin exactly as the guide says
+shutil.copytree(REPO / 'sunday_prep', system_data / 'contrib' / 'plugins' / 'sunday_prep',
+                ignore=shutil.ignore_patterns('__pycache__'))
+
+
+COLOURS = {'orange': (255, 140, 0), 'green': (0, 140, 60), 'navy': (20, 30, 90), 'red': (200, 30, 30)}
+
+
+def png(path, colour):
+    import fitz  # PyMuPDF; Qt can't be started before OpenLP starts it
+    pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 320, 180), False)
+    pix.set_rect(pix.irect, COLOURS[colour])
+    pix.save(str(path))
+    return path
+
+
+def pdf(path, pages):
+    import fitz
+    doc = fitz.open()
+    for n in range(pages):
+        page = doc.new_page()
+        page.insert_text((72, 72), f'Sermon slide {n + 1}', fontsize=36)
+    doc.save(str(path))
+
+
+png(sunday / 'Announcements' / '1 Youth camp.png', 'orange')
+png(sunday / 'Announcements' / '2 Picnic.png', 'green')
+pdf(sunday / 'Sermon' / 'Hope.pdf', 3)
+for name in ('Welcome to Sunday', 'Tithes & Offerings', 'Communion'):
+    png(template_images / f'{name}.png', 'navy')
+
+# 2. Pre-seed portable settings: skip first-run wizard, enable plugins, point at the Sunday folder
+Settings.setDefaultFormat(Settings.IniFormat)
+Settings.set_filename(data / 'OpenLP.ini')
+seed = Settings()
+seed.setValue('core/has run wizard', True)
+seed.setValue('core/application version', get_version()['full'])
+seed.setValue('core/show splash', False)
+seed.setValue('core/update check', False)
+for plugin in ('images', 'presentations', 'songs', 'custom', 'sunday_prep'):
+    seed.setValue(f'{plugin}/status', PluginStatus.Active)
+seed.setValue('sunday_prep/folder', str(sunday))
+seed.setValue('sunday_prep/loop delay', 7)
+seed.sync()
+del seed
+
+# 3. Never block on dialogs; record what the plugin shows
+messages = []
+for kind in ('information', 'warning', 'critical'):
+    setattr(QtWidgets.QMessageBox, kind,
+            staticmethod(lambda parent, title, text, *a, _k=kind, **k: messages.append((_k, title, text)) or
+                         QtWidgets.QMessageBox.Ok))
+QtWidgets.QMessageBox.question = staticmethod(lambda *a, **k: QtWidgets.QMessageBox.Yes)
+
+result = {}
+
+
+def titles(sm):
+    return [entry['service_item'].title for entry in sm.service_items]
+
+
+def scenario():
+    try:
+        from openlp.core.common.registry import Registry
+        from contrib.plugins.sunday_prep.lib.openlp_items import make_image_item
+        registry = Registry()
+        sm = registry.get('service_manager')
+        plugin = registry.get('sunday_prep_plugin')
+        result['plugin_active'] = plugin.is_active()
+        result['menu_visible'] = plugin.menu.menuAction().isVisible()
+        result['menu_in_tools'] = plugin.menu.menuAction() in registry.get('main_window').tools_menu.actions()
+
+        # A template like the church's: welcome image, songs, tithes, communion, welcome image
+        def add(name):
+            sm.add_service_item(make_image_item([template_images / f'{name}.png'], name, False, 0))
+        sm.new_file()
+        for name in ('Welcome to Sunday', 'Tithes & Offerings', 'Communion', 'Welcome to Sunday'):
+            add(name)
+        template = work / 'Sunday Template.osz'
+        sm.set_file_name(template)
+        sm.save_file()
+        result['template_saved'] = template.is_file()
+
+        # Sunday morning: open template, Prepare this Sunday
+        sm.load_file(template)
+        result['loaded_template'] = titles(sm)
+        plugin.on_prepare()
+        result['first_run'] = titles(sm)
+        result['first_run_message'] = messages[-1][2] if messages else None
+        ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Announcements'))
+        result['announcement_loop'] = [ann.auto_play_slides_loop, ann.timed_slide_interval, len(ann.slides)]
+        sermon = next(e['service_item'] for e in sm.service_items if 'Sermon' in e['service_item'].title)
+        result['sermon'] = [sermon.name, sermon.processor, len(sermon.slides)]
+
+        # Operator drags announcements after the welcome image, saves over the template
+        moved = sm.service_items.pop(0)
+        sm.service_items.insert(1, moved)
+        sm.save_file()
+
+        # Next week: new sermon + 3 announcements; reopen the template and prepare again
+        (sunday / 'Sermon' / 'Hope.pdf').unlink()
+        pdf(sunday / 'Sermon' / 'Joy.pdf', 2)
+        png(sunday / 'Announcements' / '3 Baptisms.png', 'red')
+        sm.load_file(template)
+        plugin.on_prepare()
+        result['second_run'] = titles(sm)
+        ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Announcements'))
+        result['second_announcement_slides'] = len(ann.slides)
+
+        # Save as this week's service and open it again: what the operator does on Sunday
+        week = work / '2026-11-29.osz'
+        sm.set_file_name(week)
+        sm.save_file()
+        sm.load_file(week)
+        result['reopened'] = titles(sm)
+        ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Announcements'))
+        result['reopened_loop'] = [ann.auto_play_slides_loop, ann.timed_slide_interval]
+
+        # Send the announcements live, the way double-clicking it on Sunday does: does it start looping by itself?
+        live = registry.get('live_controller')
+        index = next(i for i, e in enumerate(sm.service_items) if e['service_item'].title.endswith('Announcements'))
+        sm.service_manager_list.setCurrentItem(sm.service_manager_list.topLevelItem(index))
+        sm.make_live()
+
+        def check_live():
+            result['live_title'] = live.service_item.title if live.service_item else None
+            result['live_auto_loop'] = [live.play_slides_loop.isChecked(), live.delay_spin_box.value(),
+                                        bool(live.timer_id)]
+            start_row = live.selected_row
+            QtCore.QTimer.singleShot(7500, lambda: finish(start_row))
+
+        def finish(start_row):
+            result['advanced_by_itself'] = live.selected_row != start_row
+            result['messages'] = messages
+            (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
+            ok = (result['live_auto_loop'][0] and result['advanced_by_itself'] and
+                  result['reopened_loop'] == [True, 7] and result['sermon'][2] == 3)
+            os._exit(0 if ok else 2)
+
+        QtCore.QTimer.singleShot(1500, check_live)
+        return
+        result['messages'] = messages
+    except Exception:
+        result['error'] = traceback.format_exc()
+        (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
+        os._exit(1)
+
+
+sys.argv = ['openlp', '--portable', '--portable-path', str(work), '--no-web-server', '--no-error-form', '-l', 'debug']
+import openlp.core.app as openlp_app  # noqa: E402
+
+_original_run = openlp_app.OpenLP.run
+
+
+def run_then_scenario(self, *args, **kwargs):
+    # The Qt application exists by now; start the scenario once OpenLP's event loop is running
+    QtCore.QTimer.singleShot(8000, scenario)
+    QtCore.QTimer.singleShot(120000, lambda: os._exit(3))  # safety net
+    return _original_run(self, *args, **kwargs)
+
+
+openlp_app.OpenLP.run = run_then_scenario
+openlp_app.main()
