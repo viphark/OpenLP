@@ -28,17 +28,19 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.3.0'
+__version__ = '1.4.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
 FOLDER_KEY = f'{PLUGIN_NAME}/folder'
 DELAY_KEY = f'{PLUGIN_NAME}/loop delay'
+BACKGROUND_KEY = f'{PLUGIN_NAME}/loops in background'
 
 Settings.extend_default_settings({
     f'{PLUGIN_NAME}/status': PluginStatus.Inactive,
     FOLDER_KEY: '',
     DELAY_KEY: 8,
+    BACKGROUND_KEY: True,
 })
 
 
@@ -51,6 +53,7 @@ class SundayPrepPlugin(Plugin):
         self.icon_path = UiIcons().clone
         self.icon = self.icon_path
         self.menu = None
+        self.background_action = None
         State().add_service(self.name, self.weight, is_plugin=True)
         State().update_pre_conditions(self.name, self.check_pre_conditions())
 
@@ -79,6 +82,12 @@ class SundayPrepPlugin(Plugin):
         self.menu.addAction(create_action(self.menu, 'sundayPrepDelay',
                                           text=translate('SundayPrep', 'Set loop timing...'),
                                           triggers=self.on_set_delay))
+        self.background_action = create_action(
+            self.menu, 'sundayPrepBackground',
+            text=translate('SundayPrep', 'Keep OpenLP in the background during loops'),
+            statustip=translate('SundayPrep', 'Stop looping slides from bringing OpenLP to the front.'),
+            checked=bool(self.settings.value(BACKGROUND_KEY)), triggers=self.on_toggle_background)
+        self.menu.addAction(self.background_action)
         tools_menu.addMenu(self.menu)
         self.menu.menuAction().setVisible(False)
 
@@ -86,11 +95,32 @@ class SundayPrepPlugin(Plugin):
         super().initialise()
         if self.menu:
             self.menu.menuAction().setVisible(True)
+        self._apply_background_setting()
 
     def finalise(self):
         if self.menu:
             self.menu.menuAction().setVisible(False)
+        from .lib import quiet_loops
+        quiet_loops.set_enabled(False)  # back to OpenLP's normal behaviour while the plugin is switched off
         super().finalise()
+
+    def _apply_background_setting(self):
+        from .lib import quiet_loops
+        enabled = bool(self.settings.value(BACKGROUND_KEY))
+        quiet_loops.set_enabled(enabled)
+        if enabled and not quiet_loops.is_installed():
+            try:
+                live = self.live_controller
+            except Exception:
+                live = None
+            if live is None or not quiet_loops.install(live):
+                log.warning('Sunday Prep: "Keep OpenLP in the background" is not available in this OpenLP version')
+
+    def on_toggle_background(self, checked=None):
+        if checked is None and self.background_action is not None:
+            checked = self.background_action.isChecked()
+        self.settings.setValue(BACKGROUND_KEY, bool(checked))
+        self._apply_background_setting()
 
     @staticmethod
     def about():

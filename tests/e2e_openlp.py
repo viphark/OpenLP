@@ -218,8 +218,12 @@ def scenario():
         sm.service_manager_list.setCurrentItem(sm.service_manager_list.topLevelItem(index))
         sm.make_live()
 
+        from contrib.plugins.sunday_prep.lib import quiet_loops
+
         def check_live():
             result['live_title'] = live.service_item.title if live.service_item else None
+            result['background_installed'] = quiet_loops.is_installed()
+            quiet_loops._state['skipped'] = 0
             result['live_auto_loop'] = [live.play_slides_loop.isChecked(), live.delay_spin_box.value(),
                                         bool(live.timer_id)]
             start_row = live.selected_row
@@ -227,6 +231,7 @@ def scenario():
 
         def finish(start_row):
             result['advanced_by_itself'] = live.selected_row != start_row
+            result['raises_skipped_during_loop'] = quiet_loops._state['skipped']
             # Known OpenLP behaviour (not Sunday Prep): when the live display window reloads (e.g. the projector is
             # reconnected), OpenLP reloads the live item and the loop switches off. Record it for the docs.
             live._display_after_loaded_callback()
@@ -236,7 +241,7 @@ def scenario():
             ok = (result['live_auto_loop'][0] and result['advanced_by_itself'] and
                   result['reopened_loop'] == [True, 7] and result['sermon'][2] == 3 and
                   result['new_songs_folder']['slides'] is not None and result['pasted_song'] is not None and
-                  result['library_report_saved'])
+                  result['library_report_saved'] and result['raises_skipped_during_loop'] > 0)
             os._exit(0 if ok else 2)
 
         QtCore.QTimer.singleShot(1500, check_live)

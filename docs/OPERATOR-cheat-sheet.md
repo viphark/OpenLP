@@ -30,6 +30,10 @@ the loop stops (this is how OpenLP works, with any looping slides). To restart i
 Announcements item in the service again**, or click the **loop button** (▶ Play Slides) in the Live panel.
 Tip: switch the projector on *before* starting OpenLP.
 
+**Using the iMac for something else while the loop plays?** Leave **Tools → Sunday Prep → Keep OpenLP in the
+background during loops** ticked (it is by default). Untick it if the projector ever shows another window on top of
+the slides.
+
 ## Sermon slides (AirDrop or USB)
 
 Save the PDF into **Documents → Sunday → Sermon**, then Prepare this Sunday.

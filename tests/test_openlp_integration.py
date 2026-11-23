@@ -89,7 +89,8 @@ def test_tools_menu(installed_plugin, qapp):
     installed_plugin.add_tools_menu_item(tools)
     texts = [a.text() for a in installed_plugin.menu.actions() if a.text()]
     assert texts == ['Prepare this Sunday', 'Add song from text...', 'Check song library',
-                     'Choose Sunday folder...', 'Set loop timing...']
+                     'Choose Sunday folder...', 'Set loop timing...', 'Keep OpenLP in the background during loops']
+    assert installed_plugin.background_action.isChecked()
     assert not installed_plugin.menu.menuAction().isVisible()
 
 
@@ -293,3 +294,40 @@ def test_songs_plugin_switched_off(registry):
     registry.register('plugin_manager', _plugin_manager(songs=SimpleNamespace(manager=None, is_active=lambda: False)))
     with pytest.raises(SongsUnavailable, match='Manage Plugins'):
         check_songs_available()
+
+
+def test_loops_no_longer_bring_openlp_to_front():
+    """Slide changes made by a running loop skip OpenLP's raise_(); everything else still raises."""
+    from openlp.core.display.window import DisplayWindow
+    from sunday_prep.lib import quiet_loops
+
+    raised = []
+    saved_raise = DisplayWindow.raise_
+    DisplayWindow.raise_ = lambda window: raised.append(window)
+    saved_state = dict(quiet_loops._state)
+    quiet_loops._state.update(installed=False, enabled=True)
+    try:
+        class FakeLive:
+            timer_id = 0
+
+            def on_slide_selected_next(self, wrap=None):
+                DisplayWindow.raise_('display')  # what OpenLP does after every slide change
+
+        live = FakeLive()
+        assert quiet_loops.install(live)
+        live.timer_id = 42                      # loop playing: next slide must not raise
+        live.on_slide_selected_next(True)
+        assert raised == []
+        live.timer_id = 0                       # operator moving slides by hand: raise as normal
+        live.on_slide_selected_next()
+        assert raised == ['display']
+        DisplayWindow.raise_('display')         # anything else (going live, unblanking): raise as normal
+        assert raised == ['display', 'display']
+        quiet_loops.set_enabled(False)          # menu option switched off: OpenLP's normal behaviour
+        live.timer_id = 42
+        live.on_slide_selected_next(True)
+        assert len(raised) == 3
+    finally:
+        DisplayWindow.raise_ = saved_raise
+        quiet_loops._state.clear()
+        quiet_loops._state.update(saved_state)
