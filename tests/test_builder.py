@@ -107,3 +107,34 @@ def test_items_and_folder_from_version_1_2_are_taken_over(tmp_path):
     assert sm.titles[:2] == ['Welcome to Sunday', TITLE_PREFIX + 'Announcements']
     assert [p.name for p in sm.service_items[1]['service_item'].paths] == ['welcome.png']
     assert any('"Opening" folder' in w for w in report.warnings)
+
+
+def test_giving_loop_goes_before_tithes_item_then_updates_in_place(sunday):
+    (sunday / 'Giving').mkdir()
+    (sunday / 'Giving' / '1 Tithes and offerings.png').write_bytes(b'x')
+    (sunday / 'Giving' / '2 Building fund.png').write_bytes(b'x')
+    sm = FakeServiceManager(TEMPLATE)
+    report = SundayPrepBuilder(sm, image_item, pdf_item).run(sunday, 8)
+    giving = TITLE_PREFIX + 'Giving loop'
+    assert sm.titles.index(giving) == sm.titles.index('Tithes & Offerings') - 1
+    item = sm.service_items[sm.titles.index(giving)]['service_item']
+    assert item.loop and [p.name for p in item.paths] == ['1 Tithes and offerings.png', '2 Building fund.png']
+    assert any(line.startswith('Giving loop: 2 images') for line in report.done)
+    # Next week: replaced where it is
+    (sunday / 'Giving' / '3 Missions.png').write_bytes(b'x')
+    before = list(sm.titles)
+    SundayPrepBuilder(sm, image_item, pdf_item).run(sunday, 8)
+    assert sm.titles == before
+    assert len(sm.service_items[sm.titles.index(giving)]['service_item'].paths) == 3
+
+
+def test_giving_without_tithes_item_goes_before_last_and_empty_folder_is_quiet(sunday):
+    sm = FakeServiceManager(['Welcome', 'Song', 'Welcome'])
+    report = SundayPrepBuilder(sm, image_item, pdf_item).run(sunday, 8)
+    assert TITLE_PREFIX + 'Giving loop' not in sm.titles          # no Giving folder: nothing added, no warning
+    assert not any('Giving' in w for w in report.warnings)
+    (sunday / 'Giving').mkdir()
+    (sunday / 'Giving' / 'give.png').write_bytes(b'x')
+    sm = FakeServiceManager(['Welcome', 'Song', 'Welcome'])
+    SundayPrepBuilder(sm, image_item, pdf_item).run(sunday, 8)
+    assert sm.titles[-2:] == [TITLE_PREFIX + 'Giving loop', 'Welcome']  # just before the last item

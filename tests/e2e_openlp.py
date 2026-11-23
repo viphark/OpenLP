@@ -32,7 +32,8 @@ shutil.rmtree(work, ignore_errors=True)
 data = work / 'Data'
 sunday = work / 'Sunday'
 template_images = work / 'template-images'
-for folder in (data, sunday / 'Announcements', sunday / 'Sermon', sunday / 'New songs', template_images):
+for folder in (data, sunday / 'Announcements', sunday / 'Sermon', sunday / 'Giving', sunday / 'New songs',
+               template_images):
     folder.mkdir(parents=True)
 
 # 1. Install the plugin exactly as the guide says
@@ -63,6 +64,8 @@ def pdf(path, pages):
 png(sunday / 'Announcements' / '1 Youth camp.png', 'orange')
 png(sunday / 'Announcements' / '2 Picnic.png', 'green')
 pdf(sunday / 'Sermon' / 'Hope.pdf', 3)
+png(sunday / 'Giving' / '1 Tithes and offerings.png', 'green')
+png(sunday / 'Giving' / '2 Building fund.png', 'red')
 # A new song, as the worship leader would save it (SongSelect-style text)
 (sunday / 'New songs' / 'way maker.txt').write_text(
     'Way Maker\n\nVerse 1\nYou are here moving in our midst\n\nChorus\nWay maker miracle worker\n'
@@ -143,6 +146,8 @@ def scenario():
         result['loaded_template'] = titles(sm)
         plugin.on_prepare()
         result['first_run'] = titles(sm)
+        giving = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Giving loop'))
+        result['giving'] = [giving.auto_play_slides_loop, giving.timed_slide_interval, len(giving.slides)]
         result['first_run_message'] = messages[-1][2] if messages else None
         ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Announcements'))
         result['announcement_loop'] = [ann.auto_play_slides_loop, ann.timed_slide_interval, len(ann.slides)]
@@ -241,7 +246,10 @@ def scenario():
             ok = (result['live_auto_loop'][0] and result['advanced_by_itself'] and
                   result['reopened_loop'] == [True, 7] and result['sermon'][2] == 3 and
                   result['new_songs_folder']['slides'] is not None and result['pasted_song'] is not None and
-                  result['library_report_saved'] and result['raises_skipped_during_loop'] > 0)
+                  result['library_report_saved'] and result['raises_skipped_during_loop'] > 0 and
+                  result['giving'] == [True, 7, 2] and
+                  result['first_run'].index('Sunday Prep: Giving loop') ==
+                  result['first_run'].index('Tithes & Offerings') - 1)
             os._exit(0 if ok else 2)
 
         QtCore.QTimer.singleShot(1500, check_live)

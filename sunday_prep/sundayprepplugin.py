@@ -28,7 +28,7 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.4.0'
+__version__ = '1.5.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -63,8 +63,8 @@ class SundayPrepPlugin(Plugin):
         self.menu = QtWidgets.QMenu(translate('SundayPrep', 'Sunday Prep'), tools_menu)
         self.menu.addAction(create_action(self.menu, 'sundayPrepRun',
                                           text=translate('SundayPrep', 'Prepare this Sunday'),
-                                          statustip=translate('SundayPrep', 'Fill announcements, sermon and closing '
-                                                                            'loop from the Sunday folder.'),
+                                          statustip=translate('SundayPrep', 'Fill announcements, sermon, giving and '
+                                                                            'closing loops from the Sunday folder.'),
                                           triggers=self.on_prepare))
         self.menu.addAction(create_action(self.menu, 'sundayPrepAddSong',
                                           text=translate('SundayPrep', 'Add song from text...'),
@@ -183,7 +183,7 @@ class SundayPrepPlugin(Plugin):
     def on_set_delay(self):
         value, ok = QtWidgets.QInputDialog.getInt(
             self.main_window, translate('SundayPrep', 'Loop timing'),
-            translate('SundayPrep', 'Seconds each announcement stays on screen:'),
+            translate('SundayPrep', 'Seconds each looping slide stays on screen:'),
             int(self.settings.value(DELAY_KEY)), 2, 120, 1)
         if ok:
             self.settings.setValue(DELAY_KEY, value)

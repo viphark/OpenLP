@@ -37,6 +37,7 @@ Sunday Prep creates these folders inside it for you (step 5):
 |---|---|---|
 | `Announcements` | Announcement images (PNG or JPG, e.g. from Canva). Number them to set the order: `1 Youth camp.png`, `2 Picnic.png` | Walk-in loop |
 | `Sermon` | This week's sermon slides **as a PDF** (in PowerPoint or Keynote: File → Export → PDF) | Sermon slides |
+| `Giving` | Optional. Tithes & offerings, building fund and other giving images, numbered to set the order | Giving loop (placed just before your template's *Tithes & Offerings* item) |
 | `Closing` | Optional. Images for a looping closing slide | Closing loop |
 | `New songs` | Optional. New songs as `.txt` files (e.g. SongSelect text downloads) | Added to the song library |
 

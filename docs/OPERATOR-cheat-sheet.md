@@ -23,6 +23,12 @@ Watch the worship leader, not the screen: when he goes back to the chorus, press
 1. Open the template → **Tools → Sunday Prep → Prepare this Sunday** → read the summary.
 2. **File → Save As** with the date.
 
+## Giving loop
+
+Tithes & offerings and building fund images go in **Documents → Sunday → Giving** (number them: `1 Tithes.png`,
+`2 Building fund.png`). Prepare this Sunday turns them into **Sunday Prep: Giving loop**, which loops by itself when
+it goes live. Leave the folder empty to skip it.
+
 ## If the announcement loop stops
 
 If the projector is switched on, unplugged or reconnected while the loop is playing, OpenLP reloads the screen and

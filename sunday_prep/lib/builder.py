@@ -20,6 +20,8 @@ TITLE_PREFIX = 'Sunday Prep: '
 AT_START = 'start'
 AT_END = 'end'
 BEFORE_LAST = 'before_last'
+BEFORE_GIVING = 'before_giving'  # before the template's own "Tithes & Offerings" item, if there is one
+GIVING_WORDS = ('tithe', 'offering', 'giving', 'building fund')
 
 
 @dataclass
@@ -41,12 +43,13 @@ class Section:
 ANNOUNCEMENTS = Section('Announcements', 'Announcements', AT_START, loop=True, old_folder='Opening',
                         old_label='Opening loop')
 SERMON = Section('Sermon', 'Sermon', BEFORE_LAST, loop=False)
+GIVING = Section('Giving', 'Giving loop', BEFORE_GIVING, loop=True, optional=True)
 CLOSING = Section('Closing', 'Closing loop', AT_END, loop=True, optional=True)
 # Order matters for first-time placement: the sermon goes in before the last template item *before* the closing
 # loop is added to the end.
-SECTIONS = [SERMON, ANNOUNCEMENTS, CLOSING]
+SECTIONS = [SERMON, ANNOUNCEMENTS, GIVING, CLOSING]
 
-SUB_FOLDERS = [ANNOUNCEMENTS.folder, SERMON.folder, CLOSING.folder]
+SUB_FOLDERS = [ANNOUNCEMENTS.folder, SERMON.folder, GIVING.folder, CLOSING.folder]
 
 
 @dataclass
@@ -76,10 +79,15 @@ def find_existing(service_items, section: Section) -> int:
     return -1
 
 
-def first_time_position(where: str, count: int) -> int:
+def first_time_position(where: str, count: int, titles=()) -> int:
     """Insert position for a brand-new item; -1 means append at the end."""
     if where == AT_START:
         return 0
+    if where == BEFORE_GIVING:
+        for index, title in enumerate(titles):
+            if not title.startswith(TITLE_PREFIX) and any(word in title.lower() for word in GIVING_WORDS):
+                return index
+        where = BEFORE_LAST
     if where == BEFORE_LAST and count >= 2:
         return count - 1
     return -1
@@ -146,7 +154,8 @@ class SundayPrepBuilder:
             self.service_manager.add_service_item(item, replace=existing)
             report.done.append(summary + ' (updated)')
         else:
-            position = first_time_position(section.first_time_position, len(self.service_manager.service_items))
+            titles = [getattr(e['service_item'], 'title', '') or '' for e in self.service_manager.service_items]
+            position = first_time_position(section.first_time_position, len(titles), titles)
             self.service_manager.add_service_item(item, position=position)
             report.done.append(summary + ' (added)')
             report.placed_new = True

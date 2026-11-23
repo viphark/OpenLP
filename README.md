@@ -9,6 +9,7 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
   live.
 - **Sermon slides** from the newest PDF in `Sunday/Sermon`. No PowerPoint, AirDrop or USB stick needed.
 - **Closing loop** (optional) from the images in `Sunday/Closing`.
+- **Giving loop** (optional) from the images in `Sunday/Giving` (tithes & offerings, building fund), placed just before the template's own Tithes & Offerings item the first time.
 - **Add song from text:** paste lyrics (e.g. copied from a photo of a chord sheet with Google Lens) and it's split
   into verses and choruses with the verse order worked out; chord lines and "x2" notes are removed.
 - **New songs folder:** `.txt` files in `Sunday/New songs` are added to the library during Prepare.
