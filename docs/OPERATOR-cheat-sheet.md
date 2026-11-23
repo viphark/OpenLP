@@ -23,6 +23,13 @@ Watch the worship leader, not the screen: when he goes back to the chorus, press
 1. Open the template → **Tools → Sunday Prep → Prepare this Sunday** → read the summary.
 2. **File → Save As** with the date.
 
+## If the announcement loop stops
+
+If the projector is switched on, unplugged or reconnected while the loop is playing, OpenLP reloads the screen and
+the loop stops (this is how OpenLP works, with any looping slides). To restart it, **double-click the
+Announcements item in the service again**, or click the **loop button** (▶ Play Slides) in the Live panel.
+Tip: switch the projector on *before* starting OpenLP.
+
 ## Sermon slides (AirDrop or USB)
 
 Save the PDF into **Documents → Sunday → Sermon**, then Prepare this Sunday.

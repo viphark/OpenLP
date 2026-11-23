@@ -227,6 +227,10 @@ def scenario():
 
         def finish(start_row):
             result['advanced_by_itself'] = live.selected_row != start_row
+            # Known OpenLP behaviour (not Sunday Prep): when the live display window reloads (e.g. the projector is
+            # reconnected), OpenLP reloads the live item and the loop switches off. Record it for the docs.
+            live._display_after_loaded_callback()
+            result['loop_after_display_reload'] = live.play_slides_loop.isChecked()
             result['messages'] = messages
             (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
             ok = (result['live_auto_loop'][0] and result['advanced_by_itself'] and
@@ -252,7 +256,7 @@ _original_run = openlp_app.OpenLP.run
 
 def run_then_scenario(self, *args, **kwargs):
     # The Qt application exists by now; start the scenario once OpenLP's event loop is running
-    QtCore.QTimer.singleShot(8000, scenario)
+    QtCore.QTimer.singleShot(15000, scenario)  # let the display window finish loading
     QtCore.QTimer.singleShot(120000, lambda: os._exit(3))  # safety net
     return _original_run(self, *args, **kwargs)
 

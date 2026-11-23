@@ -124,6 +124,7 @@ computer or phone. Run it again any time to see what's left.
 
 - **The Sunday Prep menu isn't there:** check step 4's path exactly, then Settings → Manage Plugins.
 - **"plugin is switched off":** Settings → Manage Plugins, make Images, Presentations and Songs Active.
+- **The announcement loop stopped by itself:** this happens in OpenLP whenever the projector screen is reconnected or reloaded. Double-click the Announcements item again (or click Play Slides in the Live panel). Switching the projector on before starting OpenLP avoids it.
 - **Sermon PDF won't load:** drag the PDF into the service by hand as usual. Check Settings → Presentations has
   PDF enabled.
 - **Turn it off completely:** Settings → Manage Plugins → Sunday Prep → Inactive. Your services keep working;
