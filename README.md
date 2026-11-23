@@ -43,7 +43,7 @@ pip install pytest
 pytest tests/test_folders.py tests/test_builder.py tests/test_lyrics.py tests/test_library_check.py  # no OpenLP needed
 ```
 
-Against a real OpenLP source tree (tested with 3.1.2, PyQt5):
+Against a real OpenLP source tree (tested with 3.1.2 and 3.1.5, PyQt5):
 
 ```
 OPENLP_SRC=/path/to/openlp pytest tests/                    # + integration tests

@@ -19,6 +19,11 @@ Open OpenLP, then **OpenLP menu → About OpenLP** (or **Help → About**).
 
 ## 3. Set up the shared Sunday folder
 
+> **Church iMac (mid-2015, macOS Big Sur 11.7.10, OpenLP 3.1.5):** Big Sur is the newest macOS this iMac can run,
+> and Google Drive for desktop needs Monterey 12.1 or newer, so it can't be installed. Use a plain folder instead
+> (e.g. Documents → Sunday) and get files into it by iCloud Drive, by downloading them from drive.google.com, or by
+> AirDrop/USB. Sunday Prep works the same with any folder. Steps 1–3 below apply to newer Macs.
+
 1. Install **Google Drive for desktop** on the iMac (google.com/drive/download) and sign in with the church Google
    account that owns the shared folder. Check the download page supports your macOS version.
 2. In Google Drive (in a browser is fine), create a folder called **Sunday** and share it with the people who send
