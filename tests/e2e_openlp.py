@@ -32,7 +32,7 @@ shutil.rmtree(work, ignore_errors=True)
 data = work / 'Data'
 sunday = work / 'Sunday'
 template_images = work / 'template-images'
-for folder in (data, sunday / 'Opening', sunday / 'Sermon', sunday / 'Closing', sunday / 'New songs', template_images):
+for folder in (data, sunday / 'Announcements', sunday / 'Sermon', sunday / 'New songs', template_images):
     folder.mkdir(parents=True)
 
 # 1. Install the plugin exactly as the guide says
@@ -60,9 +60,8 @@ def pdf(path, pages):
     doc.save(str(path))
 
 
-png(sunday / 'Opening' / '1 Youth camp.png', 'orange')
-png(sunday / 'Opening' / '2 Picnic.png', 'green')
-png(sunday / 'Closing' / 'See you next week.png', 'navy')
+png(sunday / 'Announcements' / '1 Youth camp.png', 'orange')
+png(sunday / 'Announcements' / '2 Picnic.png', 'green')
 pdf(sunday / 'Sermon' / 'Hope.pdf', 3)
 # A new song, as the worship leader would save it (SongSelect-style text)
 (sunday / 'New songs' / 'way maker.txt').write_text(
@@ -145,7 +144,7 @@ def scenario():
         plugin.on_prepare()
         result['first_run'] = titles(sm)
         result['first_run_message'] = messages[-1][2] if messages else None
-        ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Opening loop'))
+        ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Announcements'))
         result['announcement_loop'] = [ann.auto_play_slides_loop, ann.timed_slide_interval, len(ann.slides)]
         sermon = next(e['service_item'] for e in sm.service_items if 'Sermon' in e['service_item'].title)
         result['sermon'] = [sermon.name, sermon.processor, len(sermon.slides)]
@@ -158,11 +157,11 @@ def scenario():
         # Next week: new sermon + 3 announcements; reopen the template and prepare again
         (sunday / 'Sermon' / 'Hope.pdf').unlink()
         pdf(sunday / 'Sermon' / 'Joy.pdf', 2)
-        png(sunday / 'Opening' / '3 Baptisms.png', 'red')
+        png(sunday / 'Announcements' / '3 Baptisms.png', 'red')
         sm.load_file(template)
         plugin.on_prepare()
         result['second_run'] = titles(sm)
-        ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Opening loop'))
+        ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Announcements'))
         result['second_announcement_slides'] = len(ann.slides)
 
         # Save as this week's service and open it again: what the operator does on Sunday
@@ -171,7 +170,7 @@ def scenario():
         sm.save_file()
         sm.load_file(week)
         result['reopened'] = titles(sm)
-        ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Opening loop'))
+        ann = next(e['service_item'] for e in sm.service_items if e['service_item'].title.endswith('Announcements'))
         result['reopened_loop'] = [ann.auto_play_slides_loop, ann.timed_slide_interval]
 
         # ----- Songs -----
@@ -215,7 +214,7 @@ def scenario():
 
         # Send the announcements live, the way double-clicking it on Sunday does: does it start looping by itself?
         live = registry.get('live_controller')
-        index = next(i for i, e in enumerate(sm.service_items) if e['service_item'].title.endswith('Opening loop'))
+        index = next(i for i, e in enumerate(sm.service_items) if e['service_item'].title.endswith('Announcements'))
         sm.service_manager_list.setCurrentItem(sm.service_manager_list.topLevelItem(index))
         sm.make_live()
 

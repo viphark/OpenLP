@@ -5,9 +5,10 @@
 An OpenLP plugin that fills the weekly service from a shared folder in one click
 (**Tools → Sunday Prep → Prepare this Sunday**):
 
-- **Opening loop** (walk-in) from the images in `Sunday/Opening`, set to loop automatically when it goes live.
+- **Walk-in announcement loop** from the images in `Sunday/Announcements`, set to loop automatically when it goes
+  live.
 - **Sermon slides** from the newest PDF in `Sunday/Sermon`. No PowerPoint, AirDrop or USB stick needed.
-- **Closing loop** from the images in `Sunday/Closing`, also looping automatically.
+- **Closing loop** (optional) from the images in `Sunday/Closing`.
 - **Add song from text:** paste lyrics (e.g. copied from a photo of a chord sheet with Google Lens) and it's split
   into verses and choruses with the verse order worked out; chord lines and "x2" notes are removed.
 - **New songs folder:** `.txt` files in `Sunday/New songs` are added to the library during Prepare.
@@ -50,6 +51,6 @@ OPENLP_SRC=/path/to/openlp xvfb-run python tests/e2e_openlp.py /tmp/sp-e2e   # s
 ```
 
 The end-to-end script starts OpenLP with the plugin installed, opens a template, runs Prepare this Sunday twice,
-saves and reopens the service, sends the opening loop live, and checks they loop by themselves. It also imports
+saves and reopens the service, sends the announcements live, and checks they loop by themselves. It also imports
 a song from the New songs folder, adds one through the paste window, checks OpenLP's Songs search finds both with
 the right slide order, and runs the library check.

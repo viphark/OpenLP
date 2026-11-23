@@ -1,5 +1,5 @@
 """
-Sunday Prep: fills this week's opening loop, sermon slides and closing loop from a shared folder.
+Sunday Prep: fills this week's announcement loop, sermon slides and closing loop from a shared folder.
 
 Install by copying the whole ``sunday_prep`` folder to OpenLP's community plugins folder; see docs/INSTALL-iMac.md.
 """
@@ -28,7 +28,7 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.2.0'
+__version__ = '1.3.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -60,7 +60,7 @@ class SundayPrepPlugin(Plugin):
         self.menu = QtWidgets.QMenu(translate('SundayPrep', 'Sunday Prep'), tools_menu)
         self.menu.addAction(create_action(self.menu, 'sundayPrepRun',
                                           text=translate('SundayPrep', 'Prepare this Sunday'),
-                                          statustip=translate('SundayPrep', 'Fill the opening loop, sermon and closing '
+                                          statustip=translate('SundayPrep', 'Fill announcements, sermon and closing '
                                                                             'loop from the Sunday folder.'),
                                           triggers=self.on_prepare))
         self.menu.addAction(create_action(self.menu, 'sundayPrepAddSong',
@@ -94,7 +94,7 @@ class SundayPrepPlugin(Plugin):
 
     @staticmethod
     def about():
-        return translate('SundayPrep', '<strong>Sunday Prep</strong><br />Fills the opening loop, '
+        return translate('SundayPrep', '<strong>Sunday Prep</strong><br />Fills the walk-in announcement loop, '
                                        'the sermon slides and the closing loop from a shared folder, so the service '
                                        'is ready with one click: Tools &gt; Sunday Prep &gt; Prepare this Sunday. '
                                        'Also adds songs from pasted text and checks the song library.')
@@ -116,7 +116,7 @@ class SundayPrepPlugin(Plugin):
             folder = self.on_choose_folder()
             if folder is None:
                 return
-        for name in SUB_FOLDERS + [NEW_SONGS_FOLDER]:  # e.g. "Opening", added in a later version
+        for name in SUB_FOLDERS + [NEW_SONGS_FOLDER]:  # in case one was deleted or renamed
             try:
                 (folder / name).mkdir(exist_ok=True)
             except OSError:
@@ -153,7 +153,7 @@ class SundayPrepPlugin(Plugin):
     def on_set_delay(self):
         value, ok = QtWidgets.QInputDialog.getInt(
             self.main_window, translate('SundayPrep', 'Loop timing'),
-            translate('SundayPrep', 'Seconds each opening/closing slide stays on screen:'),
+            translate('SundayPrep', 'Seconds each announcement stays on screen:'),
             int(self.settings.value(DELAY_KEY)), 2, 120, 1)
         if ok:
             self.settings.setValue(DELAY_KEY, value)

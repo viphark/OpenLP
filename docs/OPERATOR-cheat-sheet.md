@@ -23,12 +23,6 @@ Watch the worship leader, not the screen: when he goes back to the chorus, press
 1. Open the template → **Tools → Sunday Prep → Prepare this Sunday** → read the summary.
 2. **File → Save As** with the date.
 
-## Opening and closing loops
-
-Put images in **Documents → Sunday → Opening** (before the service) and **→ Closing** (after). Number the files
-to set the order: `1 Welcome.png`, `2 Youth camp.png`. Remove last week's images. Prepare this Sunday does the rest;
-the loops start by themselves when they go live.
-
 ## Sermon slides (AirDrop or USB)
 
 Save the PDF into **Documents → Sunday → Sermon**, then Prepare this Sunday.

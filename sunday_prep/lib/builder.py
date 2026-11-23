@@ -37,15 +37,16 @@ class Section:
         return TITLE_PREFIX + self.label
 
 
-OPENING = Section('Opening', 'Opening loop', AT_START, loop=True, old_folder='Announcements',
-                  old_label='Announcements')
+# Version 1.2 briefly called this the "Opening loop" with an "Opening" folder; both are still recognised.
+ANNOUNCEMENTS = Section('Announcements', 'Announcements', AT_START, loop=True, old_folder='Opening',
+                        old_label='Opening loop')
 SERMON = Section('Sermon', 'Sermon', BEFORE_LAST, loop=False)
-CLOSING = Section('Closing', 'Closing loop', AT_END, loop=True)
+CLOSING = Section('Closing', 'Closing loop', AT_END, loop=True, optional=True)
 # Order matters for first-time placement: the sermon goes in before the last template item *before* the closing
 # loop is added to the end.
-SECTIONS = [SERMON, OPENING, CLOSING]
+SECTIONS = [SERMON, ANNOUNCEMENTS, CLOSING]
 
-SUB_FOLDERS = [OPENING.folder, SERMON.folder, CLOSING.folder]
+SUB_FOLDERS = [ANNOUNCEMENTS.folder, SERMON.folder, CLOSING.folder]
 
 
 @dataclass
