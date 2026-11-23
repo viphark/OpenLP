@@ -29,20 +29,23 @@ class Section:
     first_time_position: str
     loop: bool
     optional: bool = False  # optional sections are skipped quietly when their folder is missing or empty
+    old_folder: str = ''    # folder name used by earlier versions, still read if the new one is empty
+    old_label: str = ''     # item title used by earlier versions; such items are updated and renamed
 
     @property
     def title(self) -> str:
         return TITLE_PREFIX + self.label
 
 
-ANNOUNCEMENTS = Section('Announcements', 'Announcements', AT_START, loop=True)
+OPENING = Section('Opening', 'Opening loop', AT_START, loop=True, old_folder='Announcements',
+                  old_label='Announcements')
 SERMON = Section('Sermon', 'Sermon', BEFORE_LAST, loop=False)
-CLOSING = Section('Closing', 'Closing loop', AT_END, loop=True, optional=True)
+CLOSING = Section('Closing', 'Closing loop', AT_END, loop=True)
 # Order matters for first-time placement: the sermon goes in before the last template item *before* the closing
 # loop is added to the end.
-SECTIONS = [SERMON, ANNOUNCEMENTS, CLOSING]
+SECTIONS = [SERMON, OPENING, CLOSING]
 
-SUB_FOLDERS = [ANNOUNCEMENTS.folder, SERMON.folder, CLOSING.folder]
+SUB_FOLDERS = [OPENING.folder, SERMON.folder, CLOSING.folder]
 
 
 @dataclass
@@ -64,9 +67,10 @@ class Report:
 
 def find_existing(service_items, section: Section) -> int:
     """Index of this section's item in the service, or -1."""
+    titles = [section.title] + ([TITLE_PREFIX + section.old_label] if section.old_label else [])
     for index, entry in enumerate(service_items):
         title = getattr(entry['service_item'], 'title', '') or ''
-        if title.startswith(section.title):
+        if any(title.startswith(t) for t in titles):
             return index
     return -1
 
@@ -124,6 +128,11 @@ class SundayPrepBuilder:
                 return
         else:
             images = find_images(folder)
+            if not images and section.old_folder and find_images(root / section.old_folder):
+                folder = root / section.old_folder
+                images = find_images(folder)
+                report.warnings.append(f'{section.label}: used the old "{section.old_folder}" folder. Move its '
+                                       f'images into the "{section.folder}" folder (or rename the folder).')
             if not images:
                 self._report_missing(section, existing, report)
                 return

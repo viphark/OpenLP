@@ -35,12 +35,14 @@ Sunday Prep creates these folders inside it for you (step 5):
 
 | Folder | What goes in it | Shown as |
 |---|---|---|
-| `Announcements` | Announcement images (PNG or JPG, e.g. from Canva). Number them to set the order: `1 Youth camp.png`, `2 Picnic.png` | Walk-in loop |
+| `Opening` | Images for before the service, e.g. announcements from Canva (PNG or JPG). Number them to set the order: `1 Youth camp.png`, `2 Picnic.png` | Opening loop |
 | `Sermon` | This week's sermon slides **as a PDF** (in PowerPoint or Keynote: File → Export → PDF) | Sermon slides |
-| `Closing` | Optional. Images for a looping closing slide | Closing loop |
+| `Closing` | Images for after the service (PNG or JPG), numbered the same way | Closing loop |
 | `New songs` | Optional. New songs as `.txt` files (e.g. SongSelect text downloads) | Added to the song library |
 
-Old announcements: just delete or move them out of the folder. Whatever is in the folder is what shows.
+Old images: just delete or move them out of the folder. Whatever is in the folder is what shows.
+Upgrading from an earlier Sunday Prep? Rename your `Announcements` folder to `Opening`. Until you do, it is still
+used, and your template's old *Sunday Prep: Announcements* item becomes the opening loop in the same place.
 
 ## 4. Copy the plugin in
 
@@ -60,18 +62,18 @@ This location is fixed: OpenLP always looks here, even if you've moved OpenLP's 
 1. Start OpenLP.
 2. **Settings → Manage Plugins** → select **Sunday Prep** → set it to **Active** → OK.
 3. **Tools → Sunday Prep → Choose Sunday folder…** → pick the **Sunday** folder from step 3.
-4. Optional: **Tools → Sunday Prep → Set loop timing…** (seconds per announcement; default 8).
+4. Optional: **Tools → Sunday Prep → Set loop timing…** (seconds per opening/closing image; default 8).
 
 ## 6. First run: put the items where you want them (once)
 
-1. Put a test image in `Announcements` and a test PDF in `Sermon`.
+1. Put a test image in `Opening` and in `Closing`, and a test PDF in `Sermon`.
 2. Open your usual Sunday template.
 3. **Tools → Sunday Prep → Prepare this Sunday.** A summary pops up.
 4. Three new items appear, all starting with **"Sunday Prep:"**:
-   - *Sunday Prep: Announcements* (added at the top)
+   - *Sunday Prep: Opening loop* (added at the top)
    - *Sunday Prep: Sermon (…)* (added just before the last item)
-   - *Sunday Prep: Closing loop* (added at the end, only if the `Closing` folder has images)
-5. Drag each one to where it belongs, for example announcements before *Welcome to Sunday* and the sermon after
+   - *Sunday Prep: Closing loop* (added at the end)
+5. Drag each one to where it belongs, for example the opening loop before *Welcome to Sunday* and the sermon after
    communion.
 6. **Save over your template** (File → Save).
 
@@ -89,7 +91,7 @@ Don't rename them: if the title no longer starts with "Sunday Prep:", it will ad
    - there are two PDFs in the Sermon folder.
 4. **File → Save As** with the date, as you do now.
 
-When the announcement item goes live it **starts looping by itself** at the set timing.
+When the opening or closing loop goes live it **starts looping by itself** at the set timing.
 
 ## New songs
 

@@ -120,12 +120,12 @@ def test_image_loop_item_saves_like_a_real_one(tmp_path, registry, qapp):
     registry.register('plugin_manager', _plugin_manager(images=_fake_plugin('images')))
     paths = [_png(tmp_path / f'{n}.png', qapp) for n in (1, 2, 3)]
 
-    item = make_image_item(paths, 'Sunday Prep: Announcements', loop=True, delay=8)
+    item = make_image_item(paths, 'Sunday Prep: Opening loop', loop=True, delay=8)
     saved = item.get_service_repr(False)
 
     header = saved['header']
     assert header['name'] == 'images'
-    assert header['title'] == 'Sunday Prep: Announcements'
+    assert header['title'] == 'Sunday Prep: Opening loop'
     assert header['auto_play_slides_loop'] is True
     assert header['timed_slide_interval'] == 8
     assert len(saved['data']) == 3
@@ -144,7 +144,7 @@ def test_image_loop_item_saves_like_a_real_one(tmp_path, registry, qapp):
     reloaded = ServiceItem()
     reloaded.set_from_service({'serviceitem': saved}, path=extracted, version=3)
     assert reloaded.auto_play_slides_loop and reloaded.timed_slide_interval == 8
-    assert reloaded.title == 'Sunday Prep: Announcements'
+    assert reloaded.title == 'Sunday Prep: Opening loop'
     assert len(reloaded.slides) == 3 and all(Path(s['path']).is_file() for s in reloaded.slides)
 
 
