@@ -23,6 +23,19 @@ Watch the worship leader, not the screen: when he goes back to the chorus, press
 1. Open the template → **Tools → Sunday Prep → Prepare this Sunday** → read the summary.
 2. **File → Save As** with the date.
 
+## Sermon slides (AirDrop or USB)
+
+Save the PDF into **Documents → Sunday → Sermon**, then Prepare this Sunday.
+
+**Got a PowerPoint (.pptx)?** Turn it into a PDF first:
+- **Keynote:** open the .pptx → File → Export To → PDF (tick "Include each stage of builds" if points appear
+  one at a time) → save into the Sermon folder.
+- **No Keynote:** slides.google.com → upload the .pptx → File → Download → PDF document.
+- **Videos or key animations in the slides?** Drag the .pptx into OpenLP's Presentations panel instead (needs
+  Keynote/PowerPoint on this Mac). Test it before the service.
+
+Move old sermons out of the Sermon folder now and then; Sunday Prep uses the newest PDF.
+
 ## New song from the group chat
 
 Copy the message with the lyrics → **Tools → Sunday Prep → Add song from text…** → paste → check the right-hand
