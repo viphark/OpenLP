@@ -164,3 +164,15 @@ def test_expired_announcements_reported(sunday):
     report = SundayPrepBuilder(FakeServiceManager(TEMPLATE), image_item, pdf_item).run(
         sunday, 8, sunday=date(2026, 11, 29))
     assert any('Announcements: 2 images' in line and '1 past its "until" date' in line for line in report.done)
+
+
+def test_empty_service_gets_a_sensible_default_order(sunday):
+    (sunday / 'Giving').mkdir()
+    (sunday / 'Giving' / 'give.png').write_bytes(b'x')
+    (sunday / 'Communion').mkdir()
+    (sunday / 'Communion' / 'bread.png').write_bytes(b'x')
+    sm = FakeServiceManager([])
+    report = SundayPrepBuilder(sm, image_item, pdf_item).run(sunday, 8)
+    assert sm.titles == [TITLE_PREFIX + 'Announcements', TITLE_PREFIX + 'Giving loop', TITLE_PREFIX + 'Communion',
+                         TITLE_PREFIX + 'Sermon (Hope.pdf)']  # no closing images in this test folder
+    assert report.placed_new

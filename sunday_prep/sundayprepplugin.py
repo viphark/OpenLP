@@ -28,7 +28,7 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.6.0'
+__version__ = '1.6.1'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -174,10 +174,13 @@ class SundayPrepPlugin(Plugin):
             except OSError:
                 log.exception('Could not create %s', folder / name)
         if not self.service_manager.service_items:
-            QtWidgets.QMessageBox.information(
-                self.main_window, translate('SundayPrep', 'Sunday Prep'),
-                translate('SundayPrep', 'Open your Sunday template first, then choose Prepare this Sunday again.'))
-            return None
+            from .lib.ui import ask
+            if not ask(self.main_window, translate('SundayPrep', 'Sunday Prep'),
+                       translate('SundayPrep', 'This service is empty. Did you mean to open your Sunday template '
+                                               'first?\n\nOr fill this empty service from the Sunday folder anyway? '
+                                               'Items are added in a default order for you to arrange.'),
+                       translate('SundayPrep', 'Fill it anyway'), translate('SundayPrep', 'Cancel')):
+                return None
         # Imported here so a problem in OpenLP's internals can't stop OpenLP itself from starting.
         from .lib.openlp_items import make_image_item, make_pdf_item
         builder = SundayPrepBuilder(self.service_manager, make_image_item, make_pdf_item)
