@@ -109,22 +109,49 @@ def dated_folder(folder: Path, sunday: date) -> Optional[Path]:
     return None
 
 
-def find_images(folder: Path, sunday: Optional[date] = None) -> List[Path]:
+def service_folder(folder: Path, service: Optional[str]) -> Optional[Path]:
+    """The sub-folder of ``folder`` named after the service (e.g. "Morning"), if there is one."""
+    if not service or not folder.is_dir():
+        return None
+    for sub in folder.iterdir():
+        if sub.is_dir() and sub.name.strip().lower() == service.strip().lower():
+            return sub
+    return None
+
+
+def _image_folders(folder: Path, sunday: date, service: Optional[str]) -> List[Path]:
     """
-    Images for a loop, in name order (number the files 1, 2, 3... to control the order): the images in the folder,
-    minus any past their "until" date, plus the images in this Sunday's dated sub-folder.
+    Where a loop's images come from, for this Sunday and this service:
+    the folder itself, its dated sub-folder, the service's sub-folder and that one's dated sub-folder.
+    Other services' sub-folders are never looked in.
     """
-    sunday = sunday or upcoming_sunday()
-    images = list_files(folder, IMAGE_SUFFIXES)
+    folders = [folder]
     week = dated_folder(folder, sunday)
     if week:
-        images += list_files(week, IMAGE_SUFFIXES)
+        folders.append(week)
+    own = service_folder(folder, service)
+    if own:
+        folders.append(own)
+        own_week = dated_folder(own, sunday)
+        if own_week:
+            folders.append(own_week)
+    return folders
+
+
+def find_images(folder: Path, sunday: Optional[date] = None, service: Optional[str] = None) -> List[Path]:
+    """
+    Images for a loop, in name order (number the files 1, 2, 3... to control the order): see ``_image_folders``,
+    minus any past their "until" date.
+    """
+    sunday = sunday or upcoming_sunday()
+    images = [image for where in _image_folders(folder, sunday, service) for image in list_files(where, IMAGE_SUFFIXES)]
     return sorted((p for p in images if not is_expired(p, sunday)), key=_natural_key)
 
 
-def count_expired(folder: Path, sunday: Optional[date] = None) -> int:
+def count_expired(folder: Path, sunday: Optional[date] = None, service: Optional[str] = None) -> int:
     sunday = sunday or upcoming_sunday()
-    return sum(1 for p in list_files(folder, IMAGE_SUFFIXES) if is_expired(p, sunday))
+    return sum(1 for where in _image_folders(folder, sunday, service)
+               for p in list_files(where, IMAGE_SUFFIXES) if is_expired(p, sunday))
 
 
 @dataclass
@@ -143,7 +170,7 @@ def _modified(path: Path) -> datetime:
     return datetime.fromtimestamp(path.stat().st_mtime)
 
 
-def find_sermon(folder: Path, now: Optional[datetime] = None) -> SermonPick:
+def find_sermon(folder: Path, now: Optional[datetime] = None, service: Optional[str] = None) -> SermonPick:
     """
     Pick the sermon slides: the newest PDF, or if there is no PDF, the images in name order.
 
@@ -151,10 +178,17 @@ def find_sermon(folder: Path, now: Optional[datetime] = None) -> SermonPick:
     several PDFs, or a PDF that looks like last week's.
     """
     now = now or datetime.now()
-    week = dated_folder(folder, upcoming_sunday(now.date()))
-    from_week = bool(week and (list_files(week, PDF_SUFFIXES) or list_files(week, IMAGE_SUFFIXES)))
-    if from_week:
-        folder = week  # sermon saved ahead of time for this Sunday
+    sunday = upcoming_sunday(now.date())
+    own = service_folder(folder, service)
+    # Most specific first: this service's folder for this Sunday, this service's folder, this Sunday's folder, then
+    # the Sermon folder itself.
+    candidates = [(dated_folder(own, sunday), True), (own, False)] if own else []
+    candidates += [(dated_folder(folder, sunday), True), (folder, False)]
+    from_week = False
+    for where, dated in candidates:
+        if where and (list_files(where, PDF_SUFFIXES) or list_files(where, IMAGE_SUFFIXES)):
+            folder, from_week = where, dated
+            break
     pick = SermonPick()
     pdfs = list_files(folder, PDF_SUFFIXES)
     slideshows = list_files(folder, SLIDESHOW_SUFFIXES)

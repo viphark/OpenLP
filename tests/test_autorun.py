@@ -22,3 +22,12 @@ def test_weekly_file_name():
         'Afternoon, 06 December 2026.osz'
     # The weekly file is never a template itself, so opening it doesn't trigger preparing again
     assert service_label(weekly_path(Path('/x/Morning Service Template.osz'), sunday)) is None
+
+
+def test_service_name_from_template_and_weekly_files():
+    from sunday_prep.lib.autorun import service_name
+    assert service_name(Path('/x/Morning Service Template.osz')) == 'Morning'
+    assert service_name(Path('/x/Afternoon, 29 November 2026.osz')) == 'Afternoon'
+    assert service_name(Path('/x/Christmas, carols.osz')) is None
+    assert service_name(Path('/x/Untitled.osz')) is None
+    assert service_name(None) is None

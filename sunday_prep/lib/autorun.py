@@ -31,3 +31,22 @@ def weekly_path(template: Path, sunday: date) -> Path:
     """Where this week's service is saved: next to the template, e.g. 'Morning, 29 November 2026.osz'."""
     label = service_label(template)
     return Path(template).with_name(f'{label}, {sunday:%d %B %Y}{Path(template).suffix or ".osz"}')
+
+
+def service_name(path: Optional[Path]) -> Optional[str]:
+    """
+    Which service a file is for: "Morning" for "Morning Service Template.osz" and for the weekly
+    "Morning, 29 November 2026.osz". None for anything else.
+    """
+    if not path:
+        return None
+    label = service_label(path)
+    if label:
+        return label
+    stem = Path(path).stem
+    if ',' in stem:
+        name, rest = stem.split(',', 1)
+        from .folders import find_date
+        if name.strip() and find_date(rest):
+            return name.strip()
+    return None

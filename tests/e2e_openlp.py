@@ -260,7 +260,23 @@ def scenario():
             shutil.copy(template, morning)
             template_mtime = morning.stat().st_mtime
             expected = work / f'Morning, {upcoming_sunday():%d %B %Y}.osz'
+            for service, colour in [('Morning', 'orange'), ('Afternoon', 'red')]:
+                (sunday / 'Giving' / service).mkdir(exist_ok=True)
+                png(sunday / 'Giving' / service / f'3 Tithes {service}.png', colour)
             sm.load_file(morning)
+
+            def giving_files():
+                item = next(e['service_item'] for e in sm.service_items
+                            if e['service_item'].title.endswith('Giving loop'))
+                return [Path(str(s['path'])).name for s in item.slides]
+
+            def check_afternoon():
+                result['afternoon_giving'] = giving_files()
+                result['afternoon_saved'] = (work / f'Afternoon, {upcoming_sunday():%d %B %Y}.osz').is_file()
+                (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
+                per_service_ok = (result['afternoon_saved'] and len(result['afternoon_giving']) == 3 and
+                                  len(result['morning_giving']) == 3)
+                os._exit(0 if (result['main_ok'] and result['auto_ok'] and per_service_ok) else 2)
 
             def check_auto():
                 result['auto_saved_as'] = expected.name if expected.is_file() else None
@@ -270,9 +286,13 @@ def scenario():
                 result['auto_message'] = messages[-1][2] if messages else None
                 result['messages'] = messages
                 (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
-                auto_ok = (result['auto_saved_as'] == expected.name and result['template_unchanged'] and
-                           result['auto_open_file'] == expected.name)
-                os._exit(0 if (result['main_ok'] and auto_ok) else 2)
+                result['auto_ok'] = (result['auto_saved_as'] == expected.name and result['template_unchanged'] and
+                                     result['auto_open_file'] == expected.name)
+                result['morning_giving'] = giving_files()
+                afternoon = work / 'Afternoon Service Template.osz'
+                shutil.copy(template, afternoon)
+                sm.load_file(afternoon)
+                QtCore.QTimer.singleShot(5000, check_afternoon)
 
             QtCore.QTimer.singleShot(5000, check_auto)
 

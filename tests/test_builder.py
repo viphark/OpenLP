@@ -176,3 +176,22 @@ def test_empty_service_gets_a_sensible_default_order(sunday):
     assert sm.titles == [TITLE_PREFIX + 'Announcements', TITLE_PREFIX + 'Giving loop', TITLE_PREFIX + 'Communion',
                          TITLE_PREFIX + 'Sermon (Hope.pdf)']  # no closing images in this test folder
     assert report.placed_new
+
+
+def test_morning_and_afternoon_get_their_own_giving_and_communion(sunday):
+    for service, text in [('Morning', 'english'), ('Afternoon', 'khmer')]:
+        (sunday / 'Giving' / service).mkdir(parents=True)
+        (sunday / 'Giving' / service / f'tithes {text}.png').write_bytes(b'x')
+    (sunday / 'Giving' / 'building fund.png').write_bytes(b'x')
+    (sunday / 'Morning').mkdir()                              # a stray top-level service folder is not a loop
+    (sunday / 'Morning' / 'x.png').write_bytes(b'x')
+    morning = FakeServiceManager(TEMPLATE)
+    report = SundayPrepBuilder(morning, image_item, pdf_item).run(sunday, 8, service='Morning')
+    afternoon = FakeServiceManager(TEMPLATE)
+    SundayPrepBuilder(afternoon, image_item, pdf_item).run(sunday, 8, service='Afternoon')
+    giving = TITLE_PREFIX + 'Giving loop'
+    paths = lambda sm: [p.name for p in sm.service_items[sm.titles.index(giving)]['service_item'].paths]  # noqa
+    assert paths(morning) == ['building fund.png', 'tithes english.png']
+    assert paths(afternoon) == ['building fund.png', 'tithes khmer.png']
+    assert TITLE_PREFIX + 'Morning' not in morning.titles
+    assert not any('Morning' in w for w in report.warnings)

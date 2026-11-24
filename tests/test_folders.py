@@ -124,3 +124,28 @@ def test_sermon_saved_ahead_in_dated_folder(tmp_path):
     pick = find_sermon(tmp_path, now=datetime(2026, 11, 28, 9, 0))
     assert pick.pdf.name == 'Hope.pdf'
     assert pick.warnings == []
+
+
+# ----- morning / afternoon -----------------------------------------------------------------------------------------
+
+def test_service_subfolders_keep_morning_and_afternoon_apart(tmp_path):
+    touch(tmp_path / '3 Building fund.png')                      # both services
+    (tmp_path / 'Morning').mkdir()
+    touch(tmp_path / 'Morning' / '1 Tithes English.png')
+    (tmp_path / 'Afternoon').mkdir()
+    touch(tmp_path / 'Afternoon' / '1 Tithes Khmer.png')
+    (tmp_path / 'Afternoon' / '29 November 2026').mkdir()
+    touch(tmp_path / 'Afternoon' / '29 November 2026' / '2 Khmer communion.png')
+    names = lambda service, sunday=SUNDAY: [p.name for p in find_images(tmp_path, sunday, service)]  # noqa: E731
+    assert names('Morning') == ['1 Tithes English.png', '3 Building fund.png']
+    assert names('afternoon') == ['1 Tithes Khmer.png', '2 Khmer communion.png', '3 Building fund.png']
+    assert names('Afternoon', date(2026, 12, 6)) == ['1 Tithes Khmer.png', '3 Building fund.png']
+    assert names(None) == ['3 Building fund.png']               # not a morning/afternoon file: shared only
+
+
+def test_sermon_per_service(tmp_path):
+    touch(tmp_path / 'shared.pdf', days_ago=1)
+    (tmp_path / 'Afternoon').mkdir()
+    touch(tmp_path / 'Afternoon' / 'Khmer sermon.pdf', days_ago=1)
+    assert find_sermon(tmp_path, service='Morning').pdf.name == 'shared.pdf'
+    assert find_sermon(tmp_path, service='Afternoon').pdf.name == 'Khmer sermon.pdf'

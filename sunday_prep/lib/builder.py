@@ -53,7 +53,7 @@ SECTIONS = [SERMON, ANNOUNCEMENTS, GIVING, CLOSING]
 
 SUB_FOLDERS = [ANNOUNCEMENTS.folder, SERMON.folder, GIVING.folder, CLOSING.folder]
 # Folders that are not slides: never turned into a loop of their own
-NOT_SLIDES = {'new songs', 'imported', 'opening', 'templates', 'services'}
+NOT_SLIDES = {'new songs', 'imported', 'opening', 'templates', 'services', 'morning', 'afternoon', 'evening'}
 
 
 def own_sections(root: Path) -> List[Section]:
@@ -123,9 +123,10 @@ class SundayPrepBuilder:
         self.make_image_item = make_image_item
         self.make_pdf_item = make_pdf_item
 
-    def run(self, root: Path, loop_delay: int, sunday: Optional[date] = None) -> Report:
+    def run(self, root: Path, loop_delay: int, sunday: Optional[date] = None, service: Optional[str] = None) -> Report:
         report = Report()
         self.sunday = sunday or upcoming_sunday()
+        self.service = service
         if not root.is_dir():
             report.warnings.append(f'The Sunday folder "{root}" could not be found. Choose it again from '
                                    f'Tools > Sunday Prep > Choose Sunday folder.')
@@ -144,7 +145,7 @@ class SundayPrepBuilder:
         existing = find_existing(self.service_manager.service_items, section)
 
         if section is SERMON:
-            pick = find_sermon(folder, now=_now_for(self.sunday))
+            pick = find_sermon(folder, now=_now_for(self.sunday), service=self.service)
             report.warnings.extend(pick.warnings)
             if pick.pdf:
                 item = self.make_pdf_item(pick.pdf, f'{section.title} ({pick.pdf.name})')
@@ -157,10 +158,10 @@ class SundayPrepBuilder:
                 self._report_missing(section, existing, report)
                 return
         else:
-            images = find_images(folder, self.sunday)
-            if not images and section.old_folder and find_images(root / section.old_folder, self.sunday):
+            images = find_images(folder, self.sunday, self.service)
+            if not images and section.old_folder and find_images(root / section.old_folder, self.sunday, self.service):
                 folder = root / section.old_folder
-                images = find_images(folder, self.sunday)
+                images = find_images(folder, self.sunday, self.service)
                 report.warnings.append(f'{section.label}: used the old "{section.old_folder}" folder. Move its '
                                        f'images into the "{section.folder}" folder (or rename the folder).')
             if not images:
@@ -170,7 +171,7 @@ class SundayPrepBuilder:
             summary = f'{section.label}: {len(images)} image{"s" if len(images) != 1 else ""}'
             if section.loop and len(images) > 1:
                 summary += f', looping every {delay} seconds'
-            expired = count_expired(folder, self.sunday)
+            expired = count_expired(folder, self.sunday, self.service)
             if expired:
                 summary += f' ({expired} past its "until" date left out)'
 

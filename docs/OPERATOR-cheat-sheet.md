@@ -37,6 +37,19 @@ it again.
   disappears by itself after that day.
 - Images without a date are used every week.
 
+## Morning (English) and Afternoon (bilingual Khmer) services
+
+Inside any folder, a sub-folder named **Morning** or **Afternoon** is used only for that service. Images directly in
+the folder are used for both.
+
+    Giving/building fund.png               -> both services
+    Giving/Morning/tithes english.png      -> Morning only
+    Giving/Afternoon/tithes khmer.png      -> Afternoon only
+    Communion/Afternoon/29 November 2026/  -> Afternoon, that Sunday only
+
+Works for Announcements, Sermon, Giving, Closing and your own folders (e.g. Communion). The service is taken from
+the file name: "Morning Service Template" / "Morning, 29 November 2026" -> Morning.
+
 ## Your own folders
 
 Make any folder in **Documents → Sunday**, e.g. **Communion**. Its images become **Sunday Prep: Communion**, placed

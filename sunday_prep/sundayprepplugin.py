@@ -28,7 +28,7 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.6.1'
+__version__ = '1.7.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -184,7 +184,11 @@ class SundayPrepPlugin(Plugin):
         # Imported here so a problem in OpenLP's internals can't stop OpenLP itself from starting.
         from .lib.openlp_items import make_image_item, make_pdf_item
         builder = SundayPrepBuilder(self.service_manager, make_image_item, make_pdf_item)
-        report = builder.run(folder, self.settings.value(DELAY_KEY))
+        from .lib.autorun import service_name
+        service = service_name(self.service_manager.file_name())
+        report = builder.run(folder, self.settings.value(DELAY_KEY), service=service)
+        if service:
+            report.done.insert(0, f'{service} service')
         self._import_new_songs(folder, report)
         log.info('Sunday Prep report:\n%s', report.text)
         return report

@@ -142,6 +142,13 @@ and tick it again when you're done.
 3. Do the same for the Afternoon template with its theme.
 Each service file remembers its theme, and the weekly copies keep it.
 
+## Different slides for the Morning and Afternoon services
+
+In any folder (Announcements, Sermon, Giving, Closing, Communion…), make sub-folders named **Morning** and
+**Afternoon**. Their images are used only in that service; images directly in the folder are used in both. They
+combine with dates, e.g. `Communion/Afternoon/29 November 2026`. The service is worked out from the file name
+(the part before "Service Template", or before the comma in "Morning, 29 November 2026").
+
 ## Preparing weeks ahead
 
 - A folder named with a date inside any Sunday folder (e.g. `Communion/29 November 2026`) is used on that Sunday
