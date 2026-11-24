@@ -121,6 +121,35 @@ Either way, the new song is a normal OpenLP song: find it in the Songs list to c
 The list is also saved as `Song library check.txt` in the Sunday folder, so you can work through it from any
 computer or phone. Run it again any time to see what's left.
 
+## Morning and afternoon services: automatic
+
+Name your templates so they end in **Template**, e.g. **Morning Service Template** and **Afternoon Service
+Template**. Opening one then:
+1. runs **Prepare this Sunday** on it, and
+2. saves the result next to it as **Morning, 29 November 2026** (or **Afternoon, …**), for the coming Sunday.
+
+The template itself is never changed. If this week's file already exists, you're asked whether to replace it or
+open the existing one. If Prepare had to add brand-new items, it doesn't save, so you can arrange them and save over
+the template first.
+
+To edit a template, untick **Tools → Sunday Prep → Prepare and save automatically when a template opens** first,
+and tick it again when you're done.
+
+**A different theme for each service** is built into OpenLP; no Sunday Prep needed:
+1. **Settings → Configure OpenLP → Themes** → set **Theme level** to **Service level** → OK.
+2. Open the Morning template (with the automatic option unticked). In the **Service** panel, pick its theme from the
+   theme drop-down at the top, then **File → Save**.
+3. Do the same for the Afternoon template with its theme.
+Each service file remembers its theme, and the weekly copies keep it.
+
+## Preparing weeks ahead
+
+- A folder named with a date inside any Sunday folder (e.g. `Communion/29 November 2026`) is used on that Sunday
+  only. Dates can be written `29 November 2026`, `29 Nov 2026`, `2026-11-29` or `29-11-2026`.
+- An image named with "until" and a date (e.g. `Youth camp until 6 December 2026.png`) stops showing after that day.
+- Any other folder you create in the Sunday folder (e.g. `Communion`) becomes its own item, placed just before the
+  template item with the same name the first time.
+
 ## If something goes wrong
 
 - **The Sunday Prep menu isn't there:** check step 4's path exactly, then Settings → Manage Plugins.

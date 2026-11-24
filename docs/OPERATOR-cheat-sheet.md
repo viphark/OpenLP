@@ -20,8 +20,27 @@ Watch the worship leader, not the screen: when he goes back to the chorus, press
 
 ## Before Sunday
 
-1. Open the template → **Tools → Sunday Prep → Prepare this Sunday** → read the summary.
-2. **File → Save As** with the date.
+Open **Morning Service Template** (or **Afternoon Service Template**). Sunday Prep fills it in and saves it as
+**Morning, 29 November 2026** (next to the template) by itself, then shows a summary. Read it, and you're ready.
+Both services each keep their own theme.
+
+**Editing a template** (new song slot, moving items, changing its theme): first untick **Tools → Sunday Prep →
+Prepare and save automatically when a template opens**, open the template, make changes, **File → Save**, then tick
+it again.
+
+## Preparing weeks ahead
+
+- **One Sunday only:** make a folder named with the date inside any folder, e.g. **Communion → 29 November 2026**,
+  and put that week's images in it. It's used on that Sunday only. Works for Announcements, Giving, Closing, Sermon
+  and your own folders.
+- **Until a date:** put "until" and a date in an image's name, e.g. `2 Youth camp until 6 December 2026.png`. It
+  disappears by itself after that day.
+- Images without a date are used every week.
+
+## Your own folders
+
+Make any folder in **Documents → Sunday**, e.g. **Communion**. Its images become **Sunday Prep: Communion**, placed
+just before your template's own *Communion* item the first time.
 
 ## Giving loop
 

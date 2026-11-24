@@ -101,6 +101,7 @@ for plugin in ('images', 'presentations', 'songs', 'custom', 'sunday_prep'):
     seed.setValue(f'{plugin}/status', PluginStatus.Active)
 seed.setValue('sunday_prep/folder', str(sunday))
 seed.setValue('sunday_prep/loop delay', 7)
+seed.setValue('sunday_prep/auto prepare templates', False)  # switched on later in the test
 seed.sync()
 del seed
 
@@ -250,7 +251,30 @@ def scenario():
                   result['giving'] == [True, 7, 2] and
                   result['first_run'].index('Sunday Prep: Giving loop') ==
                   result['first_run'].index('Tithes & Offerings') - 1)
-            os._exit(0 if ok else 2)
+            result['main_ok'] = bool(ok)
+
+            # ----- Automatic: opening "Morning Service Template" prepares it and saves "Morning, <date>" -----
+            from contrib.plugins.sunday_prep.lib.folders import upcoming_sunday
+            registry.get('settings').setValue('sunday_prep/auto prepare templates', True)
+            morning = work / 'Morning Service Template.osz'
+            shutil.copy(template, morning)
+            template_mtime = morning.stat().st_mtime
+            expected = work / f'Morning, {upcoming_sunday():%d %B %Y}.osz'
+            sm.load_file(morning)
+
+            def check_auto():
+                result['auto_saved_as'] = expected.name if expected.is_file() else None
+                result['auto_open_file'] = Path(str(sm.file_name())).name
+                result['template_unchanged'] = morning.stat().st_mtime == template_mtime
+                result['auto_titles'] = titles(sm)
+                result['auto_message'] = messages[-1][2] if messages else None
+                result['messages'] = messages
+                (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
+                auto_ok = (result['auto_saved_as'] == expected.name and result['template_unchanged'] and
+                           result['auto_open_file'] == expected.name)
+                os._exit(0 if (result['main_ok'] and auto_ok) else 2)
+
+            QtCore.QTimer.singleShot(5000, check_auto)
 
         QtCore.QTimer.singleShot(1500, check_live)
         return

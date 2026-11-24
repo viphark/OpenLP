@@ -9,10 +9,11 @@ and replaces their contents *in the same position*, so once the operator has dra
 saved the template, it stays there.
 """
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
-from typing import Callable, List
+from typing import Callable, List, Optional, Tuple
 
-from .folders import find_images, find_sermon
+from .folders import count_expired, find_date, find_images, find_sermon, upcoming_sunday
 
 TITLE_PREFIX = 'Sunday Prep: '
 
@@ -20,7 +21,7 @@ TITLE_PREFIX = 'Sunday Prep: '
 AT_START = 'start'
 AT_END = 'end'
 BEFORE_LAST = 'before_last'
-BEFORE_GIVING = 'before_giving'  # before the template's own "Tithes & Offerings" item, if there is one
+BEFORE_MATCH = 'before_match'  # before the template's own item with a matching title (e.g. "Communion")
 GIVING_WORDS = ('tithe', 'offering', 'giving', 'building fund')
 
 
@@ -33,6 +34,7 @@ class Section:
     optional: bool = False  # optional sections are skipped quietly when their folder is missing or empty
     old_folder: str = ''    # folder name used by earlier versions, still read if the new one is empty
     old_label: str = ''     # item title used by earlier versions; such items are updated and renamed
+    match_words: Tuple[str, ...] = ()  # for BEFORE_MATCH: words to look for in the template's item titles
 
     @property
     def title(self) -> str:
@@ -43,13 +45,30 @@ class Section:
 ANNOUNCEMENTS = Section('Announcements', 'Announcements', AT_START, loop=True, old_folder='Opening',
                         old_label='Opening loop')
 SERMON = Section('Sermon', 'Sermon', BEFORE_LAST, loop=False)
-GIVING = Section('Giving', 'Giving loop', BEFORE_GIVING, loop=True, optional=True)
+GIVING = Section('Giving', 'Giving loop', BEFORE_MATCH, loop=True, optional=True, match_words=GIVING_WORDS)
 CLOSING = Section('Closing', 'Closing loop', AT_END, loop=True, optional=True)
 # Order matters for first-time placement: the sermon goes in before the last template item *before* the closing
 # loop is added to the end.
 SECTIONS = [SERMON, ANNOUNCEMENTS, GIVING, CLOSING]
 
 SUB_FOLDERS = [ANNOUNCEMENTS.folder, SERMON.folder, GIVING.folder, CLOSING.folder]
+# Folders that are not slides: never turned into a loop of their own
+NOT_SLIDES = {'new songs', 'imported', 'opening', 'templates', 'services'}
+
+
+def own_sections(root: Path) -> List[Section]:
+    """
+    Any other folder in the Sunday folder (e.g. "Communion") becomes its own item, titled after the folder and placed
+    before the template item with the same name the first time.
+    """
+    known = {name.lower() for name in SUB_FOLDERS} | NOT_SLIDES
+    sections = []
+    for sub in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
+        name = sub.name
+        if name.startswith('.') or name.lower() in known or find_date(name):
+            continue
+        sections.append(Section(name, name, BEFORE_MATCH, loop=True, optional=True, match_words=(name.lower(),)))
+    return sections
 
 
 @dataclass
@@ -79,13 +98,13 @@ def find_existing(service_items, section: Section) -> int:
     return -1
 
 
-def first_time_position(where: str, count: int, titles=()) -> int:
+def first_time_position(where: str, count: int, titles=(), match_words=()) -> int:
     """Insert position for a brand-new item; -1 means append at the end."""
     if where == AT_START:
         return 0
-    if where == BEFORE_GIVING:
+    if where == BEFORE_MATCH:
         for index, title in enumerate(titles):
-            if not title.startswith(TITLE_PREFIX) and any(word in title.lower() for word in GIVING_WORDS):
+            if not title.startswith(TITLE_PREFIX) and any(word in title.lower() for word in match_words):
                 return index
         where = BEFORE_LAST
     if where == BEFORE_LAST and count >= 2:
@@ -104,13 +123,15 @@ class SundayPrepBuilder:
         self.make_image_item = make_image_item
         self.make_pdf_item = make_pdf_item
 
-    def run(self, root: Path, loop_delay: int) -> Report:
+    def run(self, root: Path, loop_delay: int, sunday: Optional[date] = None) -> Report:
         report = Report()
+        self.sunday = sunday or upcoming_sunday()
         if not root.is_dir():
             report.warnings.append(f'The Sunday folder "{root}" could not be found. Choose it again from '
                                    f'Tools > Sunday Prep > Choose Sunday folder.')
             return report
-        for section in SECTIONS:
+        sections = SECTIONS[:-1] + own_sections(root) + SECTIONS[-1:]  # closing loop last
+        for section in sections:
             try:
                 self._run_section(root, section, loop_delay, report)
             except Exception as error:  # never let one section stop the others
@@ -123,7 +144,7 @@ class SundayPrepBuilder:
         existing = find_existing(self.service_manager.service_items, section)
 
         if section is SERMON:
-            pick = find_sermon(folder)
+            pick = find_sermon(folder, now=_now_for(self.sunday))
             report.warnings.extend(pick.warnings)
             if pick.pdf:
                 item = self.make_pdf_item(pick.pdf, f'{section.title} ({pick.pdf.name})')
@@ -136,10 +157,10 @@ class SundayPrepBuilder:
                 self._report_missing(section, existing, report)
                 return
         else:
-            images = find_images(folder)
-            if not images and section.old_folder and find_images(root / section.old_folder):
+            images = find_images(folder, self.sunday)
+            if not images and section.old_folder and find_images(root / section.old_folder, self.sunday):
                 folder = root / section.old_folder
-                images = find_images(folder)
+                images = find_images(folder, self.sunday)
                 report.warnings.append(f'{section.label}: used the old "{section.old_folder}" folder. Move its '
                                        f'images into the "{section.folder}" folder (or rename the folder).')
             if not images:
@@ -147,15 +168,18 @@ class SundayPrepBuilder:
                 return
             item = self.make_image_item(images, section.title, section.loop, delay)
             summary = f'{section.label}: {len(images)} image{"s" if len(images) != 1 else ""}'
-            if section.loop:
+            if section.loop and len(images) > 1:
                 summary += f', looping every {delay} seconds'
+            expired = count_expired(folder, self.sunday)
+            if expired:
+                summary += f' ({expired} past its "until" date left out)'
 
         if existing >= 0:
             self.service_manager.add_service_item(item, replace=existing)
             report.done.append(summary + ' (updated)')
         else:
             titles = [getattr(e['service_item'], 'title', '') or '' for e in self.service_manager.service_items]
-            position = first_time_position(section.first_time_position, len(titles), titles)
+            position = first_time_position(section.first_time_position, len(titles), titles, section.match_words)
             self.service_manager.add_service_item(item, position=position)
             report.done.append(summary + ' (added)')
             report.placed_new = True
@@ -169,3 +193,12 @@ class SundayPrepBuilder:
         if existing >= 0:
             message += ' The item already in the service was left as it was. Check it is current.'
         report.warnings.append(message)
+
+
+def _now_for(sunday: date):
+    """'Now' for the sermon checks: today, unless preparing for a Sunday that isn't the coming one (tests)."""
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    if upcoming_sunday(now.date()) != sunday:
+        now = datetime.combine(sunday - timedelta(days=1), now.time())
+    return now

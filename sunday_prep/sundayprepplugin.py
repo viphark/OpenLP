@@ -22,25 +22,27 @@ LIBRARY_REPORT_FILE = 'Song library check.txt'
 
 # Use whichever Qt binding OpenLP itself loaded: PyQt5 in OpenLP 3.1.x, PySide6 in newer versions.
 if 'PySide6' in sys.modules:
-    from PySide6 import QtWidgets
+    from PySide6 import QtCore, QtWidgets
 else:
-    from PyQt5 import QtWidgets
+    from PyQt5 import QtCore, QtWidgets
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.5.0'
+__version__ = '1.6.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
 FOLDER_KEY = f'{PLUGIN_NAME}/folder'
 DELAY_KEY = f'{PLUGIN_NAME}/loop delay'
 BACKGROUND_KEY = f'{PLUGIN_NAME}/loops in background'
+AUTO_KEY = f'{PLUGIN_NAME}/auto prepare templates'
 
 Settings.extend_default_settings({
     f'{PLUGIN_NAME}/status': PluginStatus.Inactive,
     FOLDER_KEY: '',
     DELAY_KEY: 8,
     BACKGROUND_KEY: True,
+    AUTO_KEY: True,
 })
 
 
@@ -54,6 +56,10 @@ class SundayPrepPlugin(Plugin):
         self.icon = self.icon_path
         self.menu = None
         self.background_action = None
+        self.auto_action = None
+        self._watch_timer = None
+        self._last_service_path = None
+        self._busy = False
         State().add_service(self.name, self.weight, is_plugin=True)
         State().update_pre_conditions(self.name, self.check_pre_conditions())
 
@@ -88,6 +94,13 @@ class SundayPrepPlugin(Plugin):
             statustip=translate('SundayPrep', 'Stop looping slides from bringing OpenLP to the front.'),
             checked=bool(self.settings.value(BACKGROUND_KEY)), triggers=self.on_toggle_background)
         self.menu.addAction(self.background_action)
+        self.auto_action = create_action(
+            self.menu, 'sundayPrepAuto',
+            text=translate('SundayPrep', 'Prepare and save automatically when a template opens'),
+            statustip=translate('SundayPrep', 'Opening e.g. "Morning Service Template" prepares it and saves it as '
+                                              '"Morning, <date>".'),
+            checked=bool(self.settings.value(AUTO_KEY)), triggers=self.on_toggle_auto)
+        self.menu.addAction(self.auto_action)
         tools_menu.addMenu(self.menu)
         self.menu.menuAction().setVisible(False)
 
@@ -96,10 +109,13 @@ class SundayPrepPlugin(Plugin):
         if self.menu:
             self.menu.menuAction().setVisible(True)
         self._apply_background_setting()
+        self._start_watching_templates()
 
     def finalise(self):
         if self.menu:
             self.menu.menuAction().setVisible(False)
+        if self._watch_timer:
+            self._watch_timer.stop()
         from .lib import quiet_loops
         quiet_loops.set_enabled(False)  # back to OpenLP's normal behaviour while the plugin is switched off
         super().finalise()
@@ -141,11 +157,17 @@ class SundayPrepPlugin(Plugin):
     # ----- menu actions -----------------------------------------------------------------------------------------
 
     def on_prepare(self):
+        report = self._prepare()
+        if report is not None:
+            self._show_report(report)
+
+    def _prepare(self):
+        """Fill the open service from the Sunday folder. Returns the Report, or None if nothing could be done."""
         folder = self._folder()
         if folder is None or not folder.is_dir():
             folder = self.on_choose_folder()
             if folder is None:
-                return
+                return None
         for name in SUB_FOLDERS + [NEW_SONGS_FOLDER]:  # in case one was deleted or renamed
             try:
                 (folder / name).mkdir(exist_ok=True)
@@ -155,15 +177,92 @@ class SundayPrepPlugin(Plugin):
             QtWidgets.QMessageBox.information(
                 self.main_window, translate('SundayPrep', 'Sunday Prep'),
                 translate('SundayPrep', 'Open your Sunday template first, then choose Prepare this Sunday again.'))
-            return
+            return None
         # Imported here so a problem in OpenLP's internals can't stop OpenLP itself from starting.
         from .lib.openlp_items import make_image_item, make_pdf_item
         builder = SundayPrepBuilder(self.service_manager, make_image_item, make_pdf_item)
         report = builder.run(folder, self.settings.value(DELAY_KEY))
         self._import_new_songs(folder, report)
         log.info('Sunday Prep report:\n%s', report.text)
+        return report
+
+    def _show_report(self, report, extra=''):
+        text = report.text + (f'\n\n{extra}' if extra else '')
         box = QtWidgets.QMessageBox.warning if report.warnings else QtWidgets.QMessageBox.information
-        box(self.main_window, translate('SundayPrep', 'Sunday Prep'), report.text)
+        box(self.main_window, translate('SundayPrep', 'Sunday Prep'), text)
+
+    # ----- automatic: opening a template prepares it and saves this week's service --------------------------------
+
+    def _start_watching_templates(self):
+        if self._watch_timer is None:
+            self._watch_timer = QtCore.QTimer()
+            self._watch_timer.setInterval(1000)
+            self._watch_timer.timeout.connect(self._check_open_service)
+        try:
+            self._last_service_path = self.service_manager.file_name()
+        except Exception:
+            self._last_service_path = None
+        self._watch_timer.start()
+
+    def _check_open_service(self):
+        """Runs every second: notices when a different service file has been opened."""
+        try:
+            path = self.service_manager.file_name()
+        except Exception:
+            return
+        if path == self._last_service_path or self._busy:
+            return
+        self._last_service_path = path
+        from .lib.autorun import service_label
+        if path and service_label(path) and self.settings.value(AUTO_KEY) and self.service_manager.service_items:
+            QtCore.QTimer.singleShot(300, lambda: self.auto_prepare(path))
+
+    def auto_prepare(self, template):
+        """Prepare the template that was just opened, then save it as this week's service next to it."""
+        from .lib.autorun import weekly_path
+        from .lib.folders import upcoming_sunday
+        from .lib.ui import ask
+        if self.service_manager.file_name() != template or self._busy:
+            return
+        self._busy = True
+        try:
+            report = self._prepare()
+            if report is None:
+                return
+            if report.placed_new:
+                self._show_report(report, 'This week\'s service was NOT saved automatically, because new items were '
+                                          'added. Arrange them, then File > Save to update the template, and open '
+                                          'the template again.')
+                return
+            target = weekly_path(template, upcoming_sunday())
+            if target.exists() and not ask(
+                    self.main_window, translate('SundayPrep', 'Sunday Prep'),
+                    f'"{target.name}" already exists (it may have changes made since it was saved).\n\n'
+                    f'Replace it with the freshly prepared service?', 'Replace it', 'Keep the existing one'):
+                self.service_manager.load_file(target)
+                self._last_service_path = self.service_manager.file_name()
+                self._show_report(report, f'Opened the existing "{target.name}" instead; nothing was replaced.')
+                return
+            self.service_manager.set_file_name(target)
+            saved = self.service_manager.save_file()
+            self._last_service_path = self.service_manager.file_name()
+            if saved is False:
+                self._show_report(report, f'Could not save "{target.name}". Use File > Save As.')
+            else:
+                self._show_report(report, f'Saved as "{target.name}" next to the template. '
+                                          f'The template itself was not changed.')
+        except Exception as error:
+            log.exception('Sunday Prep: automatic prepare failed')
+            QtWidgets.QMessageBox.warning(self.main_window, translate('SundayPrep', 'Sunday Prep'),
+                                          f'Automatic preparing stopped ({error}). Use Prepare this Sunday and '
+                                          f'File > Save As by hand this week.')
+        finally:
+            self._busy = False
+
+    def on_toggle_auto(self, checked=None):
+        if checked is None and self.auto_action is not None:
+            checked = self.auto_action.isChecked()
+        self.settings.setValue(AUTO_KEY, bool(checked))
 
     def on_choose_folder(self):
         start = str(self._folder() or Path.home())

@@ -138,3 +138,29 @@ def test_giving_without_tithes_item_goes_before_last_and_empty_folder_is_quiet(s
     sm = FakeServiceManager(['Welcome', 'Song', 'Welcome'])
     SundayPrepBuilder(sm, image_item, pdf_item).run(sunday, 8)
     assert sm.titles[-2:] == [TITLE_PREFIX + 'Giving loop', 'Welcome']  # just before the last item
+
+
+def test_own_folder_like_communion_goes_before_matching_item(sunday):
+    from datetime import date
+    (sunday / 'Communion' / '29 November 2026').mkdir(parents=True)
+    (sunday / 'Communion' / '29 November 2026' / 'communion.png').write_bytes(b'x')
+    (sunday / 'New songs').mkdir()                      # never a slide folder
+    (sunday / 'New songs' / 'song.png').write_bytes(b'x')
+    sm = FakeServiceManager(TEMPLATE)
+    report = SundayPrepBuilder(sm, image_item, pdf_item).run(sunday, 8, sunday=date(2026, 11, 29))
+    communion = TITLE_PREFIX + 'Communion'
+    assert sm.titles.index(communion) == sm.titles.index('Communion') - 1
+    assert not any('New songs' in t for t in sm.titles)
+    assert any(line.startswith('Communion: 1 image (added)') for line in report.done)
+    # The next Sunday has no communion images yet: the old item stays and you're told
+    report = SundayPrepBuilder(sm, image_item, pdf_item).run(sunday, 8, sunday=date(2026, 12, 6))
+    assert communion in sm.titles
+    assert any(w.startswith('Communion: no images') for w in report.warnings)
+
+
+def test_expired_announcements_reported(sunday):
+    from datetime import date
+    (sunday / 'Announcements' / '3 Old until 1 November 2026.png').write_bytes(b'x')
+    report = SundayPrepBuilder(FakeServiceManager(TEMPLATE), image_item, pdf_item).run(
+        sunday, 8, sunday=date(2026, 11, 29))
+    assert any('Announcements: 2 images' in line and '1 past its "until" date' in line for line in report.done)

@@ -89,7 +89,9 @@ def test_tools_menu(installed_plugin, qapp):
     installed_plugin.add_tools_menu_item(tools)
     texts = [a.text() for a in installed_plugin.menu.actions() if a.text()]
     assert texts == ['Prepare this Sunday', 'Add song from text...', 'Check song library',
-                     'Choose Sunday folder...', 'Set loop timing...', 'Keep OpenLP in the background during loops']
+                     'Choose Sunday folder...', 'Set loop timing...', 'Keep OpenLP in the background during loops',
+                     'Prepare and save automatically when a template opens']
+    assert installed_plugin.auto_action.isChecked()
     assert installed_plugin.background_action.isChecked()
     assert not installed_plugin.menu.menuAction().isVisible()
 

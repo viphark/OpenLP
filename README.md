@@ -10,6 +10,9 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Sermon slides** from the newest PDF in `Sunday/Sermon`. No PowerPoint, AirDrop or USB stick needed.
 - **Closing loop** (optional) from the images in `Sunday/Closing`.
 - **Giving loop** (optional) from the images in `Sunday/Giving` (tithes & offerings, building fund), placed just before the template's own Tithes & Offerings item the first time.
+- **Your own folders:** any other folder (e.g. `Sunday/Communion`) becomes its own item, placed before the template item with the same name.
+- **Prepare weeks ahead:** date-named sub-folders (`Communion/29 November 2026`) are used on that Sunday only; images named `... until 6 December 2026` expire by themselves.
+- **Automatic templates:** opening a file named `... Template` (e.g. `Morning Service Template`) prepares it and saves `Morning, 29 November 2026` next to it.
 - **Add song from text:** paste lyrics (e.g. copied from a photo of a chord sheet with Google Lens) and it's split
   into verses and choruses with the verse order worked out; chord lines and "x2" notes are removed.
 - **New songs folder:** `.txt` files in `Sunday/New songs` are added to the library during Prepare.
