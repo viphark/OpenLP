@@ -64,6 +64,12 @@ def pdf(path, pages):
 png(sunday / 'Announcements' / '1 Youth camp.png', 'orange')
 png(sunday / 'Announcements' / '2 Picnic.png', 'green')
 pdf(sunday / 'Sermon' / 'Hope.pdf', 3)
+# Two short karaoke videos for the afternoon service only
+import subprocess  # noqa: E402
+(sunday / 'Worship videos' / 'Afternoon').mkdir(parents=True)
+for n, name in enumerate(['1 Song A.mp4', '2 Song B.mp4'], 1):
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=2:size=320x180:rate=10',
+                    '-pix_fmt', 'yuv420p', str(sunday / 'Worship videos' / 'Afternoon' / name)], check=True)
 png(sunday / 'Giving' / '1 Tithes and offerings.png', 'green')
 png(sunday / 'Giving' / '2 Building fund.png', 'red')
 # A new song, as the worship leader would save it (SongSelect-style text)
@@ -97,7 +103,7 @@ seed.setValue('core/has run wizard', True)
 seed.setValue('core/application version', get_version()['full'])
 seed.setValue('core/show splash', False)
 seed.setValue('core/update check', False)
-for plugin in ('images', 'presentations', 'songs', 'custom', 'sunday_prep'):
+for plugin in ('images', 'presentations', 'songs', 'custom', 'media', 'sunday_prep'):
     seed.setValue(f'{plugin}/status', PluginStatus.Active)
 seed.setValue('sunday_prep/folder', str(sunday))
 seed.setValue('sunday_prep/loop delay', 7)
@@ -270,12 +276,33 @@ def scenario():
                             if e['service_item'].title.endswith('Giving loop'))
                 return [Path(str(s['path'])).name for s in item.slides]
 
+            def first_afternoon():
+                # First time: the videos are new to the template, so nothing is saved automatically. The operator
+                # arranges them (here: leaves them where they are), saves the template and opens it again.
+                result['first_afternoon_titles'] = titles(sm)
+                result['first_afternoon_not_saved'] = not (work / f'Afternoon, {upcoming_sunday():%d %B %Y}.osz'
+                                                           ).is_file()
+                sm.save_file()
+                sm.load_file(work / 'Afternoon Service Template.osz')
+                QtCore.QTimer.singleShot(6000, check_afternoon)
+
             def check_afternoon():
                 result['afternoon_giving'] = giving_files()
+                result['afternoon_titles'] = titles(sm)
+                result['morning_has_videos'] = any('Worship video' in t for t in result['auto_titles'])
+                weekly = work / f'Afternoon, {upcoming_sunday():%d %B %Y}.osz'
+                import zipfile
+                result['afternoon_osz_videos'] = sorted(n for n in zipfile.ZipFile(weekly).namelist()
+                                                        if n.endswith('.mp4')) if weekly.is_file() else None
+                video_items = [e['service_item'] for e in sm.service_items
+                               if e['service_item'].title.startswith('Sunday Prep: Worship video')]
+                result['video_lengths'] = [getattr(i, 'media_length', None) for i in video_items]
                 result['afternoon_saved'] = (work / f'Afternoon, {upcoming_sunday():%d %B %Y}.osz').is_file()
                 (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
-                per_service_ok = (result['afternoon_saved'] and len(result['afternoon_giving']) == 3 and
-                                  len(result['morning_giving']) == 3)
+                per_service_ok = (result['first_afternoon_not_saved'] and
+                                  result['afternoon_saved'] and len(result['afternoon_giving']) == 3 and
+                                  len(result['morning_giving']) == 3 and not result['morning_has_videos'] and
+                                  len(result['afternoon_osz_videos'] or []) == 2)
                 os._exit(0 if (result['main_ok'] and result['auto_ok'] and per_service_ok) else 2)
 
             def check_auto():
@@ -292,7 +319,7 @@ def scenario():
                 afternoon = work / 'Afternoon Service Template.osz'
                 shutil.copy(template, afternoon)
                 sm.load_file(afternoon)
-                QtCore.QTimer.singleShot(5000, check_afternoon)
+                QtCore.QTimer.singleShot(6000, first_afternoon)
 
             QtCore.QTimer.singleShot(5000, check_auto)
 

@@ -50,6 +50,15 @@ the folder are used for both.
 Works for Announcements, Sermon, Giving, Closing and your own folders (e.g. Communion). The service is taken from
 the file name: "Morning Service Template" / "Morning, 29 November 2026" -> Morning.
 
+## Afternoon Khmer worship karaoke videos
+
+Put this week's karaoke **.mp4** videos in **Documents → Sunday → Worship videos → Afternoon**, numbered in the order
+they're sung: `1 Song.mp4`, `2 Song.mp4`. Each becomes its own item, **Sunday Prep: Worship video 1 - …**, in a block
+that is replaced each week (same place in the service). The Morning service ignores them. Remove last week's videos
+from the folder (or use a dated folder, e.g. `Worship videos/Afternoon/6 December 2026`).
+
+Videos are packed into the weekly service file, so it is bigger and takes longer to save; that's normal.
+
 ## Your own folders
 
 Make any folder in **Documents → Sunday**, e.g. **Communion**. Its images become **Sunday Prep: Communion**, placed

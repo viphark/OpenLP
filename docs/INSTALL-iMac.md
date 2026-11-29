@@ -149,6 +149,14 @@ In any folder (Announcements, Sermon, Giving, Closing, Communion…), make sub-f
 combine with dates, e.g. `Communion/Afternoon/29 November 2026`. The service is worked out from the file name
 (the part before "Service Template", or before the comma in "Morning, 29 November 2026").
 
+## Worship videos (e.g. afternoon Khmer karaoke)
+
+`.mp4`, `.m4v` and `.mov` files in **Worship videos** (or **Worship videos/Afternoon** for the afternoon only) become
+one item each, in file-name order, as a block that is swapped for the new week's videos in the same place. The first
+time, the block is added just before the last item and the service is not saved automatically: move the block where
+the songs go, **File → Save** the template, and open the template again. Videos need OpenLP's **Media** plugin to be
+Active (Settings → Manage Plugins). They are packed into each weekly `.osz`, which makes those files bigger.
+
 ## Preparing weeks ahead
 
 - A folder named with a date inside any Sunday folder (e.g. `Communion/29 November 2026`) is used on that Sunday

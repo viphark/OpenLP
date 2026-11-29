@@ -68,10 +68,10 @@ def _thumbnail(path: Path, file_hash: str) -> Path:
 
 
 class _FileRef:
-    """Stands in for a row of the Presentations library, which is all ``generate_slide_data`` reads from."""
+    """Stands in for a row of a library list (Presentations, Media), which is all ``generate_slide_data`` reads."""
 
-    def __init__(self, path: Path):
-        self._data = SimpleNamespace(file_path=str(path))
+    def __init__(self, path: Path, record=None):
+        self._data = record if record is not None else SimpleNamespace(file_path=str(path))
 
     def data(self, *args):
         return self._data
@@ -89,5 +89,23 @@ def make_pdf_item(path: Path, title: str) -> ServiceItem:
                                                   context=ServiceItemContext.Service, file_path=path)
     if not built:
         raise ItemError(f'OpenLP could not open "{path.name}" as a presentation')
+    item.title = title
+    return item
+
+
+def make_video_item(path: Path, title: str) -> ServiceItem:
+    """
+    A Media-plugin service item for a video: exactly what you get by dragging the video into the service. It plays
+    once (no loop); whether it starts by itself when sent live follows OpenLP's Media settings.
+    """
+    plugin = _active_plugin('media', 'Media')
+    from openlp.plugins.media.lib.db import Item as MediaRecord
+    record = MediaRecord(name=path.name, file_path=str(path))
+    item = ServiceItem(plugin)
+    item.add_icon()
+    built = plugin.media_item.generate_slide_data(item, item=_FileRef(path, record), remote=True,
+                                                  context=ServiceItemContext.Service)
+    if not built:
+        raise ItemError(f'OpenLP could not open the video "{path.name}"')
     item.title = title
     return item

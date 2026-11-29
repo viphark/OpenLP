@@ -28,7 +28,7 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.7.0'
+__version__ = '1.8.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -57,8 +57,7 @@ class SundayPrepPlugin(Plugin):
         self.menu = None
         self.background_action = None
         self.auto_action = None
-        self._watch_timer = None
-        self._last_service_path = None
+        self._loads = 0
         self._busy = False
         State().add_service(self.name, self.weight, is_plugin=True)
         State().update_pre_conditions(self.name, self.check_pre_conditions())
@@ -114,8 +113,6 @@ class SundayPrepPlugin(Plugin):
     def finalise(self):
         if self.menu:
             self.menu.menuAction().setVisible(False)
-        if self._watch_timer:
-            self._watch_timer.stop()
         from .lib import quiet_loops
         quiet_loops.set_enabled(False)  # back to OpenLP's normal behaviour while the plugin is switched off
         super().finalise()
@@ -182,8 +179,8 @@ class SundayPrepPlugin(Plugin):
                        translate('SundayPrep', 'Fill it anyway'), translate('SundayPrep', 'Cancel')):
                 return None
         # Imported here so a problem in OpenLP's internals can't stop OpenLP itself from starting.
-        from .lib.openlp_items import make_image_item, make_pdf_item
-        builder = SundayPrepBuilder(self.service_manager, make_image_item, make_pdf_item)
+        from .lib.openlp_items import make_image_item, make_pdf_item, make_video_item
+        builder = SundayPrepBuilder(self.service_manager, make_image_item, make_pdf_item, make_video_item)
         from .lib.autorun import service_name
         service = service_name(self.service_manager.file_name())
         report = builder.run(folder, self.settings.value(DELAY_KEY), service=service)
@@ -201,27 +198,32 @@ class SundayPrepPlugin(Plugin):
     # ----- automatic: opening a template prepares it and saves this week's service --------------------------------
 
     def _start_watching_templates(self):
-        if self._watch_timer is None:
-            self._watch_timer = QtCore.QTimer()
-            self._watch_timer.setInterval(1000)
-            self._watch_timer.timeout.connect(self._check_open_service)
-        try:
-            self._last_service_path = self.service_manager.file_name()
-        except Exception:
-            self._last_service_path = None
-        self._watch_timer.start()
+        """
+        React every time a service file is opened (File > Open, Recent Services, or OpenLP opening the last service
+        at start-up), including opening the same template again after saving it.
+        """
+        sm = self.service_manager
+        original = getattr(sm, 'load_file', None)
+        if callable(original) and not getattr(original, '_sunday_prep', False):
+            def load_file(*args, **kwargs):
+                result = original(*args, **kwargs)
+                self._loads += 1
+                try:
+                    self._on_service_loaded()
+                except Exception:
+                    log.exception('Sunday Prep: could not check the opened service')
+                return result
+            load_file._sunday_prep = True
+            sm.load_file = load_file
+        # A service OpenLP opened before Sunday Prep was ready
+        QtCore.QTimer.singleShot(3000, lambda: self._loads == 0 and self._on_service_loaded())
 
-    def _check_open_service(self):
-        """Runs every second: notices when a different service file has been opened."""
-        try:
-            path = self.service_manager.file_name()
-        except Exception:
-            return
-        if path == self._last_service_path or self._busy:
-            return
-        self._last_service_path = path
+    def _on_service_loaded(self):
         from .lib.autorun import service_label
-        if path and service_label(path) and self.settings.value(AUTO_KEY) and self.service_manager.service_items:
+        if self._busy or not self.settings.value(AUTO_KEY):
+            return
+        path = self.service_manager.file_name()
+        if path and service_label(path) and self.service_manager.service_items:
             QtCore.QTimer.singleShot(300, lambda: self.auto_prepare(path))
 
     def auto_prepare(self, template):
@@ -247,12 +249,10 @@ class SundayPrepPlugin(Plugin):
                     f'"{target.name}" already exists (it may have changes made since it was saved).\n\n'
                     f'Replace it with the freshly prepared service?', 'Replace it', 'Keep the existing one'):
                 self.service_manager.load_file(target)
-                self._last_service_path = self.service_manager.file_name()
                 self._show_report(report, f'Opened the existing "{target.name}" instead; nothing was replaced.')
                 return
             self.service_manager.set_file_name(target)
             saved = self.service_manager.save_file()
-            self._last_service_path = self.service_manager.file_name()
             if saved is False:
                 self._show_report(report, f'Could not save "{target.name}". Use File > Save As.')
             else:

@@ -195,3 +195,74 @@ def test_morning_and_afternoon_get_their_own_giving_and_communion(sunday):
     assert paths(afternoon) == ['building fund.png', 'tithes khmer.png']
     assert TITLE_PREFIX + 'Morning' not in morning.titles
     assert not any('Morning' in w for w in report.warnings)
+
+
+# ----- worship videos ----------------------------------------------------------------------------------------------
+
+def video_item(path, title):
+    return SimpleNamespace(title=title, path=path)
+
+
+def test_afternoon_videos_added_as_a_block_then_replaced_in_place(sunday):
+    videos = sunday / 'Worship videos' / 'Afternoon'
+    videos.mkdir(parents=True)
+    for name in ['2 Song B.mp4', '1 Song A.mp4', '10 Song C.MP4', 'notes.txt']:
+        (videos / name).write_bytes(b'x')
+    video = TITLE_PREFIX + 'Worship video'
+    sm = FakeServiceManager(['Welcome', 'Song', 'Communion', 'Welcome'])
+    report = SundayPrepBuilder(sm, image_item, pdf_item, video_item).run(sunday, 8, service='Afternoon')
+    vids = [t for t in sm.titles if t.startswith(video)]
+    assert vids == [video + ' 1 - 1 Song A', video + ' 2 - 2 Song B', video + ' 3 - 10 Song C']
+    assert any(line.startswith('Worship videos: 3 videos (added)') for line in report.done)
+
+    # Operator moves the block after "Song" and saves; next week there are 2 different videos
+    for t in vids:
+        sm.service_items.pop(sm.titles.index(t))
+    at = sm.titles.index('Song') + 1
+    for offset, t in enumerate(vids):
+        sm.service_items.insert(at + offset, {'service_item': SimpleNamespace(title=t)})
+    for f in videos.iterdir():
+        f.unlink()
+    (videos / '1 New song.mp4').write_bytes(b'x')
+    (videos / '2 Other song.mov').write_bytes(b'x')
+    before_block = sm.titles[:at]
+    report = SundayPrepBuilder(sm, image_item, pdf_item, video_item).run(sunday, 8, service='Afternoon')
+    assert sm.titles[:at] == before_block
+    assert sm.titles[at:at + 2] == [video + ' 1 - 1 New song', video + ' 2 - 2 Other song']
+    assert len([t for t in sm.titles if t.startswith(video)]) == 2
+    assert any(line.startswith('Worship videos: 2 videos (updated)') for line in report.done)
+
+
+def test_morning_ignores_afternoon_videos(sunday):
+    (sunday / 'Worship videos' / 'Afternoon').mkdir(parents=True)
+    (sunday / 'Worship videos' / 'Afternoon' / 'song.mp4').write_bytes(b'x')
+    sm = FakeServiceManager(TEMPLATE)
+    report = SundayPrepBuilder(sm, image_item, pdf_item, video_item).run(sunday, 8, service='Morning')
+    assert not any('Worship video' in t for t in sm.titles)
+    assert not any('video' in w.lower() for w in report.warnings)
+
+
+def test_no_videos_this_week_keeps_old_ones_and_warns(sunday):
+    (sunday / 'Worship videos' / 'Afternoon').mkdir(parents=True)
+    sm = FakeServiceManager(['Welcome', TITLE_PREFIX + 'Worship video 1 - old', 'Welcome'])
+    report = SundayPrepBuilder(sm, image_item, pdf_item, video_item).run(sunday, 8, service='Afternoon')
+    assert TITLE_PREFIX + 'Worship video 1 - old' in sm.titles
+    assert any(w.startswith('Worship videos: no videos') for w in report.warnings)
+
+
+def test_broken_video_leaves_old_block_untouched(sunday):
+    videos = sunday / 'Worship videos'
+    videos.mkdir()
+    (videos / 'a.mp4').write_bytes(b'x')
+    (videos / 'b.mp4').write_bytes(b'x')
+
+    def broken(path, title):
+        if path.name == 'b.mp4':
+            raise RuntimeError('cannot read b.mp4')
+        return SimpleNamespace(title=title)
+
+    old = TITLE_PREFIX + 'Worship video 1 - old'
+    sm = FakeServiceManager(['Welcome', old, 'Welcome'])
+    report = SundayPrepBuilder(sm, image_item, pdf_item, broken).run(sunday, 8)
+    assert old in sm.titles
+    assert any('cannot read b.mp4' in w for w in report.warnings)

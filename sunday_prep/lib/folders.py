@@ -12,6 +12,7 @@ from typing import List, Optional
 
 IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg'}
 PDF_SUFFIXES = {'.pdf'}
+VIDEO_SUFFIXES = {'.mp4', '.m4v', '.mov'}
 # Files we can't show directly but want to warn about, so nobody is surprised on Sunday morning.
 SLIDESHOW_SUFFIXES = {'.ppt', '.pptx', '.key', '.odp'}
 
@@ -146,6 +147,13 @@ def find_images(folder: Path, sunday: Optional[date] = None, service: Optional[s
     sunday = sunday or upcoming_sunday()
     images = [image for where in _image_folders(folder, sunday, service) for image in list_files(where, IMAGE_SUFFIXES)]
     return sorted((p for p in images if not is_expired(p, sunday)), key=_natural_key)
+
+
+def find_videos(folder: Path, sunday: Optional[date] = None, service: Optional[str] = None) -> List[Path]:
+    """Videos in play order, from the same places as ``find_images`` (shared, dated, per service)."""
+    sunday = sunday or upcoming_sunday()
+    videos = [video for where in _image_folders(folder, sunday, service) for video in list_files(where, VIDEO_SUFFIXES)]
+    return sorted((p for p in videos if not is_expired(p, sunday)), key=_natural_key)
 
 
 def count_expired(folder: Path, sunday: Optional[date] = None, service: Optional[str] = None) -> int:

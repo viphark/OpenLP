@@ -333,3 +333,27 @@ def test_loops_no_longer_bring_openlp_to_front():
         DisplayWindow.raise_ = saved_raise
         quiet_loops._state.clear()
         quiet_loops._state.update(saved_state)
+
+
+def test_video_goes_through_openlps_real_media_code(tmp_path, registry):
+    """Runs OpenLP's own MediaMediaItem.generate_slide_data with our file reference."""
+    import types
+    sys.modules.setdefault('dbus', types.ModuleType('dbus'))  # Linux-only import, used just for DVDs
+    from openlp.plugins.media.lib.mediaitem import MediaMediaItem
+    from sunday_prep.lib.openlp_items import make_video_item
+
+    video = tmp_path / '1 Khmer worship.mp4'
+    video.write_bytes(b'not really a video')
+    media_item = MediaMediaItem.__new__(MediaMediaItem)  # skip building the library UI
+    media_item.clapperboard = None
+    controller = MagicMock()
+    controller.media_length.return_value = 245000
+    registry.register('media_controller', controller)
+    media_plugin = _fake_plugin('media', media_item=media_item)
+    registry.register('plugin_manager', _plugin_manager(media=media_plugin))
+
+    item = make_video_item(video, 'Sunday Prep: Worship video 1 - 1 Khmer worship')
+    assert item.title == 'Sunday Prep: Worship video 1 - 1 Khmer worship'
+    assert item.processor == 'vlc'
+    assert item.get_frames()[0]['title'] == '1 Khmer worship.mp4'
+    controller.media_length.assert_called_once_with(str(video))

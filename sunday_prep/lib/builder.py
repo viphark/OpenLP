@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
-from .folders import count_expired, find_date, find_images, find_sermon, upcoming_sunday
+from .folders import count_expired, find_date, find_images, find_sermon, find_videos, upcoming_sunday
 
 TITLE_PREFIX = 'Sunday Prep: '
 
@@ -47,11 +47,13 @@ ANNOUNCEMENTS = Section('Announcements', 'Announcements', AT_START, loop=True, o
 SERMON = Section('Sermon', 'Sermon', BEFORE_LAST, loop=False)
 GIVING = Section('Giving', 'Giving loop', BEFORE_MATCH, loop=True, optional=True, match_words=GIVING_WORDS)
 CLOSING = Section('Closing', 'Closing loop', AT_END, loop=True, optional=True)
+# One item per video (e.g. Khmer worship karaoke songs), in file-name order. The whole block is replaced each week.
+VIDEOS = Section('Worship videos', 'Worship video', BEFORE_LAST, loop=False, optional=True)
 # Order matters for first-time placement: the sermon goes in before the last template item *before* the closing
 # loop is added to the end.
-SECTIONS = [SERMON, ANNOUNCEMENTS, GIVING, CLOSING]
+SECTIONS = [SERMON, ANNOUNCEMENTS, VIDEOS, GIVING, CLOSING]
 
-SUB_FOLDERS = [ANNOUNCEMENTS.folder, SERMON.folder, GIVING.folder, CLOSING.folder]
+SUB_FOLDERS = [ANNOUNCEMENTS.folder, SERMON.folder, VIDEOS.folder, GIVING.folder, CLOSING.folder]
 # Folders that are not slides: never turned into a loop of their own
 NOT_SLIDES = {'new songs', 'imported', 'opening', 'templates', 'services', 'morning', 'afternoon', 'evening'}
 
@@ -113,15 +115,18 @@ def first_time_position(where: str, count: int, titles=(), match_words=()) -> in
 
 
 class SundayPrepBuilder:
-    def __init__(self, service_manager, make_image_item: Callable, make_pdf_item: Callable):
+    def __init__(self, service_manager, make_image_item: Callable, make_pdf_item: Callable,
+                 make_video_item: Optional[Callable] = None):
         """
         :param service_manager: OpenLP's ServiceManager (needs ``service_items`` and ``add_service_item``)
         :param make_image_item: ``(paths, title, loop, delay) -> ServiceItem``
         :param make_pdf_item: ``(path, title) -> ServiceItem``
+        :param make_video_item: ``(path, title) -> ServiceItem``
         """
         self.service_manager = service_manager
         self.make_image_item = make_image_item
         self.make_pdf_item = make_pdf_item
+        self.make_video_item = make_video_item
 
     def run(self, root: Path, loop_delay: int, sunday: Optional[date] = None, service: Optional[str] = None) -> Report:
         report = Report()
@@ -142,6 +147,8 @@ class SundayPrepBuilder:
 
     def _run_section(self, root: Path, section: Section, delay: int, report: Report):
         folder = root / section.folder
+        if section is VIDEOS:
+            return self._run_videos(folder, report)
         existing = find_existing(self.service_manager.service_items, section)
 
         if section is SERMON:
@@ -184,6 +191,38 @@ class SundayPrepBuilder:
             self.service_manager.add_service_item(item, position=position)
             report.done.append(summary + ' (added)')
             report.placed_new = True
+
+    def _run_videos(self, folder: Path, report: Report):
+        """Replace last week's block of video items with this week's, in the same place."""
+        items = self.service_manager.service_items
+        existing = [i for i, e in enumerate(items)
+                    if (getattr(e['service_item'], 'title', '') or '').startswith(VIDEOS.title)]
+        videos = find_videos(folder, self.sunday, self.service)
+        if not videos:
+            if existing:
+                report.warnings.append(f'Worship videos: no videos found in the "{VIDEOS.folder}" folder for this '
+                                       f'service. Last week\'s {len(existing)} video(s) were left in. Check them.')
+            return
+        if self.make_video_item is None:
+            raise RuntimeError('videos are not supported here')
+        # Build all new items first, so a broken video doesn't leave the service half-changed
+        new_items = [self.make_video_item(path, f'{VIDEOS.title} {n} - {path.stem}')
+                     for n, path in enumerate(videos, 1)]
+        if existing:
+            position = existing[0]
+            for index in reversed(existing):
+                del items[index]
+            repaint = getattr(self.service_manager, 'repaint_service_list', None)
+            if callable(repaint):
+                repaint(-1, -1)
+        else:
+            titles = [getattr(e['service_item'], 'title', '') or '' for e in items]
+            position = first_time_position(VIDEOS.first_time_position, len(titles), titles)
+            report.placed_new = True
+        for offset, item in enumerate(new_items):
+            self.service_manager.add_service_item(item, position=-1 if position == -1 else position + offset)
+        what = 'updated' if existing else 'added'
+        report.done.append(f'Worship videos: {len(videos)} video{"s" if len(videos) != 1 else ""} ({what})')
 
     @staticmethod
     def _report_missing(section: Section, existing: int, report: Report):
