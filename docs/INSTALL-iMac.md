@@ -171,6 +171,8 @@ Active (Settings → Manage Plugins). They are packed into each weekly `.osz`, w
 - **"plugin is switched off":** Settings → Manage Plugins, make Images, Presentations and Songs Active.
 - **The announcement loop stopped by itself:** this happens in OpenLP whenever the projector screen is reconnected or reloaded. Double-click the Announcements item again (or click Play Slides in the Live panel). Switching the projector on before starting OpenLP avoids it.
 - **OpenLP keeps jumping to the front while a loop plays:** that's OpenLP raising its projector window on every slide change. Sunday Prep stops this while a loop is playing; check **Tools → Sunday Prep → Keep OpenLP in the background during loops** is ticked. If other windows ever appear on the projector over the slides, untick it.
+- **Presenter remote changes service items instead of slides:** tick **Tools → Sunday Prep → Presenter remote: arrow keys change slides**, and make sure OpenLP is the active app (click on it once).
+- **A video vanishes from the projector when you click another app:** tick **Keep videos on screen when using other apps** and restart OpenLP once.
 - **Sermon PDF won't load:** drag the PDF into the service by hand as usual. Check Settings → Presentations has
   PDF enabled.
 - **Turn it off completely:** Settings → Manage Plugins → Sunday Prep → Inactive. Your services keep working;

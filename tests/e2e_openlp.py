@@ -241,8 +241,39 @@ def scenario():
             start_row = live.selected_row
             QtCore.QTimer.singleShot(7500, lambda: finish(start_row))
 
+        def presenter_remote_check():
+            from PyQt5.QtTest import QTest
+            from PyQt5 import QtCore as QC
+            live.on_play_slides_loop(False)
+            index = next(i for i, e in enumerate(sm.service_items) if 'Sermon' in e['service_item'].title)
+            sm.service_manager_list.setCurrentItem(sm.service_manager_list.topLevelItem(index))
+            sm.make_live()
+            sermon_title = live.service_item.title
+            sm.service_manager_list.setFocus()
+            rows = [live.selected_row]
+            for key in (QC.Qt.Key_Right, QC.Qt.Key_Right, QC.Qt.Key_Left, QC.Qt.Key_PageDown):
+                QTest.keyClick(sm.service_manager_list, key)
+                QTest.qWait(700)  # a person clicking a remote, not microseconds apart
+                rows.append(live.selected_row)
+            result['remote_rows'] = rows
+            result['remote_still_sermon'] = live.service_item.title == sermon_title
+            # Typing in a text box is left alone
+            search = registry.get('songs').search_text_edit if hasattr(registry.get('songs'), 'search_text_edit') \
+                else None
+            if search is not None:
+                search.setText('abc')
+                search.setFocus()
+                search.setCursorPosition(3)
+                QTest.keyClick(search, QC.Qt.Key_Left)
+                result['textbox_cursor'] = search.cursorPosition()
+                result['textbox_slide_unchanged'] = live.selected_row == rows[-1]
+
         def finish(start_row):
             result['advanced_by_itself'] = live.selected_row != start_row
+            try:
+                presenter_remote_check()
+            except Exception:
+                result['remote_error'] = traceback.format_exc()
             result['raises_skipped_during_loop'] = quiet_loops._state['skipped']
             # Known OpenLP behaviour (not Sunday Prep): when the live display window reloads (e.g. the projector is
             # reconnected), OpenLP reloads the live item and the loop switches off. Record it for the docs.
@@ -256,7 +287,10 @@ def scenario():
                   result['library_report_saved'] and result['raises_skipped_during_loop'] > 0 and
                   result['giving'] == [True, 7, 2] and
                   result['first_run'].index('Sunday Prep: Giving loop') ==
-                  result['first_run'].index('Tithes & Offerings') - 1)
+                  result['first_run'].index('Tithes & Offerings') - 1 and
+                  # Joy.pdf has 2 pages: Right, Right (stays on the last page), Left, Page Down
+                  result.get('remote_rows') == [0, 1, 1, 0, 1] and result.get('remote_still_sermon') and
+                  result.get('textbox_cursor', 2) == 2 and result.get('textbox_slide_unchanged', True))
             result['main_ok'] = bool(ok)
 
             # ----- Automatic: opening "Morning Service Template" prepares it and saves "Morning, <date>" -----
@@ -303,7 +337,30 @@ def scenario():
                                   result['afternoon_saved'] and len(result['afternoon_giving']) == 3 and
                                   len(result['morning_giving']) == 3 and not result['morning_has_videos'] and
                                   len(result['afternoon_osz_videos'] or []) == 2)
-                os._exit(0 if (result['main_ok'] and result['auto_ok'] and per_service_ok) else 2)
+                result['per_service_ok'] = per_service_ok
+                video_check()
+
+            def video_check():
+                from contrib.plugins.sunday_prep.lib import video_window
+                result['video_fix_applied'] = video_window.install(live, force=True)
+                result['video_attribute'] = live.vlc_widget.testAttribute(video_window._ATTRIBUTE)
+                index = next(i for i, e in enumerate(sm.service_items)
+                             if e['service_item'].title.startswith('Sunday Prep: Worship video'))
+                sm.service_manager_list.setCurrentItem(sm.service_manager_list.topLevelItem(index))
+                sm.make_live()
+                registry.get('media_controller').media_play(live)  # the operator presses Play
+                QtCore.QTimer.singleShot(2500, video_playing)
+
+            def video_playing():
+                player = live.vlc_media_player
+                result['video_playing'] = bool(player.is_playing()) or player.get_time() > 0
+                result['vlc_window_matches'] = player.get_xwindow() == int(live.vlc_widget.winId())
+                (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
+                # Playback itself needs a real screen/sound card (it doesn't play headless even without the fix), so
+                # it's recorded but not required; what matters is VLC still drawing into the re-created window.
+                video_ok = result['video_fix_applied'] and result['video_attribute'] and result['vlc_window_matches']
+                os._exit(0 if (result['main_ok'] and result['auto_ok'] and result['per_service_ok'] and video_ok)
+                         else 2)
 
             def check_auto():
                 result['auto_saved_as'] = expected.name if expected.is_file() else None

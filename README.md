@@ -19,6 +19,8 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
   into verses and choruses with the verse order worked out; chord lines and "x2" notes are removed.
 - **New songs folder:** `.txt` files in `Sunday/New songs` are added to the library during Prepare.
 - **Keep OpenLP in the background during loops:** stops a looping item bringing OpenLP to the front of the Mac on every slide change (switchable).
+- **Presenter remote:** Left/Right and Page Up/Down change slides of the live item (OpenLP uses them for service items), except in text boxes and dialogs (switchable).
+- **Videos stay on screen (Mac):** the live video window no longer hides when another app is clicked (switchable).
 - **Check song library:** a read-only to-do list of songs with no verse order, overlong verses, chords or "x2" in
   the lyrics, missing CCLI details or duplicate titles.
 

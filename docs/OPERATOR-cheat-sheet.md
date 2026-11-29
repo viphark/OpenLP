@@ -70,6 +70,20 @@ Tithes & offerings and building fund images go in **Documents → Sunday → Giv
 `2 Building fund.png`). Prepare this Sunday turns them into **Sunday Prep: Giving loop**, which loops by itself when
 it goes live. Leave the folder empty to skip it.
 
+## Presenter remote (clicker)
+
+With **Tools → Sunday Prep → Presenter remote: arrow keys change slides** ticked (default), the remote's buttons
+(→ / ← or Page Down / Page Up) go to the next / previous **slide** of whatever is live, including sermon PDFs and
+PowerPoints, instead of jumping to the next service item. **OpenLP must be the active app**: click once on the
+OpenLP window before the sermon. Typing in text boxes is not affected. To jump between service items, double-click
+the item in the Service list.
+
+## Videos
+
+With **Keep videos on screen when using other apps** ticked (default), a playing video stays on the projector when you
+click into another app. Videos only start when you press **Play** (or turn on auto-start in OpenLP → Preferences →
+Media).
+
 ## If the announcement loop stops
 
 If the projector is switched on, unplugged or reconnected while the loop is playing, OpenLP reloads the screen and

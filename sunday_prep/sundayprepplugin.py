@@ -28,7 +28,7 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.8.0'
+__version__ = '1.9.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -36,6 +36,8 @@ FOLDER_KEY = f'{PLUGIN_NAME}/folder'
 DELAY_KEY = f'{PLUGIN_NAME}/loop delay'
 BACKGROUND_KEY = f'{PLUGIN_NAME}/loops in background'
 AUTO_KEY = f'{PLUGIN_NAME}/auto prepare templates'
+REMOTE_KEY = f'{PLUGIN_NAME}/presenter remote keys'
+VIDEO_KEY = f'{PLUGIN_NAME}/keep video visible'
 
 Settings.extend_default_settings({
     f'{PLUGIN_NAME}/status': PluginStatus.Inactive,
@@ -43,6 +45,8 @@ Settings.extend_default_settings({
     DELAY_KEY: 8,
     BACKGROUND_KEY: True,
     AUTO_KEY: True,
+    REMOTE_KEY: True,
+    VIDEO_KEY: True,
 })
 
 
@@ -57,6 +61,8 @@ class SundayPrepPlugin(Plugin):
         self.menu = None
         self.background_action = None
         self.auto_action = None
+        self.remote_action = None
+        self.video_action = None
         self._loads = 0
         self._busy = False
         State().add_service(self.name, self.weight, is_plugin=True)
@@ -100,6 +106,21 @@ class SundayPrepPlugin(Plugin):
                                               '"Morning, <date>".'),
             checked=bool(self.settings.value(AUTO_KEY)), triggers=self.on_toggle_auto)
         self.menu.addAction(self.auto_action)
+        self.menu.addSeparator()
+        self.remote_action = create_action(
+            self.menu, 'sundayPrepRemote',
+            text=translate('SundayPrep', 'Presenter remote: arrow keys change slides'),
+            statustip=translate('SundayPrep', 'Left/Right and Page Up/Down go to the previous/next slide of what is '
+                                              'live, instead of changing service items.'),
+            checked=bool(self.settings.value(REMOTE_KEY)), triggers=self.on_toggle_remote)
+        self.menu.addAction(self.remote_action)
+        self.video_action = create_action(
+            self.menu, 'sundayPrepVideo',
+            text=translate('SundayPrep', 'Keep videos on screen when using other apps'),
+            statustip=translate('SundayPrep', 'Stop the live video disappearing from the projector when you click '
+                                              'into another app (Mac).'),
+            checked=bool(self.settings.value(VIDEO_KEY)), triggers=self.on_toggle_video)
+        self.menu.addAction(self.video_action)
         tools_menu.addMenu(self.menu)
         self.menu.menuAction().setVisible(False)
 
@@ -109,6 +130,8 @@ class SundayPrepPlugin(Plugin):
             self.menu.menuAction().setVisible(True)
         self._apply_background_setting()
         self._start_watching_templates()
+        self._install_presenter_keys()
+        self._apply_video_setting()
 
     def finalise(self):
         if self.menu:
@@ -128,6 +151,39 @@ class SundayPrepPlugin(Plugin):
                 live = None
             if live is None or not quiet_loops.install(live):
                 log.warning('Sunday Prep: "Keep OpenLP in the background" is not available in this OpenLP version')
+
+    def _install_presenter_keys(self):
+        try:
+            from .lib import presenter_keys
+            presenter_keys.install(self.live_controller,
+                                   lambda: self.is_active() and bool(self.settings.value(REMOTE_KEY)))
+        except Exception:
+            log.exception('Sunday Prep: presenter remote keys not available')
+
+    def on_toggle_remote(self, checked=None):
+        if checked is None and self.remote_action is not None:
+            checked = self.remote_action.isChecked()
+        self.settings.setValue(REMOTE_KEY, bool(checked))
+
+    def _apply_video_setting(self):
+        from .lib import video_window
+        enabled = bool(self.settings.value(VIDEO_KEY))
+        video_window.set_enabled(enabled)
+        if enabled:
+            try:
+                video_window.install(self.live_controller)
+            except Exception:
+                log.exception('Sunday Prep: video window fix not available')
+
+    def on_toggle_video(self, checked=None):
+        if checked is None and self.video_action is not None:
+            checked = self.video_action.isChecked()
+        self.settings.setValue(VIDEO_KEY, bool(checked))
+        self._apply_video_setting()
+        if not checked:
+            QtWidgets.QMessageBox.information(
+                self.main_window, translate('SundayPrep', 'Sunday Prep'),
+                translate('SundayPrep', 'Videos will behave as normal in OpenLP from the next time OpenLP starts.'))
 
     def on_toggle_background(self, checked=None):
         if checked is None and self.background_action is not None:
