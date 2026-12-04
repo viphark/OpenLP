@@ -37,6 +37,21 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('sections', ['PRE-SERVICE', 'WORSHIP', 'GIVING & COMMUNION', 'MESSAGE'].every((h) => heads.includes(h)) || heads);
     check('preroll_tiles', (await page.locator('#preroll-grid .tile').count()) === 4 || await page.locator('#preroll-grid .tile').count());
 
+    // Nothing live yet: a guide with a START button instead of an empty black LIVE box
+    check('guide_when_idle', await waitFor(async () => await page.locator('#guide').isVisible() && !(await page.locator('.live-row').isVisible()), 'guide'));
+    check('next_names_first_item', (await page.locator('#next').innerText()).startsWith('NEXT: '));
+    check('find_key_for_platform', ['⌘F', 'Ctrl F'].includes(await page.locator('.find-field kbd').innerText()));
+    check('no_mac_wording', !(await page.content()).includes('Mac desktop'));
+    await page.screenshot({ path: path.join(shotDir, 'live-idle.png') });
+    // Bible tab says when no Bible is installed (the test OpenLP has none)
+    const status = await api('/api/sunday-prep/status');
+    check('bible_count_reported', status.bibles === 0 || status.bibles);
+    await page.locator('.tab[data-tab="bibles"]').click();
+    await page.fill('#lib-search', 'John 3:16');
+    check('no_bible_message', await waitFor(async () => (await page.locator('#lib-list').innerText()).includes('No Bible is installed'), 'bible msg'));
+    await page.fill('#lib-search', '');
+    await page.locator('.tab[data-tab="songs"]').click();
+
     // Click a song in the service flow
     await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).click();
     check('song_live_in_openlp', await waitFor(async () => (await liveSlide()).title === 'Way Maker' || await liveSlide(), 'openlp live'));
@@ -134,6 +149,9 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.mouse.move(g.x + 66, g.y + 300, { steps: 5 });
     await page.mouse.move(g.x + 126, g.y + 300, { steps: 5 });
     await page.mouse.up();
+    // the big live slide keeps the projector's 16:9 shape however wide the middle gets
+    const box = await page.locator('#live-screen').boundingBox();
+    check('live_is_16_9', Math.abs(box.width / box.height - 16 / 9) < 0.03 || [box.width, box.height]);
     check('drag_resizes', Math.abs(await width('.left') - (leftBefore + 120)) <= 3 || [leftBefore, await width('.left')]);
     const live = await liveSlide();
     await page.reload();

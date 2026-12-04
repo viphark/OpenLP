@@ -7,6 +7,8 @@
 
   const $ = (id) => document.getElementById(id);
   const API = location.origin;
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+  const FIND_KEY = MAC ? '⌘F' : 'Ctrl F';
   const TAGS = { V: ['Verse', '#2563EB'], C: ['Chorus', '#C9302C'], B: ['Bridge', '#7C3AED'], P: ['Pre-Chorus', '#0E7490'],
     I: ['Intro', '#4B5563'], E: ['Ending', '#A15C07'], O: ['Other', '#4B5563'] };
   const store = {
@@ -188,7 +190,7 @@
     renderFlow();
     loadStatus();
     renderPreroll();
-    if (state.liveId) loadLive();
+    if (state.liveId) loadLive(); else renderLive();
   }
 
   function renderFlow() {
@@ -273,21 +275,45 @@
 
   function nextItem() {
     const index = state.service.findIndex((i) => i.id === state.liveId);
-    return index >= 0 ? state.service[index + 1] : undefined;
+    if (index < 0) return state.live ? undefined : state.service.find((i) => i.valid !== false);  // nothing live: start at the top
+    return state.service[index + 1];
   }
   function previousItem() {
     const index = state.service.findIndex((i) => i.id === state.liveId);
     return index > 0 ? state.service[index - 1] : undefined;
   }
 
+  // What to do when nothing is live: open a service, prepare one, or start it
+  function renderGuide() {
+    const idle = !state.live;
+    $('main-card').classList.toggle('idle', idle);
+    const guide = $('guide');
+    guide.hidden = !idle;
+    if (!idle) return;
+    const empty = !state.service.length;
+    const step = (n, title, text) => el('li', {}, el('b', { text: title }), el('span', { text }));
+    guide.replaceChildren(
+      el('h2', { text: empty ? 'No service open yet' : 'Ready when you are' }),
+      empty
+        ? el('ol', { class: 'guide-steps' },
+          step(1, 'Open a service in OpenLP', 'File → Open, or your Morning / Afternoon Service Template. It appears here straight away.'),
+          step(2, 'Or let Sunday Prep build it', 'In OpenLP: Tools → Sunday Prep → Prepare this Sunday (announcements, sermon PDF, giving).'),
+          step(3, 'Or add songs from here', 'Press ' + FIND_KEY + ' and type a song title, or use + in Libraries. Each one goes into the open service.'))
+        : el('p', { class: 'muted', text: 'Nothing is on the projector yet. Click any item in Service flow, a Pre-roll tile to start the walk-in loop, or NEXT to start at the top.' }),
+      el('div', { class: 'guide-actions' },
+        empty ? el('button', { class: 'nav next guide-go', type: 'button', onclick: openFind, text: 'Find a song (' + FIND_KEY + ')' }) : null));
+  }
+
   async function renderLive() {
     const live = state.live;
     markPreroll();
     renderTimers();
+    renderGuide();
     if (!live) {
+      const first = nextItem();
       $('live-section').textContent = 'LIVE';
       $('live-title').textContent = 'Nothing live yet';
-      $('live-meta').textContent = 'Click an item in the service flow to show it';
+      $('live-meta').textContent = state.service.length ? 'Click an item in the service flow, or press NEXT to start' : '';
       $('live-pos').textContent = '';
       $('strip').replaceChildren();
       setScreen('live', null, '');
@@ -296,9 +322,13 @@
       $('conf-now').textContent = '';
       $('conf-next').textContent = '';
       $('back').textContent = 'BACK';
-      $('next').textContent = 'NEXT';
+      $('next').textContent = first ? 'NEXT: ' + cleanTitle(first.title).toUpperCase() : 'NEXT';
+      $('next').disabled = !first;
+      $('back').disabled = true;
       return;
     }
+    $('next').disabled = false;
+    $('back').disabled = false;
     const slides = live.slides || [];
     const index = Math.min(state.slide, Math.max(slides.length - 1, 0));
     const current = slides[index];
@@ -371,6 +401,7 @@
   function next() {
     const slides = (state.live && state.live.slides) || [];
     const following = nextItem();
+    if (!state.live) { if (following) goLive(following.id, 0); return; }
     if (state.live && state.slide >= slides.length - 1 && following && !state.live.loop_seconds) goLive(following.id, 0);
     else act(post('/api/v2/controller/progress', { action: 'next' }));
   }
@@ -384,7 +415,7 @@
     const mode = state.display.blank ? 'blank' : state.display.desktop ? 'desktop' : state.display.theme ? 'theme' : 'show';
     document.querySelectorAll('.dbtn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.display === mode)));
     const overlay = $('live-overlay');
-    const label = { blank: 'BLANK · the projector is black', desktop: 'DESKTOP · the projector shows the Mac desktop', theme: 'THEME · showing the theme background' }[mode];
+    const label = { blank: 'BLANK · the projector is black', desktop: 'DESKTOP · the projector shows the computer desktop', theme: 'THEME · showing the theme background' }[mode];
     overlay.hidden = !label;
     overlay.textContent = label || '';
     const desktop = state.output && state.output.in_charge ? 'Projector black (desktop)' : 'Projector showing desktop';
@@ -419,7 +450,7 @@
     const clock = clockText(now, state.twelve);
     $('clock-chip').textContent = clock;
     $('conf-clock').textContent = clock;
-    const t = timers();
+    const t = state.service.length ? timers() : {};
     const worship = t.worship ? (t.worshipEnd || now.getTime()) - t.worship : 0;
     $('timer-big').textContent = duration(worship);
     $('timer-name').textContent = t.worshipEnd ? 'Worship set (finished)' : 'Worship set';
@@ -468,7 +499,14 @@
     state.library.rows = rows;
     list.replaceChildren();
     if (!rows.length) {
-      list.append(el('div', { class: 'empty', text: tab === 'bibles' ? 'Type a Bible reference above, e.g. Psalm 103:1-5' : 'Nothing found' }));
+      let message = 'Nothing found';
+      if (tab === 'bibles') {
+        if (state.status.bibles === null || !hasPlugin('bibles')) message = 'The Bibles plugin is switched off. In OpenLP: Settings → Manage Plugins → Bibles → Active.';
+        else if (state.status.bibles === 0) message = 'No Bible is installed in OpenLP yet. In OpenLP: File → Import → Bible… (choose Web Download for a free translation), then come back.';
+        else if (!text) message = 'Type a Bible reference above, e.g. Psalm 103:1-5';
+        else message = 'Couldn’t find “' + text + '”. Check the book name and numbers, e.g. John 3:16-18. OpenLP searches the Bible selected in its own Bibles panel.';
+      }
+      list.append(el('div', { class: 'empty', text: message }));
       return;
     }
     rows.slice(0, 400).forEach((row) => {
@@ -613,6 +651,8 @@
   }
 
   async function start() {
+    document.querySelectorAll('.find-field kbd').forEach((k) => { k.textContent = FIND_KEY; });
+    $('find-open').setAttribute('aria-label', 'Find a song, verse or file (' + (MAC ? 'Command' : 'Control') + ' F)');
     bind();
     setInterval(tick, 1000);
     refreshOutput();

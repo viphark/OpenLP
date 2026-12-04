@@ -270,7 +270,15 @@ class SundayPrepPlugin(Plugin):
             file_name = self.service_manager.file_name()
         except Exception:
             file_name = None
-        return {'version': __version__, 'loop_delay': int(self.settings.value(DELAY_KEY) or 8),
+        bibles = None
+        try:
+            from openlp.core.common.registry import Registry
+            plugin = Registry().get('plugin_manager').get_plugin_by_name('bibles')
+            if plugin is not None and plugin.is_active():
+                bibles = len(plugin.manager.get_bibles())
+        except Exception:
+            bibles = None
+        return {'version': __version__, 'loop_delay': int(self.settings.value(DELAY_KEY) or 8), 'bibles': bibles,
                 'service_file': Path(str(file_name)).stem if file_name else '',
                 'service': service_name(Path(str(file_name))) if file_name else None}
 

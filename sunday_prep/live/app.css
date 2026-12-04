@@ -48,7 +48,7 @@
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--text); overflow: hidden;
-  font: 14px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Noto Sans Khmer", "Khmer Sangam MN", Arial, sans-serif;
+  font: 14px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", "Noto Sans Khmer", "Khmer Sangam MN", "Khmer UI", Arial, sans-serif;
   -webkit-font-smoothing: antialiased; user-select: none;
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -118,7 +118,7 @@ input { font: inherit; color: inherit; }
 .toolbar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
 .present { font-size: 13px; font-weight: 700; background: var(--raised); border-radius: 4px; padding: 6px 12px; }
 .find-field { display: flex; align-items: center; gap: 8px; width: 280px; height: 32px; border-radius: 6px; background: var(--raised); border: 1px solid var(--border); color: var(--muted); font-size: 12px; padding: 0 10px; }
-.find-field kbd { margin-left: auto; border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font: 11px inherit; }
+.find-field kbd { margin-left: auto; border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-family: inherit; font-size: 11px; }
 .display-buttons { display: flex; gap: 6px; margin-left: 8px; }
 .dbtn { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; border: 2px solid transparent; color: var(--text); }
 .dbtn:hover { background: var(--raised); }
@@ -151,7 +151,7 @@ input { font: inherit; color: inherit; }
 .live-head h1 { margin: 0; font-size: 12px; font-weight: 700; }
 .live-head span { font-size: 12px; }
 .live-row { flex: 1; min-height: 120px; display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; }
-.live-frame { min-height: 0; container-type: size; display: flex; justify-content: center; }
+.live-frame { min-height: 0; container-type: size; display: flex; justify-content: center; align-items: flex-start; }
 .screen { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--border); border-radius: var(--tile); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .screen img:not([src]), .screen img[src=""] { display: none; }
@@ -171,6 +171,7 @@ input { font: inherit; color: inherit; }
 .nav.back { border: 1px solid var(--border); background: var(--raised); }
 .nav.next { background: var(--accent); color: #FFF; }
 .nav:active { filter: brightness(1.2); }
+.nav[disabled] { opacity: .4; cursor: default; filter: none; }
 
 /* ----- right column ----- */
 .outputs, .timers, .claude { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -232,6 +233,19 @@ input { font: inherit; color: inherit; }
 .error { color: var(--bad-text); margin: 0; font-size: 13px; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; background: var(--pop); border: 1px solid var(--pop-border); border-radius: 8px; padding: 10px 16px; font-size: 13px; box-shadow: 0 10px 30px var(--shadow); }
+
+/* ----- nothing live: a short guide instead of an empty black box ----- */
+.main-card.idle .live-row, .main-card.idle #strip { display: none; }
+.guide { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 16px; padding: 24px clamp(16px, 6%, 80px); border: 1px dashed var(--border); border-radius: var(--tile); overflow: auto; }
+.guide h2 { margin: 0; font-size: 22px; }
+.guide p { margin: 0; font-size: 15px; max-width: 60ch; line-height: 1.5; }
+.guide-steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 14px; max-width: 64ch; }
+.guide-steps li { counter-increment: step; display: grid; grid-template-columns: 30px 1fr; column-gap: 12px; }
+.guide-steps li::before { content: counter(step); grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; background: var(--raised); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+.guide-steps b { font-size: 15px; }
+.guide-steps span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.guide-actions { display: flex; gap: 10px; }
+.guide-go { flex: none; padding: 0 28px; font-size: 16px; }
 
 /* ----- layout: resize edges, hidden panels, the Layout menu ----- */
 .gutter { position: relative; z-index: 1; }

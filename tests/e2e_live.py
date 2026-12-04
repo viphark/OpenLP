@@ -88,7 +88,7 @@ seed.setValue('core/update check', False)
 seed.setValue('api/port', PORT)
 seed.setValue('api/websocket port', WS_PORT)
 seed.setValue('api/update check', False)
-for plugin in ('images', 'presentations', 'songs', 'custom', 'media', 'sunday_prep'):
+for plugin in ('images', 'presentations', 'songs', 'custom', 'media', 'bibles', 'sunday_prep'):
     seed.setValue(f'{plugin}/status', PluginStatus.Active)
 seed.setValue('sunday_prep/folder', str(sunday))
 seed.setValue('sunday_prep/auto prepare templates', False)
