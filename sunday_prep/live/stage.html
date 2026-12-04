@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abundant Life Live</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" class="app">
+
+  <aside class="left">
+    <section class="panel flow-panel" aria-label="Service flow">
+      <div class="brand">
+        <img class="logo" src="logo.png" alt="Abundant Life logo">
+        <span class="brand-name">Abundant Life</span>
+        <span id="conn" class="conn" title="Connection to OpenLP">Connecting…</span>
+      </div>
+      <div class="service-chips">
+        <span id="service-chip" class="chip">Service</span>
+        <span id="clock-chip" class="chip">--:--</span>
+      </div>
+      <h2 class="panel-title">Service flow</h2>
+      <div id="flow" class="flow" role="list"></div>
+    </section>
+
+    <section class="panel library" aria-label="Libraries">
+      <div class="lib-head">
+        <span class="lib-title">Libraries</span>
+        <label class="search-pill">
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+          <input id="lib-search" type="search" placeholder="Search" aria-label="Search the library">
+        </label>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Library">
+        <button role="tab" class="tab" data-tab="songs" aria-selected="true">Songs</button>
+        <button role="tab" class="tab" data-tab="bibles" aria-selected="false">Bible</button>
+        <button role="tab" class="tab" data-tab="media" aria-selected="false">Media</button>
+      </div>
+      <div id="lib-crumb" class="crumb">‹ Songs › All songs</div>
+      <div id="lib-list" class="lib-list" role="list"></div>
+      <div class="lib-foot"><span id="lib-hint">Double-click to go live · + adds after the live item</span><span id="lib-count" class="muted"></span></div>
+    </section>
+  </aside>
+
+  <main class="middle">
+    <div class="panel toolbar">
+      <span class="present">Present</span>
+      <button id="find-open" class="find-field" type="button" aria-label="Find a song, verse or file (Command F)">
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <span>Find a song, verse or file</span><kbd>⌘F</kbd>
+      </button>
+      <div class="display-buttons" role="toolbar" aria-label="Display">
+        <button class="dbtn" data-display="show" aria-pressed="false" aria-label="Show" title="Show">
+          <svg aria-hidden="true" width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="2" y="3" width="22" height="16" rx="2.5"></rect><path d="M7 8h12M9 11h8M7 14h12"></path></svg>
+        </button>
+        <button class="dbtn" data-display="blank" aria-pressed="false" aria-label="Blank to black" title="Blank to black">
+          <svg aria-hidden="true" width="26" height="22" viewBox="0 0 26 22"><rect x="2" y="3" width="22" height="16" rx="2.5" fill="currentColor"></rect><rect class="inner" x="5" y="6" width="16" height="10" rx="1" fill="none" stroke-width="1.5"></rect></svg>
+        </button>
+        <button class="dbtn" data-display="desktop" aria-pressed="false" aria-label="Blank to desktop" title="Blank to desktop">
+          <svg aria-hidden="true" width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><rect x="2" y="3" width="22" height="16" rx="2.5"></rect><path d="M3 4l20 14M23 4L3 18"></path></svg>
+        </button>
+      </div>
+      <span id="projector-status" class="muted toolbar-status">Projector</span>
+    </div>
+
+    <section class="panel main-card">
+      <div id="preroll" class="preroll">
+        <div class="divider"><span>PRE-SERVICE</span><i></i></div>
+        <div class="preroll-head">
+          <span class="h3">Pre-roll</span>
+          <span id="preroll-chip" class="chip small">Slide show</span>
+          <span id="preroll-next" class="muted right"></span>
+        </div>
+        <div id="preroll-grid" class="preroll-grid"></div>
+      </div>
+
+      <div class="divider"><span id="live-section">LIVE</span><i></i></div>
+      <div class="live-head">
+        <h1 id="live-title">Nothing live yet</h1>
+        <span id="live-meta" class="muted"></span>
+        <span id="live-pos" class="muted right"></span>
+      </div>
+      <div class="live-row">
+        <div class="live-frame">
+          <div id="live-screen" class="screen live">
+            <span class="badge">LIVE</span>
+            <img id="live-image" alt="">
+            <div id="live-text" class="screen-text"></div>
+            <div id="live-overlay" class="overlay" hidden></div>
+          </div>
+        </div>
+        <div class="upnext">
+          <span class="label">UP NEXT</span>
+          <div id="next-screen" class="screen next"><img id="next-image" alt=""><div id="next-text" class="screen-text small"></div></div>
+          <span id="next-label" class="next-label"></span>
+          <span class="muted tip">Click any slide below to jump to it</span>
+        </div>
+      </div>
+      <div id="strip" class="strip" role="list" aria-label="Slides"></div>
+      <div class="nav-buttons">
+        <button id="back" class="nav back" type="button">BACK</button>
+        <button id="next" class="nav next" type="button">NEXT</button>
+      </div>
+    </section>
+  </main>
+
+  <aside class="right">
+    <section class="panel outputs">
+      <span class="label muted">Output preview</span>
+      <div class="screen mini"><img id="proj-image" alt="Projector preview"></div>
+      <span class="out-name">Projector</span>
+      <div class="confidence">
+        <div class="conf-top"><span id="conf-clock">--:--</span><span id="conf-timer"></span></div>
+        <div id="conf-now" class="conf-now"></div>
+        <div id="conf-next" class="conf-next"></div>
+      </div>
+      <span class="out-name">Confidence Monitor</span>
+    </section>
+    <section class="panel timers">
+      <span class="label muted">Timers</span>
+      <span id="timer-name" class="muted">Worship set</span>
+      <span id="timer-big" class="timer-big">00:00</span>
+      <div class="timer-row"><span class="muted">Service</span><span id="timer-service">00:00</span></div>
+      <button id="timer-reset" class="link" type="button">Reset timers</button>
+    </section>
+    <section class="panel claude" aria-disabled="true">
+      <span class="label muted claude-title"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#D97757" stroke-width="2.6" stroke-linecap="round"><path d="M12 12L21.8 14"></path><path d="M12 12L19.6 18.4"></path><path d="M12 12L15.5 21.4"></path><path d="M12 12L10.5 21.9"></path><path d="M12 12L5.9 19.9"></path><path d="M12 12L2.6 15.4"></path><path d="M12 12L2.2 10"></path><path d="M12 12L4.4 5.6"></path><path d="M12 12L8.5 2.6"></path><path d="M12 12L13.5 2.1"></path><path d="M12 12L18.1 4.1"></path><path d="M12 12L21.4 8.6"></path></svg>Ask Claude</span>
+      <input class="claude-input" disabled placeholder="Coming soon (stage 3)">
+    </section>
+  </aside>
+</div>
+
+<div id="find" class="find" role="dialog" aria-label="Quick find" hidden>
+  <div class="find-box">
+    <div class="find-input-row">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <input id="find-input" type="text" placeholder="Song title or words, Bible reference (John 3:16), or file name" aria-label="Find">
+      <span class="muted">esc to close</span>
+    </div>
+    <div id="find-results" class="find-results" role="listbox"></div>
+    <div class="find-foot muted"><span><b>↵</b> add after the live item</span><span><b>⇧↵</b> show now</span><span><b>↑↓</b> choose</span></div>
+  </div>
+</div>
+
+<div id="login" class="find" role="dialog" aria-label="Sign in to OpenLP" hidden>
+  <form id="login-form" class="find-box login-box">
+    <h2>Sign in to OpenLP</h2>
+    <p class="muted">OpenLP's remote needs a username and password (OpenLP → Settings → Remote).</p>
+    <input id="login-user" autocomplete="username" placeholder="Username">
+    <input id="login-pass" type="password" autocomplete="current-password" placeholder="Password">
+    <button class="nav next" type="submit">SIGN IN</button>
+    <p id="login-error" class="error" hidden>That didn't work. Check the username and password in OpenLP.</p>
+  </form>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

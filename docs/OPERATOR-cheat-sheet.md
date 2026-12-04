@@ -18,6 +18,23 @@ Click the **Live** panel once, then just type:
 
 Watch the worship leader, not the screen: when he goes back to the chorus, press `C`.
 
+## Abundant Life Live screen (Chrome)
+
+Open it: **Tools → Sunday Prep → Open Abundant Life Live** (or the Abundant Life icon in the Dock, with OpenLP open).
+
+| Do | What happens |
+|---|---|
+| Click an item in **Service flow** | Puts it on the projector |
+| Click a **Pre-roll** tile | Starts the announcement loop at that slide |
+| **NEXT** / **BACK**, or → / ← / Space | Next / previous slide; at the end of an item, NEXT goes to the next item |
+| Click a slide in the strip | Jumps to that slide |
+| Display buttons (top) | Show slides · Black screen · Show desktop. `.` or `B` blanks too |
+| **⌘F** | Find a song, Bible verse or file. **↵** adds it after the live item, **⇧↵** shows it now |
+| Libraries (bottom left) | Browse songs, Bible and media; **+** adds after the live item |
+
+The big slide shows the words; **Projector** (top right) shows what's really on the projector.
+If it says **Not connected**, check OpenLP is open and press ⌘R.
+
 ## Before Sunday
 
 Open **Morning Service Template** (or **Afternoon Service Template**). Sunday Prep fills it in and saves it as

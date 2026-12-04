@@ -21,6 +21,8 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Keep OpenLP in the background during loops:** stops a looping item bringing OpenLP to the front of the Mac on every slide change (switchable).
 - **Presenter remote:** Left/Right and Page Up/Down change slides of the live item (OpenLP uses them for service items), except in text boxes and dialogs (switchable).
 - **Videos stay on screen (Mac):** the live video window no longer hides when another app is clicked (switchable).
+- **Abundant Life Live screen:** a modern control screen in Google Chrome (service flow, pre-roll, big live slide, up next, ⌘F quick find, libraries, timers) driving OpenLP through its own web server: Tools → Sunday Prep → Open Abundant Life Live.
+- **Black between videos (Mac):** keeps the projector black instead of showing the desktop between videos (switchable).
 - **Check song library:** a read-only to-do list of songs with no verse order, overlong verses, chords or "x2" in
   the lyrics, missing CCLI details or duplicate titles.
 
@@ -37,6 +39,8 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/folders.py` | Decides which files to use (no OpenLP code, easy to test) |
 | `sunday_prep/lib/builder.py` | Decides where items go in the service and whether to add or update |
 | `sunday_prep/lib/openlp_items.py` | Builds the items using OpenLP's own Images and Presentations plugins |
+| `sunday_prep/lib/live_api.py` | The Live screen's extra web endpoints (`/api/sunday-prep/…`) and opening it in Chrome |
+| `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |
 | `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |
 | `sunday_prep/lib/library_check.py` | The song library report (no OpenLP code) |
 | `sunday_prep/lib/openlp_songs.py` | Reads/adds songs using OpenLP's own song import code |

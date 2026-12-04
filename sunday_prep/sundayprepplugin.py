@@ -28,7 +28,7 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.10.0'
+__version__ = '2.0.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -70,6 +70,12 @@ class SundayPrepPlugin(Plugin):
         self._busy = False
         State().add_service(self.name, self.weight, is_plugin=True)
         State().update_pre_conditions(self.name, self.check_pre_conditions())
+        # The Live screen's web endpoints must be added before OpenLP's web server answers its first request
+        try:
+            from .lib import live_api
+            live_api.register_routes()
+        except Exception:
+            log.exception('Sunday Prep: Live screen not available')
 
     # ----- plugin lifecycle -------------------------------------------------------------------------------------
 
@@ -80,6 +86,11 @@ class SundayPrepPlugin(Plugin):
                                           statustip=translate('SundayPrep', 'Fill announcements, sermon, giving and '
                                                                             'closing loops from the Sunday folder.'),
                                           triggers=self.on_prepare))
+        self.menu.addAction(create_action(self.menu, 'sundayPrepOpenLive',
+                                          text=translate('SundayPrep', 'Open Abundant Life Live'),
+                                          statustip=translate('SundayPrep', 'Open the Live screen in its own Google '
+                                                                            'Chrome window.'),
+                                          triggers=self.on_open_live))
         self.menu.addAction(create_action(self.menu, 'sundayPrepAddSong',
                                           text=translate('SundayPrep', 'Add song from text...'),
                                           statustip=translate('SundayPrep', 'Paste lyrics (e.g. from a photo via '
@@ -143,6 +154,7 @@ class SundayPrepPlugin(Plugin):
         self._install_presenter_keys()
         self._apply_video_setting()
         self._apply_black_setting()
+        self._install_live_screen()
 
     def finalise(self):
         if self.menu:
@@ -213,6 +225,33 @@ class SundayPrepPlugin(Plugin):
             checked = self.black_action.isChecked()
         self.settings.setValue(BLACK_KEY, bool(checked))
         self._apply_black_setting()
+
+    def _install_live_screen(self):
+        try:
+            from .lib import live_api
+            live_api.install(is_active=self.is_active, status=self._live_status)
+        except Exception:
+            log.exception('Sunday Prep: Live screen not available')
+
+    def _live_status(self):
+        from .lib.autorun import service_name
+        try:
+            file_name = self.service_manager.file_name()
+        except Exception:
+            file_name = None
+        return {'version': __version__, 'loop_delay': int(self.settings.value(DELAY_KEY) or 8),
+                'service_file': Path(str(file_name)).stem if file_name else '',
+                'service': service_name(Path(str(file_name))) if file_name else None}
+
+    def on_open_live(self):
+        from .lib import live_api
+        self._install_live_screen()
+        if not self.settings.value('api/port') or not live_api._state['registered']:
+            QtWidgets.QMessageBox.warning(
+                self.main_window, translate('SundayPrep', 'Sunday Prep'),
+                translate('SundayPrep', 'The Live screen needs OpenLP\'s web server. Restart OpenLP and try again.'))
+            return
+        live_api.open_in_chrome()
 
     def on_toggle_background(self, checked=None):
         if checked is None and self.background_action is not None:

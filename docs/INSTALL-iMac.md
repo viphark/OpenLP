@@ -165,6 +165,24 @@ Active (Settings → Manage Plugins). They are packed into each weekly `.osz`, w
 - Any other folder you create in the Sunday folder (e.g. `Communion`) becomes its own item, placed just before the
   template item with the same name the first time.
 
+## The Abundant Life Live screen (Google Chrome)
+
+A cleaner control screen for Sunday mornings, in its own Google Chrome window. OpenLP still runs and still puts
+everything on the projector; the Live screen just drives it.
+
+1. **Switch on OpenLP's web server (once):** Settings → Configure OpenLP → **Remote**. Leave the port at **4316**.
+   If "User authentication" is ticked, the Live screen asks for that user name and password once.
+2. **Open it:** **Tools → Sunday Prep → Open Abundant Life Live**. It opens in its own Chrome window.
+   (Or type `http://localhost:4316/stage/abundant-life/` in Chrome.)
+3. **Dock icon (once):** in that Chrome window, click the ⋮ menu → **Cast, save and share → Install page as app**
+   (older Chrome: **More tools → Create shortcut… → Open as window**). Drag the new Abundant Life icon to the Dock.
+   OpenLP must be open before you click it.
+4. **From another computer or iPad on the church Wi-Fi:** use the Mac's address instead of `localhost`
+   (Settings → Remote shows it), e.g. `http://192.168.1.20:4316/stage/abundant-life/`.
+
+Chrome no longer updates on Big Sur, but the copy already installed keeps working. Test the Live screen at a
+rehearsal before using it on a Sunday; OpenLP's own window is always there as a fallback.
+
 ## If something goes wrong
 
 - **The Sunday Prep menu isn't there:** check step 4's path exactly, then Settings → Manage Plugins.
@@ -177,6 +195,8 @@ Active (Settings → Manage Plugins). They are packed into each weekly `.osz`, w
 - **A .pptx says "not supported" in Presentations:** install Keynote (free) or PowerPoint, then Settings → Configure OpenLP → Presentations → tick it, and restart OpenLP.
 - **Sermon PDF won't load:** drag the PDF into the service by hand as usual. Check Settings → Presentations has
   PDF enabled.
+- **The Live screen says "Not connected":** OpenLP is closed, or Settings → Remote is off, or the port isn't 4316. Open OpenLP, then reload the page (⌘R).
+- **The Live screen won't open from the Tools menu:** open Chrome and type `http://localhost:4316/stage/abundant-life/`.
 - **Turn it off completely:** Settings → Manage Plugins → Sunday Prep → Inactive. Your services keep working;
   items it already created are ordinary OpenLP image/presentation items.
 - **Remove it:** quit OpenLP and delete the `sunday_prep` folder from step 4.
