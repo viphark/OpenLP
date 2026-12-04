@@ -21,7 +21,7 @@
     status: {}, token: '', plugins: [],
     ws: null, wsOpen: false, serviceKey: null, service: [], sections: {}, details: new Map(),
     liveId: '', live: null, slide: 0, display: { blank: false, theme: false, desktop: false }, twelve: true,
-    library: { tab: 'songs', rows: [], filter: '' }, find: { results: [], sel: 0, seq: 0 },
+    library: { tab: 'songs', rows: [], folder: 'All songs', sort: 'az', lang: 'all', seq: 0, folders: [] }, find: { results: [], sel: 0, seq: 0 },
     imageSeq: 0, prerollId: null,
   };
 
@@ -59,7 +59,18 @@
     }
     return { name: text ? 'Slide ' + text : '', colour: '#4B5563' };
   }
+  // "V2", "C", "B" for the confidence monitor's next line
+  function shortTag(tag) {
+    const text = String(tag || '').toUpperCase();
+    if (!/^[A-Z]\d*$/.test(text)) return '';
+    return text.charAt(0) === 'V' ? (text.length > 1 ? text : 'V1') : (text.slice(1) === '1' ? text.charAt(0) : text);
+  }
   function slideText(slide) { return slide ? (slide.text ? plain(slide.text) : plain(slide.html || slide.title || '')) : ''; }
+  // "14:05" or "90:00": minutes and seconds, for timers that run longer than an hour
+  function minutes(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
   function clockText(date, twelve) {
     let h = date.getHours();
     const m = String(date.getMinutes()).padStart(2, '0');
@@ -133,9 +144,9 @@
     setTimeout(pollFallback, 1500);
   }
   function setConnection(ok, polling) {
-    const conn = $('conn');
-    conn.className = 'conn ' + (ok ? 'ok' : 'bad');
-    conn.textContent = ok ? (polling ? 'Connected (slow)' : 'Connected') : 'Reconnecting…';
+    state.connected = ok;
+    state.polling = !!polling;
+    renderDisplay();
   }
 
   function onState(r, preloadedService) {
@@ -193,6 +204,12 @@
     if (state.liveId) loadLive(); else renderLive();
   }
 
+  function bindFlowDrop() {
+    const flow = $('flow');
+    flow.addEventListener('dragover', (e) => { if (state.libDrag) { e.preventDefault(); clearDropMarks(); const last = flow.querySelector('.flow-item:last-child, .flow-item:last-of-type'); if (last) last.classList.add('drop-after'); } });
+    flow.addEventListener('drop', (e) => { if (state.libDrag) { e.preventDefault(); clearDropMarks(); addAt(state.libDrag, state.service.length); endLibraryDrag(); } });
+  }
+
   function renderFlow() {
     const flow = $('flow');
     const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#flow .flow-item');
@@ -215,7 +232,8 @@
         ondragstart: (e) => { state.dragId = item.id; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.id); },
         ondragend: () => { state.dragId = null; row.classList.remove('dragging'); clearDropMarks(); },
         ondragover: (e) => {
-          if (!state.dragId || state.dragId === item.id) return;
+          if (state.libDrag) e.stopPropagation();
+          if (!state.libDrag && (!state.dragId || state.dragId === item.id)) return;
           e.preventDefault();
           const box = row.getBoundingClientRect();
           const after = e.clientY > box.top + box.height / 2;
@@ -224,9 +242,14 @@
         },
         ondrop: (e) => {
           e.preventDefault();
+          e.stopPropagation();
           const after = row.classList.contains('drop-after');
           clearDropMarks();
-          if (state.dragId && state.dragId !== item.id) moveTo(state.dragId, item.id, after);
+          if (state.libDrag) {
+            const index = state.service.findIndex((i) => i.id === item.id);
+            addAt(state.libDrag, index + (after ? 1 : 0));
+            endLibraryDrag();
+          } else if (state.dragId && state.dragId !== item.id) moveTo(state.dragId, item.id, after);
         },
       },
       el('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to move' }),
@@ -332,9 +355,14 @@
     data.slides.forEach((slide, index) => {
       grid.append(el('button', { class: 'tile', 'data-index': index, title: 'Show this slide', onclick: () => goLive(item.id, index) },
         el('div', { class: 'thumb' }, slide.img ? el('img', { src: slide.img, alt: '' }) : slideText(slide).slice(0, 40)),
-        el('span', { class: 'cap', text: (index + 1) + ' ' + (slide.text || slide.title || cleanTitle(item.title)) })));
+        el('span', { class: 'cap', text: prerollName(slide, index, item) })));
     });
     markPreroll();
+  }
+  // "1 Welcome.png": the file's own number when it has one, otherwise its place in the loop
+  function prerollName(slide, index, item) {
+    const name = String(slide.text || slide.title || cleanTitle(item.title)).split(/[\\/]/).pop();
+    return /^\d+[\s._-]/.test(name) ? name : (index + 1) + ' ' + name;
   }
   function markPreroll() {
     const live = state.liveId && state.liveId === state.prerollId;
@@ -416,6 +444,7 @@
       setScreen('next', null, '');
       $('next-label').textContent = '';
       $('conf-now').textContent = '';
+      $('conf-tag').textContent = '';
       $('conf-next').textContent = '';
       $('back').textContent = 'BACK';
       $('next').textContent = first ? 'NEXT: ' + cleanTitle(first.title).toUpperCase() : 'NEXT';
@@ -431,7 +460,8 @@
     $('live-section').textContent = state.sections[live.id] || 'LIVE';
     $('live-title').textContent = cleanTitle(live.title);
     const kindName = { song: 'Song', bible: 'Bible', custom: 'Custom slide', images: 'Images', video: 'Video', presentation: 'Presentation' }[live.kind] || '';
-    $('live-meta').textContent = [kindName, slides.length > 1 ? slides.length + ' slides' : ''].filter(Boolean).join(' · ');
+    const kindText = live.kind === 'song' && live.key ? 'Key ' + live.key : kindName;
+    $('live-meta').textContent = [kindText, slides.length > 1 ? slides.length + ' slides' : ''].filter(Boolean).join(' · ');
     const tag = current ? tagInfo(live.kind === 'song' ? current.tag : '').name : '';
     $('live-pos').textContent = slides.length ? [tag, 'slide ' + (index + 1) + ' of ' + slides.length].filter(Boolean).join(' · ') : '';
 
@@ -473,8 +503,11 @@
     }
     setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''));
     $('next-label').textContent = nextLabel;
+    $('conf-tag').textContent = live.kind === 'song' && tag ? tag.toUpperCase() : '';
     $('conf-now').textContent = text.split('\n').slice(0, 3).join('\n');
-    $('conf-next').textContent = nextSlide ? 'Next · ' + slideText(nextSlide).split('\n')[0] : '';
+    const nextBits = atEnd && following ? [cleanTitle(following.title)]
+      : [live.kind === 'song' ? shortTag(nextSlide && nextSlide.tag) : '', nextSlide ? slideText(nextSlide).split('\n')[0] : ''];
+    $('conf-next').textContent = nextSlide || following ? 'Next · ' + nextBits.filter(Boolean).join(' · ') : '';
   }
 
   function setScreen(which, image, text) {
@@ -518,13 +551,22 @@
     const label = { blank: 'BLANK · the projector is black', desktop: 'DESKTOP · the projector shows the computer desktop', theme: 'THEME · showing the theme background' }[mode];
     overlay.hidden = !label;
     overlay.textContent = label || '';
+    const conn = $('conn');
+    if (state.off) return;  // "Sunday Prep off" stays until the page is reloaded
+    if (state.connected === undefined) { conn.className = 'conn toolbar-status'; conn.textContent = 'Connecting…'; return; }
+    if (!state.connected) {
+      conn.className = 'conn toolbar-status bad';
+      conn.textContent = 'Reconnecting to OpenLP…';
+      conn.title = 'This page can’t reach OpenLP. Check OpenLP is open; it reconnects by itself.';
+      return;
+    }
     const desktop = state.output && state.output.in_charge ? 'Projector black (desktop)' : 'Projector showing desktop';
-    const text = { show: 'Projector showing slides', blank: 'Projector blank (black)', desktop, theme: 'Projector showing theme' }[mode];
-    const by = state.output && state.output.enabled ? (state.output.in_charge ? ' · Chrome' : ' · OpenLP') : '';
-    $('projector-status').textContent = text + by;
-    $('projector-status').title = state.output && state.output.enabled
+    const text = { show: 'Projector connected', blank: 'Projector blank (black)', desktop, theme: 'Projector showing theme' }[mode];
+    conn.className = 'conn toolbar-status ok' + (mode === 'show' ? '' : ' warn');
+    conn.textContent = text + (state.polling ? ' · slow link' : '');
+    conn.title = (state.output && state.output.enabled
       ? (state.output.in_charge ? 'Chrome is drawing the projector' : 'Chrome projector not connected (or a Keynote/PowerPoint item is live): OpenLP is drawing the projector')
-      : 'OpenLP is drawing the projector';
+      : 'OpenLP is drawing the projector') + (state.polling ? '. Updates come every 1.5 s because the live link is blocked.' : '');
   }
 
   async function refreshOutput() {
@@ -545,17 +587,105 @@
     if (t.worship && !t.worshipEnd && section && section !== 'WORSHIP') { t.worshipEnd = now; changed = true; }
     if (changed) store.set(timerKey(), JSON.stringify(t));
   }
+  // Planned lengths (minutes) and start times, per computer
+  const PLAN_DEFAULTS = { worship: 20, service: 90 };
+  function plan() { try { return Object.assign({}, PLAN_DEFAULTS, JSON.parse(store.get('al-plan') || '{}')); } catch (e) { return Object.assign({}, PLAN_DEFAULTS); } }
+  function setPlan(key, minutes) { const p = plan(); p[key] = minutes; store.set('al-plan', JSON.stringify(p)); tick(); }
+  function serviceLabel() { return state.status.service || 'Service'; }
+  function startTime() {
+    const saved = store.get('al-start-' + serviceLabel());
+    if (saved && /^\d\d:\d\d$/.test(saved)) return saved;
+    return /afternoon/i.test(serviceLabel()) ? '14:00' : '10:00';
+  }
+  function timeText(hhmm) { const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return clockText(d, state.twelve); }
+
   function tick() {
     const now = new Date();
-    const clock = clockText(now, state.twelve);
-    $('clock-chip').textContent = clock;
-    $('conf-clock').textContent = clock;
+    $('conf-clock').textContent = clockText(now, state.twelve);
+    $('start-chip').textContent = timeText(startTime());
+    const p = plan();
     const t = state.service.length ? timers() : {};
     const worship = t.worship ? (t.worshipEnd || now.getTime()) - t.worship : 0;
-    $('timer-big').textContent = duration(worship);
-    $('timer-name').textContent = t.worshipEnd ? 'Worship set (finished)' : 'Worship set';
-    $('timer-service').textContent = t.service ? duration(now.getTime() - t.service) : '00:00';
-    $('conf-timer').textContent = t.worship && !t.worshipEnd ? duration(worship) : '';
+    const left = p.worship * 60000 - worship;
+    const big = $('timer-big');
+    big.classList.toggle('over', !!t.worship && !t.worshipEnd && left < 0);
+    if (t.worshipEnd) {
+      big.textContent = duration(worship);
+      $('timer-name').textContent = 'Worship set took';
+    } else {
+      big.textContent = left < 0 ? '+' + duration(-left) : duration(left);
+      $('timer-name').textContent = t.worship ? (left < 0 ? 'Worship set · over time' : 'Worship set') : 'Worship set · ' + p.worship + ' min';
+    }
+    $('timer-service').textContent = t.service ? minutes(now.getTime() - t.service).padStart(5, '0') : '00:00';
+    $('timer-plan').textContent = minutes(p.service * 60000);
+    $('conf-timer').textContent = t.worship && !t.worshipEnd ? (left < 0 ? duration(-left) + ' over' : duration(left) + ' left') : '';
+    $('conf-timer').classList.toggle('over', !!t.worship && !t.worshipEnd && left < 0);
+  }
+
+  // ----- menus (service switcher, song folders, filters) and small one-line questions --------------------------------
+  function closeMenu() {
+    const menu = $('menu');
+    if (menu.hidden) return;
+    menu.hidden = true;
+    if (state.menuFrom) { state.menuFrom.setAttribute('aria-expanded', 'false'); state.menuFrom = null; }
+  }
+  function placeMenu(anchor, at) {
+    const menu = $('menu');
+    menu.hidden = false;
+    const r = at || anchor.getBoundingClientRect();
+    menu.style.top = Math.min(window.innerHeight - menu.offsetHeight - 8, (at ? r.y : r.bottom + 6)) + 'px';
+    menu.style.left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, at ? r.x : r.left)) + 'px';
+    if (anchor && anchor.setAttribute) { anchor.setAttribute('aria-expanded', 'true'); state.menuFrom = anchor; }
+  }
+  // items: { label, checked, disabled, note, action } or 'sep' or { heading }
+  function showMenu(anchor, items, at) {
+    const menu = $('menu');
+    menu.replaceChildren(...items.map((item) => {
+      if (item === 'sep') return el('div', { class: 'menu-sep', role: 'separator' });
+      if (item.heading) return el('div', { class: 'menu-heading', text: item.heading });
+      return el('button', { class: 'menu-item', type: 'button', role: item.checked === undefined ? 'menuitem' : 'menuitemcheckbox',
+        'aria-checked': item.checked === undefined ? null : String(!!item.checked), disabled: item.disabled,
+        onclick: () => { closeMenu(); if (item.action) item.action(); } },
+      el('span', { class: 'tick', text: item.checked ? '✓' : '' }), el('span', { text: item.label }),
+      item.note ? el('span', { class: 'note', text: item.note }) : null);
+    }));
+    placeMenu(anchor, at);
+    const first = menu.querySelector('.menu-item:not([disabled])');
+    if (first && anchor && anchor.matches && anchor.matches(':focus-visible')) first.focus();
+  }
+  // A one-line question in a small pop-up (folder name, start time, minutes)
+  function askText(anchor, { label, value, type, placeholder, okText }, done) {
+    const input = el('input', { class: 'menu-input', type: type || 'text', value: value || '', placeholder: placeholder || '', 'aria-label': label });
+    const form = el('form', { class: 'menu-form', onsubmit: (e) => { e.preventDefault(); const v = input.value.trim(); closeMenu(); if (v) done(v); } },
+      el('label', { class: 'menu-heading', text: label }), input,
+      el('div', { class: 'menu-actions' }, el('button', { class: 'link-btn', type: 'button', onclick: closeMenu, text: 'Cancel' }),
+        el('button', { class: 'chip', type: 'submit', text: okText || 'OK' })));
+    $('menu').replaceChildren(form);
+    placeMenu(anchor);
+    input.focus();
+    input.select();
+  }
+
+  async function serviceMenu() {
+    const chip = $('service-chip');
+    if (!$('menu').hidden && state.menuFrom === chip) { closeMenu(); return; }
+    let data = null;
+    try { data = await api('/api/sunday-prep/services'); } catch (e) { return; }
+    const items = (data.services || []).map((svc) => ({
+      label: svc.label + ' service', checked: svc.label === data.current, note: svc.prepared ? '' : 'not prepared yet',
+      action: svc.label === data.current ? null : () => switchService(svc.label),
+    }));
+    if (!items.length) items.push({ label: 'No Morning/Afternoon templates found next to this service', disabled: true });
+    if (data.modified) items.push('sep', { label: 'Save this service in OpenLP (⌘S) before switching', disabled: true });
+    showMenu(chip, [{ heading: 'Switch service' }, ...items]);
+  }
+  async function switchService(label) {
+    try {
+      const { result } = await post('/api/sunday-prep/open-service', { label });
+      toast({ unsaved: 'Save this service in OpenLP first (' + (MAC ? '⌘S' : 'Ctrl S') + '), then switch.',
+        template: 'Opening the ' + label + ' template. Sunday Prep is preparing it on the computer.',
+        prepared: 'Opened the ' + label + ' service.', missing: 'Couldn’t find the ' + label + ' service.' }[result] || 'Done');
+    } catch (e) { if (e.message !== 'login') toast('OpenLP did not open it'); }
   }
 
   // ----- library -------------------------------------------------------------------------------------------------
@@ -566,36 +696,74 @@
     } catch (e) { return []; }
   }
   function hasPlugin(key) { return !state.plugins.length || state.plugins.includes(key); }
+  const folderOf = (file) => { const parts = String(file).split(/[\\/]/); return parts.length > 1 ? parts[parts.length - 2] : ''; };
+  function songMeta(song) {
+    const authors = song && song.authors ? song.authors.filter((a) => !/^author unknown$/i.test(a)) : [];
+    return ['Song', authors.length ? authors.join(' & ') : null, song && song.key ? 'Key ' + song.key : null].filter(Boolean).join(' · ');
+  }
   function rowFor(plugin, result) {
-    if (plugin === 'songs') return { plugin, id: result[0], title: String(result[1]), sub: result[2] ? String(result[2]) : 'Song' };
-    if (plugin === 'bibles') return { plugin, id: result[0], title: String(result[0]), sub: String(result[1] || '').slice(0, 140) };
+    if (plugin === 'songs') {
+      const song = state.library.byId && state.library.byId.get(Number(result[0]));
+      return { plugin, id: result[0], title: String(result[1]), sub: song ? songMeta(song) : (result[2] ? String(result[2]) : 'Song'), song };
+    }
+    if (plugin === 'bibles') {
+      const version = state.status.bible_version;
+      return { plugin, id: result[0], title: String(result[0]), sub: ['Bible', version || null, result[1] ? '“' + String(result[1]).slice(0, 90) + '”' : null].filter(Boolean).join(' · ') };
+    }
     const file = String(result[0]);
     const name = String(result[1] || file.split(/[\\/]/).pop());
-    return { plugin, id: file, title: name, sub: { media: 'Video', presentations: 'Presentation', images: 'Image', custom: 'Custom slide' }[plugin] || plugin };
+    const kind = { media: 'Video', presentations: 'Presentation', images: 'Image', custom: 'Custom slide' }[plugin] || plugin;
+    return { plugin, id: plugin === 'custom' ? result[0] : file, title: plugin === 'custom' ? String(result[1] || result[0]) : name,
+      sub: [kind, plugin === 'custom' ? null : folderOf(file) || null].filter(Boolean).join(' · ') };
+  }
+
+  async function loadCatalog(force) {
+    if (state.library.catalog && !force) return state.library.catalog;
+    try {
+      const data = await api('/api/sunday-prep/songs');
+      state.library.catalog = data.songs || [];
+      state.library.folders = data.folders || [];
+      state.library.byId = new Map(state.library.catalog.map((song) => [song.id, song]));
+    } catch (e) { state.library.catalog = state.library.catalog || []; }
+    return state.library.catalog;
+  }
+  const LANG = { english: 'English', khmer: 'Khmer' };
+  function inFolder(song, folder) {
+    if (!folder || folder === 'All songs') return true;
+    if (folder === 'English' || folder === 'Khmer') return LANG[song.language] === folder;
+    return (song.folders || []).includes(folder);
+  }
+  function crumb(parts) {
+    $('lib-crumb').replaceChildren(...parts.map((part, i) => [
+      i ? el('span', { class: 'sep', text: '›' }) : el('span', { class: 'sep', text: '‹' }),
+      part.action ? el('button', { class: 'crumb-link', type: 'button', onclick: part.action, text: part.text }) : el('b', { text: part.text }),
+    ]).flat());
   }
 
   async function loadLibrary() {
     const tab = state.library.tab;
     const list = $('lib-list');
     const text = $('lib-search').value.trim();
+    const seq = ++state.library.seq;
+    document.querySelectorAll('.lib-foot .link-btn').forEach((b) => { b.hidden = tab !== 'songs'; });
+    list.classList.toggle('grid', false);
+    if (tab === 'songs') return loadSongs(text, seq);
     let rows = [];
-    if (tab === 'songs') {
-      $('lib-crumb').textContent = '‹ Songs › ' + (text ? 'Search' : 'All songs');
-      if (!state.library.songs) state.library.songs = (await search('songs', '')).map((r) => rowFor('songs', r)).sort((a, b) => a.title.localeCompare(b.title));
-      const needle = text.toLowerCase();
-      rows = needle ? (await search('songs', text)).map((r) => rowFor('songs', r)) : state.library.songs;
-      $('lib-count').textContent = state.library.songs.length + ' songs';
-    } else if (tab === 'bibles') {
-      $('lib-crumb').textContent = '‹ Bible › ' + (text || 'type a reference, e.g. John 3:16-18');
+    if (tab === 'bibles') {
+      crumb([{ text: 'Bible' }, { text: text || (state.status.bible_version || 'type a reference, e.g. John 3:16-18') }]);
       rows = text && hasPlugin('bibles') ? (await search('bibles', text)).map((r) => rowFor('bibles', r)) : [];
       $('lib-count').textContent = '';
+    } else if (tab === 'custom') {
+      crumb([{ text: 'Custom slides' }, { text: text ? 'Search' : 'All' }]);
+      rows = hasPlugin('custom') ? (await search('custom', text)).map((r) => rowFor('custom', r)) : [];
+      $('lib-count').textContent = rows.length + ' custom';
     } else {
-      $('lib-crumb').textContent = '‹ Media › ' + (text ? 'Search' : 'Videos, presentations and images');
+      crumb([{ text: 'Media' }, { text: text ? 'Search' : 'Videos, presentations and images' }]);
       const groups = await Promise.all(['media', 'presentations', 'images'].filter(hasPlugin).map(async (p) => (await search(p, text)).map((r) => rowFor(p, r))));
       rows = groups.flat().sort((a, b) => a.title.localeCompare(b.title));
       $('lib-count').textContent = rows.length + ' files';
     }
-    if (tab !== state.library.tab) return;
+    if (seq !== state.library.seq) return;
     state.library.rows = rows;
     list.replaceChildren();
     if (!rows.length) {
@@ -605,21 +773,142 @@
         else if (state.status.bibles === 0) message = 'No Bible is installed in OpenLP yet. In OpenLP: File → Import → Bible… (choose Web Download for a free translation), then come back.';
         else if (!text) message = 'Type a Bible reference above, e.g. Psalm 103:1-5';
         else message = 'Couldn’t find “' + text + '”. Check the book name and numbers, e.g. John 3:16-18. OpenLP searches the Bible selected in its own Bibles panel.';
-      }
+      } else if (tab === 'custom' && !hasPlugin('custom')) message = 'The Custom Slides plugin is switched off in OpenLP.';
       list.append(el('div', { class: 'empty', text: message }));
       return;
     }
     rows.slice(0, 400).forEach((row) => {
-      list.append(el('div', { class: 'lib-row', role: 'listitem', title: 'Double-click to show now', ondblclick: () => showNow(row) },
-        el('div', { class: 't' }, el('b', { text: row.title }), el('span', { text: row.sub })),
-        el('button', { class: 'add', type: 'button', 'aria-label': 'Add ' + row.title + ' after the live item', title: 'Add after the live item', onclick: (e) => { e.stopPropagation(); addNext(row); } }, '+')));
+      list.append(el('div', { class: 'lib-row', role: 'listitem', tabindex: '0', draggable: 'true', title: 'Double-click to show now · + adds after the live item · drag into Service flow',
+        ondblclick: () => showNow(row), onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); (e.shiftKey ? showNow : addNext)(row); } },
+        ondragstart: (e) => startLibraryDrag(e, row), ondragend: endLibraryDrag,
+        oncontextmenu: (e) => { e.preventDefault(); showMenu(null, rowMenu(row), { x: e.clientX, y: e.clientY }); } },
+      icon(row.plugin), el('div', { class: 't' }, el('b', { text: row.title }), el('span', { text: row.sub })),
+      el('button', { class: 'add', type: 'button', 'aria-label': 'Add ' + row.title + ' after the live item', title: 'Add after the live item', onclick: (e) => { e.stopPropagation(); addNext(row); } }, '+')));
     });
   }
+
+  async function loadSongs(text, seq) {
+    const list = $('lib-list');
+    const catalog = await loadCatalog();
+    if (seq !== state.library.seq) return;
+    const lib = state.library;
+    $('lib-count').textContent = catalog.length + ' song' + (catalog.length === 1 ? '' : 's');
+    if (lib.folder === null && !text) {  // the list of folders
+      crumb([{ text: 'Songs' }]);
+      const folders = ['All songs', ...Object.values(LANG).filter((name) => catalog.some((s) => inFolder(s, name))), ...lib.folders];
+      list.replaceChildren(...folders.map((name) => {
+        const count = catalog.filter((s) => inFolder(s, name)).length;
+        return el('button', { class: 'folder-row', type: 'button', role: 'listitem', onclick: () => { lib.folder = name; loadLibrary(); },
+          ondragover: (e) => { if (state.libDrag && state.libDrag.plugin === 'songs' && !/^(All songs|English|Khmer)$/.test(name)) { e.preventDefault(); e.currentTarget.classList.add('drop'); } },
+          ondragleave: (e) => e.currentTarget.classList.remove('drop'),
+          ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('drop'); if (state.libDrag) fileSong(state.libDrag.id, name, true); } },
+        el('span', { class: 'folder-ic', 'aria-hidden': 'true' }), el('span', { class: 't', text: name }), el('span', { class: 'n', text: String(count) }));
+      }));
+      return;
+    }
+    const folder = lib.folder || 'All songs';
+    crumb([{ text: 'Songs', action: () => { lib.folder = null; $('lib-search').value = ''; loadLibrary(); } }, { text: text ? 'Search' : folder }]);
+    let songs = catalog.filter((s) => (text ? true : inFolder(s, folder)));
+    if (lib.lang !== 'all') songs = songs.filter((s) => s.language === lib.lang);
+    if (text) {  // OpenLP's own search also matches words inside the lyrics
+      const ids = new Set((await search('songs', text)).map((r) => Number(r[0])));
+      if (seq !== state.library.seq) return;
+      const needle = text.toLowerCase();
+      songs = songs.filter((s) => ids.has(s.id) || s.title.toLowerCase().includes(needle) || (s.authors || []).join(' ').toLowerCase().includes(needle));
+    }
+    if (lib.sort === 'new') songs = songs.slice().sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')));
+    list.classList.add('grid');
+    if (!songs.length) {
+      list.classList.remove('grid');
+      list.replaceChildren(el('div', { class: 'empty', text: text ? 'No songs match “' + text + '”.' : (catalog.length ? 'No songs in this folder yet. Right-click a song (or drag it onto a folder) to file it here.' : 'The song library is empty. Use + New, or Ask Claude → Photo → song.') }));
+      return;
+    }
+    list.replaceChildren(...songs.slice(0, 400).map((song) => songCard(song)));
+  }
+
+  function songCard(song) {
+    const row = { plugin: 'songs', id: song.id, title: song.title, sub: songMeta(song), song };
+    return el('div', { class: 'song-card', role: 'listitem', tabindex: '0', draggable: 'true', 'data-id': song.id,
+      title: song.title + ' · ' + songMeta(song).replace(/^Song · ?/, '') + '\nDouble-click to show now · + or Enter adds after the live item · drag into Service flow · right-click for folders',
+      ondblclick: () => showNow(row),
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); (e.shiftKey ? showNow : addNext)(row); } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); showMenu(null, rowMenu(row), { x: r.left + 20, y: r.top + 20 }); } },
+      ondragstart: (e) => startLibraryDrag(e, row), ondragend: endLibraryDrag,
+      oncontextmenu: (e) => { e.preventDefault(); showMenu(null, rowMenu(row), { x: e.clientX, y: e.clientY }); } },
+    el('div', { class: 'thumb' }, el('span', { text: song.first || song.title }),
+      el('button', { class: 'add', type: 'button', tabindex: '-1', 'aria-label': 'Add ' + song.title + ' after the live item', title: 'Add after the live item', onclick: (e) => { e.stopPropagation(); addNext(row); } }, '+')),
+    el('span', { class: 'name', text: song.title }));
+  }
+
+  function rowMenu(row) {
+    const live = state.service.find((i) => i.id === state.liveId);
+    const items = [{ heading: row.title },
+      { label: 'Show now', action: () => showNow(row) },
+      { label: live ? 'Add after ' + cleanTitle(live.title) : 'Add to the service', action: () => addNext(row) },
+      { label: 'Add at the end', action: () => addAt(row, state.service.length) }];
+    if (row.plugin === 'songs' && row.song) {
+      items.push('sep', { heading: 'Folders' });
+      for (const folder of state.library.folders) {
+        const has = (row.song.folders || []).includes(folder);
+        items.push({ label: folder, checked: has, action: () => fileSong(row.id, folder, !has) });
+      }
+      items.push({ label: 'New folder…', action: () => newFolder(row) });
+    }
+    return items;
+  }
+
+  async function fileSong(id, folder, add) {
+    try {
+      await post('/api/sunday-prep/file-song', { id, folder, add });
+      const song = state.library.byId && state.library.byId.get(Number(id));
+      toast((add ? 'Filed “' : 'Took “') + (song ? song.title : 'the song') + (add ? '” in ' : '” out of ') + folder);
+      await loadCatalog(true);
+      loadLibrary();
+    } catch (e) { if (e.message !== 'login') toast('OpenLP could not change the folder'); }
+  }
+  function newFolder(row) {
+    askText(row ? $('lib-crumb') : $('lib-new-folder'), { label: 'New song folder', placeholder: 'e.g. Christmas, Khmer worship', okText: 'Create' }, async (name) => {
+      try {
+        const made = await post('/api/sunday-prep/folder', { name });
+        if (row) await post('/api/sunday-prep/file-song', { id: row.id, folder: made.name, add: true });
+        toast('Folder “' + made.name + '” made' + (row ? ' with “' + row.title + '” in it' : '. Right-click songs to file them there.'));
+        await loadCatalog(true);
+        state.library.folder = row ? state.library.folder : made.name;
+        loadLibrary();
+      } catch (e) { if (e.message !== 'login') toast('OpenLP could not make the folder'); }
+    });
+  }
+  function filterMenu() {
+    const lib = state.library;
+    if (!$('menu').hidden && state.menuFrom === $('lib-filter')) { closeMenu(); return; }
+    const set = (key, value) => () => { lib[key] = value; loadLibrary(); };
+    showMenu($('lib-filter'), [{ heading: 'Sort songs' },
+      { label: 'A–Z', checked: lib.sort === 'az', action: set('sort', 'az') },
+      { label: 'Newest first', checked: lib.sort === 'new', action: set('sort', 'new') },
+      'sep', { heading: 'Show' },
+      { label: 'All languages', checked: lib.lang === 'all', action: set('lang', 'all') },
+      { label: 'English only', checked: lib.lang === 'english', action: set('lang', 'english') },
+      { label: 'Khmer only', checked: lib.lang === 'khmer', action: set('lang', 'khmer') }]);
+  }
+
+  // Drag from Libraries into Service flow
+  function startLibraryDrag(e, row) {
+    state.libDrag = row;
+    e.dataTransfer.effectAllowed = 'copy';
+    e.dataTransfer.setData('text/plain', row.title);
+    $('flow').classList.add('drop-target');
+  }
+  function endLibraryDrag() { state.libDrag = null; $('flow').classList.remove('drop-target'); clearDropMarks(); }
 
   function addNext(row) {
     const live = state.service.find((i) => i.id === state.liveId);
     act(post('/api/sunday-prep/add', { plugin: row.plugin, id: row.id, where: 'next' }).then(() => {
       toast('Added “' + row.title + '”' + (live ? ' after ' + cleanTitle(live.title) : ' to the service'));
+    }), 'Could not add that');
+  }
+  function addAt(row, position) {
+    const before = state.service[position];
+    act(post('/api/sunday-prep/add', { plugin: row.plugin, id: row.id, position }).then(() => {
+      toast('Added “' + row.title + '”' + (before ? ' before ' + cleanTitle(before.title) : ' at the end'));
     }), 'Could not add that');
   }
   function showNow(row) {
@@ -633,6 +922,7 @@
     media: '<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M10 9l5 3-5 3z"></path>',
     presentations: '<rect x="3" y="4" width="18" height="13" rx="2"></rect><path d="M12 17v4M8 21h8"></path>',
     images: '<rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 17l-5-5-9 8"></path>',
+    custom: '<rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="M8 9h8M8 13h8M8 17h5"></path>',
   };
   function icon(plugin) {
     const span = el('span', { class: 'ic' });
@@ -641,6 +931,13 @@
   }
   function openFind() {
     $('find').hidden = false;
+    loadCatalog();  // song authors and keys for the results
+    const box = document.querySelector('#find .find-box');
+    const field = $('find-open').getBoundingClientRect();
+    if (window.innerWidth > 700 && field.width) {
+      box.style.left = Math.max(8, Math.min(window.innerWidth - box.offsetWidth - 8, field.left - 26)) + 'px';
+      box.style.top = (field.bottom + 6) + 'px';
+    } else { box.style.left = ''; box.style.top = ''; }
     const input = $('find-input');
     input.select();
     input.focus();
@@ -674,6 +971,7 @@
     }
     results.forEach((row, i) => {
       box.append(el('button', { class: 'result' + (i === 0 ? ' sel' : ''), role: 'option', type: 'button',
+        title: '↵ or click adds it after the live item · ⇧↵ or ⇧-click shows it now',
         onmouseenter: () => selectFind(i), onclick: (e) => (e.shiftKey ? showNow(row) : addNext(row), closeFind()) },
       icon(row.plugin), el('div', { class: 't' }, el('b', { text: row.title }), el('span', { text: row.sub })),
       el('span', { class: 'hint', text: live ? '↵ Add after ' + cleanTitle(live.title) : '↵ Add to the service' })));
@@ -706,7 +1004,8 @@
   async function loadStatus() {
     try {
       state.status = await api('/api/sunday-prep/status');
-      $('service-chip').textContent = state.status.service ? state.status.service + ' service' : (state.status.service_file || 'Service');
+      $('service-chip').textContent = state.status.service || state.status.service_file || 'Service';
+      $('service-chip').title = (state.status.service ? state.status.service + ' service' : 'Service') + ' · click to switch';
       document.title = 'Abundant Life Live' + (state.status.service ? ' · ' + state.status.service : '');
     } catch (e) { /* keep last */ }
   }
@@ -716,6 +1015,30 @@
     $('back').addEventListener('click', back);
     document.querySelectorAll('.dbtn').forEach((b) => b.addEventListener('click', () => act(post('/api/v2/core/display', { display: b.dataset.display }))));
     $('find-open').addEventListener('click', openFind);
+    $('find-claude').addEventListener('click', () => { closeFind(); const photo = document.querySelector('[data-claude="photo"]'); if (photo) photo.click(); });
+    const spark = document.querySelector('.claude-title svg');
+    if (spark) document.querySelector('.find-foot .claude-spark').append(spark.cloneNode(true));
+    $('service-chip').addEventListener('click', (e) => { e.stopPropagation(); serviceMenu(); });
+    $('start-chip').addEventListener('click', (e) => {
+      e.stopPropagation();
+      askText($('start-chip'), { label: serviceLabel() + ' service starts at', type: 'time', value: startTime(), okText: 'Save' }, (v) => { store.set('al-start-' + serviceLabel(), v); tick(); });
+    });
+    $('timer-big').addEventListener('click', (e) => {
+      e.stopPropagation();
+      askText($('timer-big'), { label: 'Worship set length (minutes)', type: 'number', value: String(plan().worship), okText: 'Save' }, (v) => { const n = Math.round(Number(v)); if (n > 0 && n < 600) setPlan('worship', n); });
+    });
+    $('timer-plan').addEventListener('click', (e) => {
+      e.stopPropagation();
+      askText($('timer-plan'), { label: 'Service length (minutes)', type: 'number', value: String(plan().service), okText: 'Save' }, (v) => { const n = Math.round(Number(v)); if (n > 0 && n < 600) setPlan('service', n); });
+    });
+    $('lib-filter').addEventListener('click', (e) => { e.stopPropagation(); filterMenu(); });
+    $('lib-new-folder').addEventListener('click', (e) => { e.stopPropagation(); newFolder(null); });
+    $('lib-new').addEventListener('click', () => act(post('/api/sunday-prep/new-song').then(() => {
+      toast('OpenLP’s New Song window is open on the computer. Save it there and it appears here.');
+      setTimeout(() => loadCatalog(true).then(() => state.library.tab === 'songs' && loadLibrary()), 20000);
+    }), 'Could not open the song editor'));
+    document.addEventListener('click', (e) => { if (!$('menu').hidden && !$('menu').contains(e.target)) closeMenu(); });
+    bindFlowDrop();
     $('find').addEventListener('click', (e) => { if (e.target === $('find')) closeFind(); });
     $('find-input').addEventListener('input', () => { clearTimeout(runFind.timer); runFind.timer = setTimeout(runFind, 200); });
     $('find-input').addEventListener('keydown', (e) => {
@@ -729,6 +1052,7 @@
     });
     document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+      if (state.library.tab === tab.dataset.tab && tab.dataset.tab === 'songs') state.library.folder = null;  // Songs again: the folders
       state.library.tab = tab.dataset.tab;
       $('lib-search').value = '';
       $('lib-search').placeholder = tab.dataset.tab === 'bibles' ? 'e.g. John 3:16' : 'Search';
@@ -739,7 +1063,8 @@
     $('login-form').addEventListener('submit', submitLogin);
     document.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); openFind(); return; }
-      if (e.key === 'Escape') { closeFind(); return; }
+      if (e.key === 'Escape') { if (!$('menu').hidden) { const from = state.menuFrom; closeMenu(); if (from) from.focus(); return; } closeFind(); return; }
+      if (!$('menu').hidden) return;  // typing in a small pop-up
       if (!$('claude-dialog').hidden) return;  // the Claude window handles its own keys
       if (!$('layout').hidden) return;  // so is the Layout menu
       if (!$('themes').hidden) return;  // and the theme picker
@@ -762,6 +1087,7 @@
     await loadStatus();
     if (!state.status.church) {
       setConnection(false);
+      state.off = true;
       $('conn').textContent = 'Sunday Prep off';
       toast('Turn on Sunday Prep in OpenLP (Settings → Manage Plugins), then reload this page.');
     }
@@ -770,6 +1096,11 @@
     connectSocket();
     setTimeout(pollFallback, 4000);
     loadLibrary();
+    setInterval(async () => {
+      const before = state.library.catalog ? state.library.catalog.length : -1;
+      await loadCatalog(true);
+      if (state.library.tab === 'songs' && state.library.catalog.length !== before && document.activeElement !== $('lib-search')) loadLibrary();
+    }, 60000);
   }
 
   state.token = store.get('al-token') || '';

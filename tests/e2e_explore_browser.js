@@ -127,7 +127,7 @@ const check = (k, ok) => { found.checks[k] = ok === true; };
         document.documentElement.dataset.theme = theme;
         const panel = getComputedStyle(document.querySelector('.panel')).backgroundColor;
         out[theme] = { muted: ratio(getComputedStyle(document.querySelector('.crumb')).color, panel), text: ratio(getComputedStyle(document.querySelector('.panel-title')).color, panel),
-          tip: ratio(getComputedStyle(document.querySelector('.flow-tip')).color, panel) };
+          tip: ratio(getComputedStyle(document.querySelector('#lib-count')).color, panel) };
       }
       document.documentElement.dataset.theme = 'dark';
       return out;

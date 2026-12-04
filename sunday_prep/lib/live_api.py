@@ -15,6 +15,7 @@ and puts the screen's files in OpenLP's "stages" folder, so it is served at  htt
 Requests that change anything need OpenLP's remote login if that is switched on (same as OpenLP's own remote).
 """
 import logging
+import re
 import shutil
 import sys
 import uuid
@@ -44,6 +45,7 @@ class _Bridge(QtCore.QObject):
     go = Signal(str, int)
     add = Signal(str, str, str)
     run = Signal(object)  # a job {'fn': ...}; the web thread waits for it (see on_main)
+    later = Signal(object)  # a function to run on the main thread without waiting (e.g. opens an OpenLP dialog)
 
     def __init__(self):
         super().__init__()
@@ -51,12 +53,19 @@ class _Bridge(QtCore.QObject):
         self.add.connect(self.on_add)
         blocking = getattr(QtCore.Qt, 'ConnectionType', QtCore.Qt).BlockingQueuedConnection
         self.run.connect(self.on_run, blocking)
+        self.later.connect(self.on_later)
 
     def on_run(self, job):
         try:
             job['result'] = job['fn']()
         except Exception as error:
             job['error'] = error
+
+    def on_later(self, fn):
+        try:
+            fn()
+        except Exception:
+            log.exception('Sunday Prep Live: background job failed')
 
     def on_go(self, item_id, slide):
         try:
@@ -144,6 +153,150 @@ def song_library():
             in plugin.media_item.search('', False)]
 
 
+KHMER = re.compile('[ក-៿]')
+CHORD = re.compile(r'\[([A-G][#b]?)(m(?!aj))?[^\]]*\]')
+TAGS = re.compile(r'\[[^\]]*\]|\{/?[a-z0-9]+\}', re.IGNORECASE)
+
+
+def song_key(lyrics):
+    """'G' or 'Em' from the first chord written in the lyrics ([G]...), or None for songs without chords."""
+    match = CHORD.search(lyrics or '')
+    return (match.group(1) + (match.group(2) or '')) if match else None
+
+
+def _songs_plugin():
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('songs')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return None
+    return plugin
+
+
+def _song_summary(song):
+    from openlp.plugins.songs.lib.openlyricsxml import SongXML
+    verses = {}
+    try:
+        for attrib, text in SongXML().get_verses(song.lyrics):
+            verses[f'{attrib.get("type", "v").lower()}{attrib.get("label", "1")}'] = text
+    except Exception:
+        verses = {}
+    order = [tag.lower() for tag in (song.verse_order or '').split() if tag.lower() in verses] or list(verses)
+    first = TAGS.sub('', verses[order[0]]) if order else ''
+    lines = [line.strip() for line in first.splitlines() if line.strip()][:2]
+    authors = []
+    for author_song in getattr(song, 'authors_songs', None) or []:
+        author = getattr(author_song, 'author', None)
+        if author is not None and author.display_name and author.display_name not in authors:
+            authors.append(str(author.display_name))
+    words = (song.title or '') + ' ' + (song.lyrics or '')
+    return {
+        'id': int(song.id), 'title': str(song.title), 'authors': authors, 'key': song_key(song.lyrics),
+        'first': '\n'.join(lines), 'language': 'khmer' if KHMER.search(words) else 'english',
+        'folders': sorted(str(topic.name) for topic in (song.topics or [])),
+        'added': song.create_date.isoformat() if getattr(song, 'create_date', None) else None,
+    }
+
+
+def song_catalog():
+    """Every library song with what the Live screen shows on its card (main thread)."""
+    from openlp.plugins.songs.lib.db import Song
+    plugin = _songs_plugin()
+    if plugin is None:
+        return None
+    songs = plugin.manager.get_all_objects(Song, Song.temporary.is_(False)) or []
+    return sorted((_song_summary(song) for song in songs), key=lambda s: s['title'].lower())
+
+
+def song_folders():
+    """OpenLP's song Topics, used as folders (main thread)."""
+    from openlp.plugins.songs.lib.db import Topic
+    plugin = _songs_plugin()
+    if plugin is None:
+        return []
+    return sorted(str(topic.name) for topic in plugin.manager.get_all_objects(Topic))
+
+
+def create_folder(name):
+    """A new song folder: an OpenLP Topic (main thread). Returns the folder's name."""
+    from openlp.plugins.songs.lib.db import Topic
+    plugin = _songs_plugin()
+    name = ' '.join(str(name).split())[:100]
+    if plugin is None or not name:
+        return None
+    existing = plugin.manager.get_object_filtered(Topic, Topic.name == name)
+    if existing is None:
+        topic = Topic()
+        topic.name = name
+        plugin.manager.save_object(topic)
+    return name
+
+
+def file_song(song_id, folder, add=True):
+    """Put a song in a folder (OpenLP Topic), or take it out (main thread)."""
+    from openlp.plugins.songs.lib.db import Song, Topic
+    plugin = _songs_plugin()
+    if plugin is None:
+        return False
+    song = plugin.manager.get_object(Song, int(song_id))
+    topic = plugin.manager.get_object_filtered(Topic, Topic.name == str(folder))
+    if song is None or topic is None:
+        return False
+    if add and topic not in song.topics:
+        song.topics.append(topic)
+    elif not add and topic in song.topics:
+        song.topics.remove(topic)
+    plugin.manager.save_object(song)
+    return True
+
+
+def open_song_editor():
+    """Open OpenLP's New Song window on the computer (runs after the web request has answered)."""
+    plugin = _songs_plugin()
+    if plugin is None:
+        return False
+    _state['bridge'].later.emit(plugin.media_item.on_new_click)
+    return True
+
+
+def list_services():
+    """The services that have a template next to the open service file, e.g. Morning and Afternoon (main thread)."""
+    from .autorun import service_label, service_name, weekly_path
+    from .folders import upcoming_sunday
+    manager = _registry().get('service_manager')
+    current_file = manager.file_name()
+    current = service_name(Path(str(current_file))) if current_file else None
+    services = []
+    if current_file:
+        folder = Path(str(current_file)).parent
+        try:
+            templates = sorted(p for p in folder.iterdir() if p.suffix.lower() == '.osz' and service_label(p))
+        except OSError:
+            templates = []
+        for template in templates:
+            weekly = weekly_path(template, upcoming_sunday())
+            services.append({'label': service_label(template), 'prepared': weekly.exists(),
+                             'file': (weekly if weekly.exists() else template).name})
+    return {'current': current, 'modified': bool(manager.is_modified()), 'services': services}
+
+
+def open_service(label):
+    """Open this week's service for a label (or its template, which Sunday Prep then prepares) (main thread)."""
+    from .autorun import service_label, weekly_path
+    from .folders import upcoming_sunday
+    manager = _registry().get('service_manager')
+    if manager.is_modified():
+        return 'unsaved'
+    current_file = manager.file_name()
+    if not current_file:
+        return 'missing'
+    folder = Path(str(current_file)).parent
+    for template in folder.glob('*.osz'):
+        if service_label(template) == label:
+            weekly = weekly_path(template, upcoming_sunday())
+            manager.load_file(weekly if weekly.exists() else template)
+            return 'prepared' if weekly.exists() else 'template'
+    return 'missing'
+
+
 def song_sections(song_id):
     """(title, [(heading, text)]) of a library song, in the order sung (main thread)."""
     from openlp.plugins.songs.lib.db import Song
@@ -210,6 +363,8 @@ def add_to_service(plugin_name, item_id, where='next'):
     if where == 'next':
         live = _live_index()
         position = live + 1 if live >= 0 else -1
+    elif where.startswith('at:'):  # dropped at a place in Service flow
+        position = min(max(0, int(where[3:])), len(_registry().get('service_manager').service_items))
     media_item.add_to_service(item, remote=True, position=position)
     return True
 
@@ -384,6 +539,16 @@ def describe_item(item_id):
     data['live'] = live is not None and str(live.unique_identifier) == data['id']
     data['live_slide'] = live_controller.selected_row if data['live'] else None
     data['loop_seconds'] = getattr(service_item, 'timed_slide_interval', 0) or 0
+    if str(service_item.name) == 'songs' and getattr(service_item, 'edit_id', None):
+        try:
+            from openlp.plugins.songs.lib.db import Song
+            song = _songs_plugin().manager.get_object(Song, int(service_item.edit_id))
+            if song is not None:
+                summary = _song_summary(song)
+                data['key'] = summary['key']
+                data['authors'] = summary['authors']
+        except Exception:
+            log.debug('Sunday Prep Live: no song details', exc_info=True)
     return data
 
 
@@ -410,7 +575,8 @@ def _blueprint():
         settings = _registry().get('settings_thread')
         data = {'church': 'Abundant Life', 'stage': STAGE_NAME,
                 'api_port': settings.value('api/port'), 'ws_port': settings.value('api/websocket port'),
-                'login_required': bool(settings.value('api/authentication enabled'))}
+                'login_required': bool(settings.value('api/authentication enabled')),
+                'bible_version': str(settings.value('bibles/primary bible') or '')}
         if _state['status'] is not None:
             try:
                 data.update(_state['status']())
@@ -454,7 +620,13 @@ def _blueprint():
         data = request.get_json(silent=True) or {}
         plugin = str(data.get('plugin', ''))
         where = str(data.get('where', 'next'))
-        if plugin not in ADDABLE or where not in ('next', 'end') or data.get('id') in (None, ''):
+        if 'position' in data:
+            try:
+                where = 'at:' + str(max(0, int(data['position'])))
+            except (TypeError, ValueError):
+                abort(400)
+        if plugin not in ADDABLE or not (where in ('next', 'end') or where.startswith('at:')) \
+                or data.get('id') in (None, ''):
             abort(400)
         _state['bridge'].add.emit(plugin, str(data['id']), where)
         return '', 204
@@ -507,6 +679,59 @@ def _blueprint():
             return jsonify(on_main(lambda: set_theme(name)))
         except ValueError:
             abort(400)
+
+    @views.route('/songs')
+    def songs():
+        active()
+        songs = on_main(song_catalog)
+        if songs is None:
+            return jsonify({'songs': [], 'folders': [], 'available': False})
+        return jsonify({'songs': songs, 'folders': on_main(song_folders), 'available': True})
+
+    @views.route('/folder', methods=['POST'])
+    @login_required
+    def folder():
+        active()
+        wanted = str((request.get_json(silent=True) or {}).get('name', ''))  # read here: the main thread has no request
+        name = on_main(lambda: create_folder(wanted))
+        if not name:
+            abort(400)
+        return jsonify({'name': name})
+
+    @views.route('/file-song', methods=['POST'])
+    @login_required
+    def file_song_route():
+        active()
+        data = request.get_json(silent=True) or {}
+        try:
+            song_id = int(data.get('id'))
+        except (TypeError, ValueError):
+            abort(400)
+        if not on_main(lambda: file_song(song_id, str(data.get('folder', '')), bool(data.get('add', True)))):
+            abort(404)
+        return '', 204
+
+    @views.route('/new-song', methods=['POST'])
+    @login_required
+    def new_song():
+        active()
+        if not on_main(open_song_editor):
+            abort(404)
+        return '', 204
+
+    @views.route('/services')
+    def services():
+        active()
+        return jsonify(on_main(list_services))
+
+    @views.route('/open-service', methods=['POST'])
+    @login_required
+    def open_service_route():
+        active()
+        label = str((request.get_json(silent=True) or {}).get('label', ''))
+        if not label:
+            abort(400)
+        return jsonify({'result': on_main(lambda: open_service(label))})
 
     from . import projector
     projector.add_routes(views, active)

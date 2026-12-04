@@ -14,6 +14,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
   page.on('pageerror', (e) => result.page_errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') result.console_errors.push(m.text()); });
   const api = (p) => page.evaluate(async (p) => (await fetch(p, { cache: 'no-store' })).json(), p);
+  const post = (p, body) => page.evaluate(async ([p, body]) => (await fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status, [p, body]);
   const liveSlide = async () => {
     const live = await api('/api/v2/controller/live-items');
     return { title: live.title, index: (live.slides || []).findIndex((s) => s.selected) };
@@ -32,7 +33,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.goto(url);
     check('flow_loaded', await waitFor(async () => (await page.locator('#flow .flow-item').count()) >= 8, 'flow items'));
     result.notes.flow = await page.locator('#flow').innerText();
-    check('connected', await waitFor(async () => (await page.locator('#conn').innerText()) === 'Connected', 'conn'));
+    check('connected', await waitFor(async () => (await page.locator('#conn').getAttribute('class')).includes('ok') && (await page.locator('#conn').innerText()).startsWith('Projector'), 'conn'));
     const heads = await page.locator('#flow .flow-head').allInnerTexts();
     check('sections', ['PRE-SERVICE', 'WORSHIP', 'GIVING & COMMUNION', 'MESSAGE'].every((h) => heads.includes(h)) || heads);
     check('preroll_tiles', (await page.locator('#preroll-grid .tile').count()) === 4 || await page.locator('#preroll-grid .tile').count());
@@ -98,6 +99,14 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.keyboard.type('goodness');
     check('find_results', await waitFor(async () => (await page.locator('#find-results .result').count()) >= 1, 'results'));
     result.notes.find_first = await page.locator('#find-results .result').first().innerText();
+    // C4: results say what they are (song, author, key), the page behind stays bright, Ask Claude is offered
+    check('find_result_details', await waitFor(async () => (await page.locator('#find-results .result .t span').first().innerText()).startsWith('Song'), 'meta'));
+    check('find_no_dimming', await page.evaluate(() => getComputedStyle(document.getElementById('find')).backgroundColor) === 'rgba(0, 0, 0, 0)');
+    check('find_under_field', await page.evaluate(() => Math.abs(document.querySelector('#find .find-box').getBoundingClientRect().top - document.getElementById('find-open').getBoundingClientRect().bottom) < 12));
+    check('find_ask_claude', await page.locator('#find-claude').isVisible());
+    check('live_meta_key', (await page.locator('#live-meta').innerText()).startsWith('Key ') || await page.locator('#live-meta').innerText());
+    check('confidence_section', (await page.locator('#conf-tag').innerText()).length > 0);
+    check('status_fits', await page.evaluate(() => { const c = document.getElementById('conn'); return c.scrollWidth <= c.clientWidth + 1 && c.textContent.startsWith('Projector'); }));
     await page.screenshot({ path: path.join(shotDir, 'live-find.png') });
     await page.keyboard.press('Enter');
     check('find_closes', !(await page.locator('#find').isVisible()));
@@ -108,7 +117,45 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     }, 'added'));
 
     // Library: songs listed; + adds after the live item
-    check('library_songs', await waitFor(async () => (await page.locator('#lib-list .lib-row').count()) >= 2, 'library'));
+    check('library_songs', await waitFor(async () => (await page.locator('#lib-list .song-card').count()) >= 2, 'library'));
+    check('song_card_words', (await page.locator('#lib-list .song-card .thumb').first().innerText()).trim().length > 5);
+
+    // Song folders (OpenLP topics): make one, file a song with the right-click menu, open the folder
+    await page.click('#lib-new-folder');
+    await page.fill('#menu .menu-input', 'Christmas');
+    await page.keyboard.press('Enter');
+    check('folder_made', await waitFor(async () => (await api('/api/sunday-prep/songs')).folders.includes('Christmas'), 'folder'));
+    check('folder_opened', await waitFor(async () => (await page.locator('#lib-crumb').innerText()).includes('Christmas'), 'opened'));
+    await page.locator('#lib-crumb .crumb-link').click();
+    await page.locator('.folder-row', { hasText: 'All songs' }).click();
+    await page.locator('#lib-list .song-card', { hasText: 'Way Maker' }).click({ button: 'right' });
+    await page.locator('#menu .menu-item', { hasText: 'Christmas' }).click();
+    check('song_filed', await waitFor(async () => (await api('/api/sunday-prep/songs')).songs.find((x) => x.title === 'Way Maker').folders.includes('Christmas'), 'filed'));
+    await page.locator('#lib-crumb .crumb-link').click();
+    await page.locator('.folder-row', { hasText: 'Christmas' }).click();
+    check('folder_shows_song', await waitFor(async () => (await page.locator('#lib-list .song-card .name').allInnerTexts()).join('|') === 'Way Maker' || (await page.locator('#lib-list .song-card .name').allInnerTexts()).join('|'), 'folder songs'));
+    await page.locator('#lib-crumb .crumb-link').click();
+    await page.locator('.folder-row', { hasText: 'All songs' }).click();
+
+    // Drag a song from Libraries into a place in Service flow
+    const order0 = (await api('/api/sunday-prep/service')).map((i) => i.title);
+    await page.locator('#lib-list .song-card', { hasText: 'Way Maker' }).dragTo(page.locator('#flow .flow-item', { hasText: 'Communion' }), { targetPosition: { x: 60, y: 3 } });
+    check('drag_song_into_flow', await waitFor(async () => {
+      const now = (await api('/api/sunday-prep/service')).map((i) => i.title);
+      return (now.length === order0.length + 1 && now[now.indexOf('Communion') - 1] === 'Way Maker') || now;
+    }, 'dragged in'));
+    const dropped = (await api('/api/sunday-prep/service')).filter((i) => i.title === 'Way Maker').pop();
+    await post('/api/sunday-prep/remove', { id: dropped.id });
+
+    // Service menu (Morning ▾) and the start time chip
+    await page.click('#service-chip');
+    check('service_menu', await waitFor(async () => (await page.locator('#menu').innerText()).includes('Switch service'), 'service menu'));
+    result.notes.service_menu = await page.locator('#menu').innerText();
+    await page.keyboard.press('Escape');
+    await page.click('#start-chip');
+    await page.fill('#menu .menu-input', '09:30');
+    await page.keyboard.press('Enter');
+    check('start_time_set', await waitFor(async () => /^(9:30 AM|09:30)$/.test(await page.locator('#start-chip').innerText()), 'start'));
     await page.locator('.tab[data-tab="media"]').click();
     check('library_media_tab', await waitFor(async () => (await page.locator('#lib-crumb').innerText()).includes('Media'), 'media tab'));
     await page.locator('.tab[data-tab="songs"]').click();
@@ -122,6 +169,8 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('next_item', await waitFor(async () => (await liveSlide()).title === 'Goodness Of God' || await liveSlide(), 'next item'));
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(shotDir, 'live-final.png') });
+    check('right_column_fills', await page.evaluate(() => Math.abs(document.querySelector('aside.right').getBoundingClientRect().left - document.querySelector('.gutter.r').getBoundingClientRect().right) < 2));
+    result.notes.columns = await page.evaluate(() => Object.fromEntries(['aside.right', '#outputs', '#timers', 'main.middle', '.gutter.r'].map((sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return [sel, [Math.round(b.left), Math.round(b.right)]]; }).concat([['grid', getComputedStyle(document.getElementById('app')).gridTemplateColumns], ['layout', localStorage.getItem('al-layout')]])));
 
     // ----- Projector theme picker (OpenLP's themes) -----
     check('theme_button', await waitFor(async () => await page.locator('#theme-open').isVisible(), 'theme button'));
@@ -190,6 +239,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.screenshot({ path: path.join(shotDir, 'live-light.png') });
     await page.click('#layout-open');
     await page.click('#layout-reset');
+    await page.keyboard.press('Escape');
 
     // ----- Editing the service from Service flow: move (keyboard + drag) and remove -----
     const titles = async () => (await api('/api/sunday-prep/service')).map((i) => i.title);

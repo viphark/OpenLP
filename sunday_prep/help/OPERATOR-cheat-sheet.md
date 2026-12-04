@@ -27,20 +27,22 @@ Open it: **Tools → Sunday Prep → Open Abundant Life Live** (or the Abundant 
 | Click an item in **Service flow** | Puts it on the projector |
 | Drag an item in **Service flow** (⋮⋮ handle) | Moves it. Or select it and press Alt+↑ / Alt+↓ |
 | **×** on an item, then **Remove?** | Takes it out of the service (asks once first). Or select it and press Delete twice |
-| **Theme** button (top) | Choose the projector theme from OpenLP's themes; the words on screen change straight away |
+| Theme name above **Output preview** (right) | Choose the projector theme from OpenLP's themes; the words on screen change straight away |
+| **Morning ▾** (top left) | Switch to the other service (Afternoon). Save in OpenLP first if you've changed anything |
+| Time next to it | The service start time; click to change it |
 | Click a **Pre-roll** tile | Starts the announcement loop at that slide |
 | **NEXT** / **BACK**, or → / ← / Space | Next / previous slide; at the end of an item, NEXT goes to the next item |
 | Click a slide in the strip | Jumps to that slide |
 | Display buttons (top) | Show slides · Black screen · Show desktop. `.` or `B` blanks too |
-| **⌘F** | Find a song, Bible verse or file. **↵** adds it after the live item, **⇧↵** shows it now |
-| Libraries (bottom left) | Browse songs, Bible and media; **+** adds after the live item |
-| Layout button (top right, ▥) | Light or dark theme, and show or hide panels. Drag the edges between columns to resize; double-click an edge to reset. Each computer remembers its own |
+| **⌘F** | Find a song, Bible verse or file (shows the author and key). **↵** adds it after the live item, **⇧↵** shows it now. Not there? **Ask Claude** at the bottom adds it from a photo of the chord sheet |
+| Libraries (bottom left) | Songs show as cards with their first words. Double-click shows it now, **+** adds after the live item, or drag a card into Service flow. **‹ Songs** shows the folders (English, Khmer and your own); right-click a song to put it in a folder. **+ New** opens OpenLP's New Song window; **New folder** makes a folder. ⋯ = custom slides, ☰ = sort and filter |
+| **Timers** (right) | The worship set counts down from its planned length (click the big number to change it); turns red when over. Service shows time so far / planned (click to change) |
+| Layout button (▥, next to Abundant Life) | Light or dark theme, and show or hide panels. Drag the edges between columns to resize; double-click an edge to reset. Each computer remembers its own |
 | **Ask Claude** (right) | Type a question ("how do I…") and press ↵. Buttons below it: **Set list**, **Photo → song**, **Khmer draft** |
 
 The big slide shows the words; **Projector** (top right) shows what's really on the projector.
-If it says **Not connected**, check OpenLP is open and press ⌘R.
-The display line says **· Chrome** when the projector is drawn by Chrome, or **· OpenLP** when OpenLP's own
-window is. If the projector ever looks wrong in Chrome: Tools → Sunday Prep → untick **Show the projector in Chrome**.
+The top right says **Projector connected** when all is well. If it says **Reconnecting to OpenLP…**, check OpenLP is
+open and press ⌘R. Hover over it to see whether Chrome or OpenLP is drawing the projector. If the projector ever looks wrong in Chrome: Tools → Sunday Prep → untick **Show the projector in Chrome**.
 
 At the end of the last item NEXT says **END OF SERVICE**. If you remove the item that's live, it stays on screen
 and NEXT carries on from where it was.

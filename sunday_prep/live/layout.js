@@ -6,7 +6,7 @@
 (() => {
   'use strict';
   const KEY = 'al-layout';
-  const DEFAULTS = { theme: 'dark', lw: 290, rw: 300, flow: 58, hide: [] };
+  const DEFAULTS = { theme: 'dark', lw: 290, rw: 320, flow: 59, hide: [] };
   const RIGHT = ['outputs', 'timers', 'claude'];
   const LIMITS = { lw: [200, 520], rw: [220, 560], flow: [25, 85] };
 
@@ -85,7 +85,7 @@
       const r = button.getBoundingClientRect();
       pop.hidden = false;
       pop.style.top = (r.bottom + 8) + 'px';
-      pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.right - pop.offsetWidth)) + 'px';
+      pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left)) + "px";
       button.setAttribute('aria-expanded', 'true');
     });
     document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target)) close(); });

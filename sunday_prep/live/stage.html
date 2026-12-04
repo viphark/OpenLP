@@ -16,13 +16,13 @@
       <div class="brand">
         <img class="logo" src="logo.png" alt="Abundant Life logo">
         <span class="brand-name">Abundant Life</span>
-        <span id="conn" class="conn" title="Connection to OpenLP">Connecting…</span>
+        <button id="layout-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Layout" title="Layout: light or dark, panel sizes, show or hide panels"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16M15 4v16"></path></svg></button>
       </div>
+      <h2 class="panel-title" title="Drag an item to move it · × removes it · click to show it">Service flow</h2>
       <div class="service-chips">
-        <span id="service-chip" class="chip">Service</span>
-        <span id="clock-chip" class="chip">--:--</span>
+        <button id="service-chip" class="chip menu-chip" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch service">Service</button>
+        <button id="start-chip" class="chip" type="button" title="Service start time (click to change)">--:--</button>
       </div>
-      <h2 class="panel-title">Service flow <span class="muted flow-tip">drag to reorder · × removes</span></h2>
       <div id="flow" class="flow" role="list"></div>
     </section>
     <div class="gutter row" data-drag="flow" role="separator" aria-orientation="horizontal" aria-label="Drag to resize Service flow and Libraries" title="Drag to resize"></div>
@@ -34,15 +34,17 @@
           <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
           <input id="lib-search" type="search" placeholder="Search" aria-label="Search the library">
         </label>
+        <button id="lib-filter" class="icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Sort and filter" title="Sort and filter"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg></button>
       </div>
       <div class="tabs" role="tablist" aria-label="Library">
-        <button role="tab" class="tab" data-tab="songs" aria-selected="true">Songs</button>
-        <button role="tab" class="tab" data-tab="bibles" aria-selected="false">Bible</button>
-        <button role="tab" class="tab" data-tab="media" aria-selected="false">Media</button>
+        <button role="tab" class="tab" data-tab="songs" aria-selected="true"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18V5l11-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg>Songs</button>
+        <button role="tab" class="tab" data-tab="bibles" aria-selected="false"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="1.5"></rect></svg>Bible</button>
+        <button role="tab" class="tab" data-tab="media" aria-selected="false"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M10 9l5 3-5 3z"></path></svg>Media</button>
+        <button role="tab" class="tab tab-more" data-tab="custom" aria-selected="false" title="Custom slides">⋯</button>
       </div>
-      <div id="lib-crumb" class="crumb">‹ Songs › All songs</div>
+      <div id="lib-crumb" class="crumb"></div>
       <div id="lib-list" class="lib-list" role="list"></div>
-      <div class="lib-foot"><span id="lib-hint">Double-click to go live · + adds after the live item</span><span id="lib-count" class="muted"></span></div>
+      <div class="lib-foot"><button id="lib-new" class="link-btn" type="button" title="Opens OpenLP's New Song window on the computer">+ New</button><button id="lib-new-folder" class="link-btn" type="button" title="A new song folder (an OpenLP topic)">New folder</button><span id="lib-count" class="muted"></span></div>
     </section>
   </aside>
   <div class="gutter col" data-drag="left" role="separator" aria-orientation="vertical" aria-label="Drag to resize the left column" title="Drag to resize · double-click to reset"></div>
@@ -65,15 +67,7 @@
           <svg aria-hidden="true" width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><rect x="2" y="3" width="22" height="16" rx="2.5"></rect><path d="M3 4l20 14M23 4L3 18"></path></svg>
         </button>
       </div>
-      <button id="theme-open" class="theme-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Choose the projector theme" hidden>
-        <span class="theme-swatch"><img id="theme-thumb" alt=""></span>
-        <span class="theme-text"><small>Theme</small><b id="theme-name">…</b></span>
-        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 9l6 6 6-6"></path></svg>
-      </button>
-      <span id="projector-status" class="muted toolbar-status">Projector</span>
-      <button id="layout-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Layout and theme" title="Layout and theme">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16M15 4v16"></path></svg>
-      </button>
+      <span id="conn" class="conn toolbar-status" role="status">Connecting…</span>
     </div>
 
     <section class="panel main-card" id="main-card">
@@ -121,33 +115,40 @@
 
   <aside class="right">
     <section class="panel outputs" id="outputs">
-      <span class="label muted">Output preview</span>
+      <div class="out-head">
+        <span class="label muted">Output preview</span>
+        <button id="theme-open" class="theme-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Choose the projector theme" hidden>
+          <span class="theme-swatch"><img id="theme-thumb" alt=""></span>
+          <b id="theme-name">…</b>
+          <svg aria-hidden="true" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+      </div>
       <div class="screen mini"><img id="proj-image" alt="Projector preview"></div>
       <span class="out-name">Projector</span>
       <div class="confidence">
         <div class="conf-top"><span id="conf-clock">--:--</span><span id="conf-timer"></span></div>
+        <div id="conf-tag" class="conf-tag"></div>
         <div id="conf-now" class="conf-now"></div>
         <div id="conf-next" class="conf-next"></div>
       </div>
       <span class="out-name">Confidence Monitor</span>
     </section>
     <section class="panel timers" id="timers">
-      <span class="label muted">Timers</span>
+      <div class="out-head"><span class="label muted">Timers</span><button id="timer-reset" class="link-btn small" type="button" title="Start both timers again">Reset</button></div>
       <span id="timer-name" class="muted">Worship set</span>
-      <span id="timer-big" class="timer-big">00:00</span>
-      <div class="timer-row"><span class="muted">Service</span><span id="timer-service">00:00</span></div>
-      <button id="timer-reset" class="link" type="button">Reset timers</button>
+      <button id="timer-big" class="timer-big" type="button" title="Time left in the worship set (click to change its length)">00:00</button>
+      <div class="timer-row"><span class="muted">Service</span><span><span id="timer-service">00:00</span> / <button id="timer-plan" class="plan" type="button" title="Planned length of the service (click to change)">90:00</button></span></div>
     </section>
     <section class="panel claude" id="claude">
       <span class="label muted claude-title"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#D97757" stroke-width="2.6" stroke-linecap="round"><path d="M12 12L21.8 14"></path><path d="M12 12L19.6 18.4"></path><path d="M12 12L15.5 21.4"></path><path d="M12 12L10.5 21.9"></path><path d="M12 12L5.9 19.9"></path><path d="M12 12L2.6 15.4"></path><path d="M12 12L2.2 10"></path><path d="M12 12L4.4 5.6"></path><path d="M12 12L8.5 2.6"></path><path d="M12 12L13.5 2.1"></path><path d="M12 12L18.1 4.1"></path><path d="M12 12L21.4 8.6"></path></svg>Ask Claude</span>
       <form id="claude-form" class="claude-form">
-        <input id="claude-input" class="claude-input" autocomplete="off" placeholder="How do I…?" aria-label="Ask Claude">
+        <input id="claude-input" class="claude-input" autocomplete="off" placeholder="The loop stopped…" aria-label="Ask Claude how to do something">
       </form>
       <div id="claude-answer" class="claude-answer" aria-live="polite" hidden></div>
       <div class="claude-tools">
-        <button class="chip" type="button" data-claude="setlist">Set list</button>
-        <button class="chip" type="button" data-claude="photo">Photo → song</button>
-        <button class="chip" type="button" data-claude="khmer">Khmer draft</button>
+        <button class="link-btn" type="button" data-claude="setlist">Set list</button>
+        <button class="link-btn" type="button" data-claude="photo">Photo → song</button>
+        <button class="link-btn" type="button" data-claude="khmer">Khmer draft</button>
       </div>
       <p id="claude-off" class="claude-off muted" hidden>To switch on: OpenLP → Tools → Sunday Prep → Claude API key…</p>
     </section>
@@ -162,7 +163,7 @@
       <span class="muted">esc to close</span>
     </div>
     <div id="find-results" class="find-results" role="listbox"></div>
-    <div class="find-foot muted"><span><b>↵</b> add after the live item</span><span><b>⇧↵</b> show now</span><span><b>↑↓</b> choose</span></div>
+    <div class="find-foot muted"><span class="claude-spark" aria-hidden="true"></span><span>Not here? <button id="find-claude" class="inline-link" type="button">Ask Claude</button> to add it from a photo of the chord sheet</span></div>
   </div>
 </div>
 
@@ -221,6 +222,8 @@
   <p class="lp-hint muted">Drag the edges between columns to resize. Saved on this computer only.</p>
   <button id="layout-reset" class="link" type="button">Reset to the standard layout</button>
 </div>
+
+<div id="menu" class="menu" role="menu" hidden></div>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
