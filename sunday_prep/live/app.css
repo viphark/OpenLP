@@ -184,7 +184,7 @@ input { font: inherit; color: inherit; }
 .tip { margin-top: auto; font-size: 11px; line-height: 1.4; }
 .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(84px, 240px); gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .nav-buttons { display: flex; gap: 10px; }
-.nav { flex: 1; height: 48px; border-radius: 0; font-size: 20px; font-weight: 800; letter-spacing: .04em; display: flex; align-items: center; justify-content: center; }
+.nav { flex: 1; min-width: 0; height: 48px; padding: 0 12px; border-radius: 0; font-size: 20px; font-weight: 800; letter-spacing: .04em; display: block; line-height: 46px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav.back { border: 1px solid var(--border); background: var(--raised); }
 .nav.next { background: var(--accent); color: #FFF; }
 .nav:active { filter: brightness(1.2); }
@@ -316,6 +316,39 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 @media (max-width: 1180px) {
   .app { grid-template-columns: var(--lw) 12px minmax(0, 1fr); }
   .right, .gutter.r { display: none; }
+  .toolbar { flex-wrap: wrap; row-gap: 8px; }
+  .toolbar-status { display: none; }
+  .layout-btn { margin-left: auto; }
+}
+@media (max-width: 900px) {
+  .app { --lw: 230px !important; }
+}
+/* Phone: one column, the live slide and BACK/NEXT first, then the service */
+@media (max-width: 700px) {
+  body { overflow: auto; }
+  .app { display: flex; flex-direction: column; height: auto; min-height: 100vh; padding: 8px; gap: 8px; }
+  .gutter { display: none !important; }
+  .middle { order: 1; }
+  .left { order: 2; }
+  .right, .library { display: none !important; }
+  .flow-panel { height: auto !important; max-height: none; }
+  .flow-tip { display: none; }
+  .flow-item .del, .flow-item .grip { opacity: .6; }
+  .toolbar { padding: 8px; gap: 8px; }
+  .present { display: none; }
+  .find-field { order: 5; flex: 1 1 100%; }
+  .theme-btn { min-width: 0; }
+  .main-card { padding: 10px; }
+  .preroll-grid, .preroll-grid.many { grid-auto-columns: 112px; overflow-x: auto; }
+  .live-row { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .upnext { display: none; }
+  .live-frame { container-type: inline-size; }
+  .screen.live { width: 100%; }
+  .strip { grid-auto-columns: 96px; }
+  .nav-buttons { position: sticky; bottom: 0; z-index: 3; background: var(--panel); padding: 8px 0 2px; }
+  .nav { font-size: 16px; }
+  .layout-pop, .theme-pop { width: calc(100vw - 16px); left: 8px !important; }
+  .guide { padding: 16px; }
 }
 @media (max-height: 760px) {
   .preroll-grid { display: none; }

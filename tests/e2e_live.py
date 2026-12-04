@@ -337,7 +337,30 @@ def claude_done():
         result['claude_requests'] = len(claude_requests)
         result['claude_failed'] = [k for k, v in checks.items() if v is not True]
         ok = process.returncode == 0 and not result['claude_failed'] and not c.get('page_errors')
+        if ok:
+            # edges: OpenLP's remote password switched on, phone/iPad screens, keyboard, end of service
+            settings = Registry().get('settings')
+            settings.setValue('api/authentication enabled', True)
+            settings.setValue('api/user id', 'desk')
+            settings.setValue('api/password', 'pw-123')
+            start_browser('e2e_explore_browser.js', 'explore.json', then=explore_done)
+            return
         finish(0 if ok else 2)
+    except Exception:
+        result['error'] = traceback.format_exc()
+        finish(1)
+
+
+def explore_done():
+    try:
+        out = browser['out']
+        result['explore'] = json.loads(out.read_text()) if out.exists() else {'missing': True}
+        from openlp.core.common.registry import Registry
+        sm = Registry().get('service_manager')
+        result['explore_service'] = [e['service_item'].title for e in sm.service_items]
+        result['explore_failed'] = [k for k, v in result['explore'].get('checks', {}).items() if v is not True]
+        bad = result['explore'].get('error') or result['explore'].get('page_errors') or result['explore_failed']
+        finish(2 if bad else 0)
     except Exception:
         result['error'] = traceback.format_exc()
         finish(1)

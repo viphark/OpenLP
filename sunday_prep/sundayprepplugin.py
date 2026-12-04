@@ -326,6 +326,17 @@ class SundayPrepPlugin(Plugin):
         if not checked:
             projector.set_enabled(False)
             return
+        from openlp.core.common.platform import is_macosx
+        if not is_macosx():
+            self.settings.setValue(PROJECTOR_KEY, False)
+            if self.projector_action is not None:
+                self.projector_action.setChecked(False)
+            QtWidgets.QMessageBox.information(
+                self.main_window, translate('SundayPrep', 'Sunday Prep'),
+                translate('SundayPrep', 'Showing the projector in Chrome is for the church Mac. On this computer, '
+                                        'open http://localhost:4316/stage/abundant-life/projector.html in a browser '
+                                        'window to see the projector picture.'))
+            return
         self._install_live_screen()
         if self._start_projector():
             return

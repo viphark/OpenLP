@@ -203,14 +203,15 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('#flow .flow-item', { hasText: 'Communion' }).dragTo(page.locator('#flow .flow-item', { hasText: above }), { targetPosition: { x: 40, y: 20 } });
     check('move_by_drag', await waitFor(async () => JSON.stringify(await titles()) === JSON.stringify(order), 'dragged back'));
     const count = order.length;
-    const last = page.locator('#flow .flow-item').last();
-    const lastTitle = order[count - 1];
+    // Remove a plain slide (not the live item, and not the video the projector phase needs)
+    const lastTitle = 'Tithes & Offerings';
+    const last = page.locator('#flow .flow-item', { hasText: lastTitle });
     await last.hover();
     await last.locator('.del').click();
     check('remove_asks_first', (await last.locator('.del').innerText()) === 'Remove?' && (await titles()).length === count);
     await last.locator('.del').click();
     check('removed', await waitFor(async () => (await titles()).length === count - 1, 'removed'));
-    check('removed_right_one', JSON.stringify((await titles())) === JSON.stringify(order.slice(0, -1)) || [lastTitle, await titles()]);
+    check('removed_right_one', JSON.stringify((await titles())) === JSON.stringify(order.filter((t) => t !== lastTitle)) || [lastTitle, await titles()]);
     check('flow_updated', await waitFor(async () => (await page.locator('#flow .flow-item').count()) === count - 1, 'flow rows'));
     await page.screenshot({ path: path.join(shotDir, 'live-edit.png') });
   } catch (e) {

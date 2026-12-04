@@ -17,7 +17,9 @@ import json
 import logging
 import os
 import re
+import threading
 import time
+from collections import deque
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -28,6 +30,11 @@ API_VERSION = '2026-10-21'
 FALLBACK_BETA = 'server-side-fallback-2026-07-01'
 HELP_FILE = Path(__file__).resolve().parent.parent / 'help' / 'OPERATOR-cheat-sheet.md'
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+# The Live screen can be opened by anyone on the church Wi-Fi (when OpenLP's remote password is off), so cap how often
+# Claude is asked: a stuck page, a curious visitor or a script can't run up the bill.
+LIMIT_CALLS, LIMIT_SECONDS = 40, 600
+_recent = deque()
+_recent_lock = threading.Lock()
 IMAGE_TYPES = {'image/jpeg', 'image/png', 'image/gif', 'image/webp'}
 
 
@@ -41,11 +48,22 @@ def _key_problem(key):
     return None
 
 
+def _count_call(now=None):
+    now = time.time() if now is None else now
+    with _recent_lock:
+        while _recent and now - _recent[0] > LIMIT_SECONDS:
+            _recent.popleft()
+        if len(_recent) >= LIMIT_CALLS:
+            raise ClaudeError('Claude has been asked a lot in the last few minutes. Try again in a little while.')
+        _recent.append(now)
+
+
 def call(key, system, content, effort='low', schema=None, max_tokens=16000, session=None):
     """One request to Claude. Returns the text (or the parsed JSON when a schema is given)."""
     problem = _key_problem(key)
     if problem:
         raise ClaudeError(problem)
+    _count_call()
     import requests
     session = session or requests
     output_config = {'effort': effort}

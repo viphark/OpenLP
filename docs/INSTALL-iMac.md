@@ -211,7 +211,7 @@ list to add the songs, turn a photo of a song sheet into a song, or get a first 
 2. In OpenLP: **Tools → Sunday Prep → Claude API key…**, paste it, OK.
 
 The key stays in OpenLP's settings on this Mac; the Live screen never sees it. Each question costs a few cents at
-most. If Claude declines something by mistake, the request is automatically retried on another Claude model.
+most. It's capped at about 40 questions in any 10 minutes. If Claude declines something by mistake, the request is automatically retried on another Claude model.
 To switch it off, open the same menu and clear the box.
 
 Khmer drafts are a starting point: always have a Khmer speaker check them before Sunday.

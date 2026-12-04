@@ -369,7 +369,11 @@ def describe_service():
 def describe_item(item_id):
     index, service_item = _find(item_id)
     if service_item is None:
-        return None
+        # still on the projector after being removed from the service: describe what's on screen
+        live = _registry().get('live_controller').service_item
+        if live is None or str(live.unique_identifier) != str(item_id):
+            return None
+        service_item = live
     data = service_item.to_dict()
     data['id'] = str(service_item.unique_identifier)
     data['index'] = index

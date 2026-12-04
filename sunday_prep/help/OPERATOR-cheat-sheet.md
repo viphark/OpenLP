@@ -42,10 +42,19 @@ If it says **Not connected**, check OpenLP is open and press ⌘R.
 The display line says **· Chrome** when the projector is drawn by Chrome, or **· OpenLP** when OpenLP's own
 window is. If the projector ever looks wrong in Chrome: Tools → Sunday Prep → untick **Show the projector in Chrome**.
 
+At the end of the last item NEXT says **END OF SERVICE**. If you remove the item that's live, it stays on screen
+and NEXT carries on from where it was.
+
+**On a phone or iPad:** open the same address in Safari (it's shown in Tools → Sunday Prep). On a phone you get one
+column: the live slide, then BACK / NEXT, then the service flow. Edits from a phone need the remote password if
+OpenLP has one set. Changes made here are not saved until you save the service in OpenLP (⌘S).
+
 **Set list:** paste the list from the group chat, check the ticks, then **Add after the live item**.
 **Photo → song:** pick a photo of the lyric sheet, read the words through, fix mistakes, **Save to song library**.
 **Khmer draft:** pick a song, wait, a Khmer speaker checks it, then **Save as a new song**. Never put an unchecked
 draft on the screen.
+Ask Claude allows about 40 questions in 10 minutes, so nobody on the Wi-Fi can run up the bill. If it says
+"asked a lot", wait a few minutes.
 
 ## Before Sunday
 

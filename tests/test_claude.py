@@ -36,6 +36,16 @@ class Session:
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
     monkeypatch.setattr(claude.time, 'sleep', lambda s: None)
+    claude._recent.clear()
+
+
+def test_calls_are_capped(monkeypatch):
+    monkeypatch.setattr(claude.time, 'time', lambda: 1000.0)
+    for _ in range(claude.LIMIT_CALLS):
+        claude._count_call(now=1000.0)
+    with pytest.raises(claude.ClaudeError, match='asked a lot'):
+        claude.call('k', 's', 'q', session=Session(text_reply('x')))
+    claude._count_call(now=1000.0 + claude.LIMIT_SECONDS + 1)  # the old ones age out
 
 
 def test_no_key_is_explained():

@@ -295,6 +295,7 @@
     clearTimeout(askRemove.timer);
     const index = state.service.findIndex((i) => i.id === item.id);
     const neighbour = state.service[index + 1] || state.service[index - 1];
+    if (item.id === state.liveId) state.removedLive = { id: item.id, nextId: state.service[index + 1] ? state.service[index + 1].id : null };
     state.focusId = neighbour ? neighbour.id : null;
     refreshService(state.service.filter((i) => i.id !== item.id));
     post('/api/sunday-prep/remove', { id: item.id })
@@ -358,14 +359,24 @@
     renderLive();
   }
 
+  // The live item can be missing from the service (it was removed while on screen): carry on from where it was
+  function resumeIndex() {
+    if (!state.removedLive || state.removedLive.id !== state.liveId) return -1;
+    const at = state.service.findIndex((i) => i.id === state.removedLive.nextId);
+    return at >= 0 ? at : (state.removedLive.nextId ? -1 : state.service.length);
+  }
   function nextItem() {
     const index = state.service.findIndex((i) => i.id === state.liveId);
-    if (index < 0) return state.live ? undefined : state.service.find((i) => i.valid !== false);  // nothing live: start at the top
-    return state.service[index + 1];
+    if (index >= 0) return state.service[index + 1];
+    if (!state.live) return state.service.find((i) => i.valid !== false);  // nothing live: start at the top
+    const resume = resumeIndex();
+    return resume >= 0 ? state.service[resume] : undefined;
   }
   function previousItem() {
     const index = state.service.findIndex((i) => i.id === state.liveId);
-    return index > 0 ? state.service[index - 1] : undefined;
+    if (index >= 0) return index > 0 ? state.service[index - 1] : undefined;
+    const resume = resumeIndex();
+    return resume > 0 ? state.service[resume - 1] : undefined;
   }
 
   // What to do when nothing is live: open a service, prepare one, or start it
@@ -447,9 +458,13 @@
     let nextLabel = nextSlide ? (tagInfo(live.kind === 'song' ? nextSlide.tag : '').name || 'Slide ' + (index + 2)) : '';
     const following = nextItem();
     const atEnd = !nextSlide;
-    $('next').textContent = atEnd && following ? 'NEXT: ' + cleanTitle(following.title).toUpperCase() : 'NEXT';
+    const serviceOver = atEnd && !following && !live.loop_seconds;
+    $('next').textContent = serviceOver ? 'END OF SERVICE' : atEnd && following ? 'NEXT: ' + cleanTitle(following.title).toUpperCase() : 'NEXT';
+    $('next').disabled = serviceOver;
     const preceding = previousItem();
     $('back').textContent = index === 0 && preceding ? 'BACK: ' + cleanTitle(preceding.title).toUpperCase() : 'BACK';
+    $('back').title = $('back').textContent;
+    $('next').title = $('next').textContent;
     if (atEnd && following) {
       nextLabel = 'Next item · ' + cleanTitle(following.title);
       const data = await detail(following.id);
