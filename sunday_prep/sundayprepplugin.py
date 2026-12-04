@@ -28,7 +28,7 @@ else:
 
 log = logging.getLogger(__name__)
 
-__version__ = '1.9.0'
+__version__ = '1.10.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -38,6 +38,7 @@ BACKGROUND_KEY = f'{PLUGIN_NAME}/loops in background'
 AUTO_KEY = f'{PLUGIN_NAME}/auto prepare templates'
 REMOTE_KEY = f'{PLUGIN_NAME}/presenter remote keys'
 VIDEO_KEY = f'{PLUGIN_NAME}/keep video visible'
+BLACK_KEY = f'{PLUGIN_NAME}/black between videos'
 
 Settings.extend_default_settings({
     f'{PLUGIN_NAME}/status': PluginStatus.Inactive,
@@ -47,6 +48,7 @@ Settings.extend_default_settings({
     AUTO_KEY: True,
     REMOTE_KEY: True,
     VIDEO_KEY: True,
+    BLACK_KEY: True,
 })
 
 
@@ -63,6 +65,7 @@ class SundayPrepPlugin(Plugin):
         self.auto_action = None
         self.remote_action = None
         self.video_action = None
+        self.black_action = None
         self._loads = 0
         self._busy = False
         State().add_service(self.name, self.weight, is_plugin=True)
@@ -121,6 +124,13 @@ class SundayPrepPlugin(Plugin):
                                               'into another app (Mac).'),
             checked=bool(self.settings.value(VIDEO_KEY)), triggers=self.on_toggle_video)
         self.menu.addAction(self.video_action)
+        self.black_action = create_action(
+            self.menu, 'sundayPrepBlackVideos',
+            text=translate('SundayPrep', 'Keep the projector black between videos'),
+            statustip=translate('SundayPrep', 'Show black instead of the desktop when going from one video to the '
+                                              'next (Mac). Show Desktop still shows the desktop.'),
+            checked=bool(self.settings.value(BLACK_KEY)), triggers=self.on_toggle_black)
+        self.menu.addAction(self.black_action)
         tools_menu.addMenu(self.menu)
         self.menu.menuAction().setVisible(False)
 
@@ -132,12 +142,15 @@ class SundayPrepPlugin(Plugin):
         self._start_watching_templates()
         self._install_presenter_keys()
         self._apply_video_setting()
+        self._apply_black_setting()
 
     def finalise(self):
         if self.menu:
             self.menu.menuAction().setVisible(False)
         from .lib import quiet_loops
         quiet_loops.set_enabled(False)  # back to OpenLP's normal behaviour while the plugin is switched off
+        from .lib import video_backdrop
+        video_backdrop.set_enabled(False)
         super().finalise()
 
     def _apply_background_setting(self):
@@ -184,6 +197,22 @@ class SundayPrepPlugin(Plugin):
             QtWidgets.QMessageBox.information(
                 self.main_window, translate('SundayPrep', 'Sunday Prep'),
                 translate('SundayPrep', 'Videos will behave as normal in OpenLP from the next time OpenLP starts.'))
+
+    def _apply_black_setting(self):
+        from .lib import video_backdrop
+        enabled = bool(self.settings.value(BLACK_KEY))
+        video_backdrop.set_enabled(enabled)
+        if enabled:
+            try:
+                video_backdrop.install(self.live_controller)
+            except Exception:
+                log.exception('Sunday Prep: black-between-videos not available')
+
+    def on_toggle_black(self, checked=None):
+        if checked is None and self.black_action is not None:
+            checked = self.black_action.isChecked()
+        self.settings.setValue(BLACK_KEY, bool(checked))
+        self._apply_black_setting()
 
     def on_toggle_background(self, checked=None):
         if checked is None and self.background_action is not None:

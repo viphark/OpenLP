@@ -84,6 +84,9 @@ With **Keep videos on screen when using other apps** ticked (default), a playing
 click into another app. Videos only start when you press **Play** (or turn on auto-start in OpenLP → Preferences →
 Media).
 
+With **Keep the projector black between videos** ticked (default), going from one video to the next shows black on
+the projector instead of flashing the Mac desktop. **Show Desktop** in OpenLP still shows the desktop when you want it.
+
 ## If the announcement loop stops
 
 If the projector is switched on, unplugged or reconnected while the loop is playing, OpenLP reloads the screen and
@@ -103,8 +106,10 @@ Save the PDF into **Documents → Sunday → Sermon**, then Prepare this Sunday.
 - **Keynote:** open the .pptx → File → Export To → PDF (tick "Include each stage of builds" if points appear
   one at a time) → save into the Sermon folder.
 - **No Keynote:** slides.google.com → upload the .pptx → File → Download → PDF document.
-- **Videos or key animations in the slides?** Drag the .pptx into OpenLP's Presentations panel instead (needs
-  Keynote/PowerPoint on this Mac). Test it before the service.
+- **Videos or key animations in the slides?** Drag the .pptx into OpenLP's Presentations panel instead. The slides
+  then run in Keynote (or PowerPoint) on the projector, with animations, and the presenter remote works. One-time
+  setup: install Keynote (free, App Store), then OpenLP → Settings → Configure OpenLP → Presentations → tick
+  **Keynote**, and restart OpenLP. Fonts used in the slides must be installed on this Mac. Test it before the service.
 
 Move old sermons out of the Sermon folder now and then; Sunday Prep uses the newest PDF.
 

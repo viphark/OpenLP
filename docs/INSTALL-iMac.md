@@ -173,6 +173,8 @@ Active (Settings → Manage Plugins). They are packed into each weekly `.osz`, w
 - **OpenLP keeps jumping to the front while a loop plays:** that's OpenLP raising its projector window on every slide change. Sunday Prep stops this while a loop is playing; check **Tools → Sunday Prep → Keep OpenLP in the background during loops** is ticked. If other windows ever appear on the projector over the slides, untick it.
 - **Presenter remote changes service items instead of slides:** tick **Tools → Sunday Prep → Presenter remote: arrow keys change slides**, and make sure OpenLP is the active app (click on it once).
 - **A video vanishes from the projector when you click another app:** tick **Keep videos on screen when using other apps** and restart OpenLP once.
+- **The desktop flashes on the projector between videos:** tick **Tools → Sunday Prep → Keep the projector black between videos**. Also set the projector's desktop picture to solid black (System Preferences → Desktop & Screen Saver, on the projector's screen) as a backup.
+- **A .pptx says "not supported" in Presentations:** install Keynote (free) or PowerPoint, then Settings → Configure OpenLP → Presentations → tick it, and restart OpenLP.
 - **Sermon PDF won't load:** drag the PDF into the service by hand as usual. Check Settings → Presentations has
   PDF enabled.
 - **Turn it off completely:** Settings → Manage Plugins → Sunday Prep → Inactive. Your services keep working;

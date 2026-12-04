@@ -91,7 +91,9 @@ def test_tools_menu(installed_plugin, qapp):
     assert texts == ['Prepare this Sunday', 'Add song from text...', 'Check song library',
                      'Choose Sunday folder...', 'Set loop timing...', 'Keep OpenLP in the background during loops',
                      'Prepare and save automatically when a template opens',
-                     'Presenter remote: arrow keys change slides', 'Keep videos on screen when using other apps']
+                     'Presenter remote: arrow keys change slides', 'Keep videos on screen when using other apps',
+                     'Keep the projector black between videos']
+    assert installed_plugin.black_action.isChecked()
     assert installed_plugin.auto_action.isChecked()
     assert installed_plugin.background_action.isChecked()
     assert not installed_plugin.menu.menuAction().isVisible()
@@ -358,3 +360,43 @@ def test_video_goes_through_openlps_real_media_code(tmp_path, registry):
     assert item.processor == 'vlc'
     assert item.get_frames()[0]['title'] == '1 Khmer worship.mp4'
     controller.media_length.assert_called_once_with(str(video))
+
+
+def test_black_between_videos(registry, qapp):
+    """The black backdrop goes up when a video goes live, stays between videos, and goes for slides/Show Desktop."""
+    from openlp.core.ui import HideMode
+    sys.path.insert(0, str(REPO))
+    from sunday_prep.lib import video_backdrop
+    QtCore = __import__(qt.__name__ + '.QtCore', fromlist=['QtCore'])
+    QtWidgets = __import__(qt.__name__ + '.QtWidgets', fromlist=['QtWidgets'])
+
+    projector = QtWidgets.QWidget()
+    projector.setGeometry(QtCore.QRect(100, 50, 640, 360))
+    video = SimpleNamespace(is_media=lambda: True)
+    slides = SimpleNamespace(is_media=lambda: False)
+    live = SimpleNamespace(is_live=True, displays=[projector], service_item=video, _current_hide_mode=None)
+    assert video_backdrop.install(live, force=True)
+
+    def go_live(item):
+        live.service_item = item
+        video_backdrop._after_process_item(live, None)
+
+    go_live(video)
+    assert video_backdrop.is_shown()
+    assert video_backdrop._state['window'].geometry() == projector.geometry()
+    go_live(video)  # next video
+    assert video_backdrop.is_shown()
+    go_live(slides)  # waits for OpenLP's fade before going
+    assert video_backdrop.is_shown()
+    video_backdrop._state['timer'].timeout.emit()
+    assert not video_backdrop.is_shown()
+    go_live(video)
+    live._current_hide_mode = HideMode.Screen  # Show Desktop
+    video_backdrop._after_set_hide_mode(live, None, HideMode.Screen)
+    assert not video_backdrop.is_shown()
+    live._current_hide_mode = None
+    video_backdrop._after_set_hide_mode(live, None, None)
+    assert video_backdrop.is_shown()
+    video_backdrop.set_enabled(False)
+    assert not video_backdrop.is_shown()
+    video_backdrop.set_enabled(True)

@@ -341,8 +341,9 @@ def scenario():
                 video_check()
 
             def video_check():
-                from contrib.plugins.sunday_prep.lib import video_window
+                from contrib.plugins.sunday_prep.lib import video_window, video_backdrop
                 result['video_fix_applied'] = video_window.install(live, force=True)
+                result['backdrop_installed'] = video_backdrop.install(live, force=True)
                 result['video_attribute'] = live.vlc_widget.testAttribute(video_window._ATTRIBUTE)
                 index = next(i for i, e in enumerate(sm.service_items)
                              if e['service_item'].title.startswith('Sunday Prep: Worship video'))
@@ -355,11 +356,48 @@ def scenario():
                 player = live.vlc_media_player
                 result['video_playing'] = bool(player.is_playing()) or player.get_time() > 0
                 result['vlc_window_matches'] = player.get_xwindow() == int(live.vlc_widget.winId())
+                backdrop_check()
+
+            def backdrop_check():
+                from contrib.plugins.sunday_prep.lib import video_backdrop
+                window = video_backdrop._state['window']
+                result['backdrop_after_play'] = video_backdrop.is_shown()
+                result['backdrop_covers_projector'] = bool(window) and window.geometry() == live.displays[0].geometry()
+                # Next video: the old one is taken down before the new one starts; the backdrop must stay up
+                videos = [i for i, e in enumerate(sm.service_items)
+                          if e['service_item'].title.startswith('Sunday Prep: Worship video')]
+                others = [i for i, e in enumerate(sm.service_items) if not e['service_item'].is_media()
+                          and not e['service_item'].is_command()]
+                result['backdrop_items'] = {'videos': videos, 'others': others}
+                if len(videos) > 1:
+                    sm.service_manager_list.setCurrentItem(sm.service_manager_list.topLevelItem(videos[1]))
+                    sm.make_live()
+                result['backdrop_between_videos'] = video_backdrop.is_shown()
+                sm.service_manager_list.setCurrentItem(sm.service_manager_list.topLevelItem(others[0]))
+                sm.make_live()  # a song/image goes live: backdrop goes after OpenLP's fade
+                result['backdrop_right_after_slides'] = video_backdrop.is_shown()
+                QtCore.QTimer.singleShot(2500, backdrop_after_fade)
+
+            def backdrop_after_fade():
+                from contrib.plugins.sunday_prep.lib import video_backdrop
+                from openlp.core.ui import HideMode
+                result['backdrop_after_slides'] = video_backdrop.is_shown()
+                result['backdrop_show_returned'] = video_backdrop.show()
+                result['backdrop_before_desktop'] = video_backdrop.is_shown()
+                live.set_hide_mode(HideMode.Screen)  # operator presses Show Desktop
+                result['backdrop_after_show_desktop'] = video_backdrop.is_shown()
+                live.set_hide_mode(None)
+                (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
+                backdrop_ok = (result['backdrop_installed'] and result['backdrop_covers_projector'] and
+                               result['backdrop_between_videos'] and result['backdrop_right_after_slides'] and
+                               not result['backdrop_after_slides'] and not result['backdrop_after_show_desktop'])
+                result['backdrop_ok'] = backdrop_ok
                 (work / 'result.json').write_text(json.dumps(result, indent=2, default=str))
                 # Playback itself needs a real screen/sound card (it doesn't play headless even without the fix), so
                 # it's recorded but not required; what matters is VLC still drawing into the re-created window.
                 video_ok = result['video_fix_applied'] and result['video_attribute'] and result['vlc_window_matches']
-                os._exit(0 if (result['main_ok'] and result['auto_ok'] and result['per_service_ok'] and video_ok)
+                os._exit(0 if (result['main_ok'] and result['auto_ok'] and result['per_service_ok'] and video_ok and
+                               backdrop_ok)
                          else 2)
 
             def check_auto():
