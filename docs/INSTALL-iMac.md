@@ -183,6 +183,39 @@ everything on the projector; the Live screen just drives it.
 Chrome no longer updates on Big Sur, but the copy already installed keeps working. Test the Live screen at a
 rehearsal before using it on a Sunday; OpenLP's own window is always there as a fallback.
 
+## The projector in Chrome (optional, try at a rehearsal first)
+
+Instead of OpenLP's own projector window, Chrome can draw the projector picture, using OpenLP's own display code
+so it looks the same: themes, transitions, blank, images and videos. OpenLP still decides what's on screen.
+
+1. Install Google Chrome if it isn't there, and connect the projector (Chrome only opens when there's a second
+   screen).
+2. **Tools → Sunday Prep → Show the projector in Chrome** (tick it). A full-screen Chrome window opens on the
+   projector, and OpenLP's own projector window becomes invisible underneath it.
+3. To go back: untick it, or press ⌘Q in the projector Chrome window. OpenLP's own window comes back within a
+   second.
+4. **Keynote or PowerPoint** sermon slides: when one goes live, the projector Chrome window steps aside so Keynote
+   can show; it comes back when the next song or image goes live.
+
+**Confidence monitor:** **Tools → Sunday Prep → Open confidence monitor** opens a page with the current words big
+and the next line in amber, for a screen facing the stage. From an iPad or another computer on the church Wi-Fi:
+`http://<the Mac's address>:4316/stage/abundant-life/confidence.html`.
+
+## Ask Claude (optional, needs the internet)
+
+The Live screen has an **Ask Claude** panel: volunteers can ask how to do something, paste the worship leader's set
+list to add the songs, turn a photo of a song sheet into a song, or get a first Khmer translation of a song.
+
+1. Create an API key: sign in at **platform.claude.com** (a Claude Console account, separate from a claude.ai
+   subscription; add a little credit under Billing), then **API keys → Create key**, and copy it.
+2. In OpenLP: **Tools → Sunday Prep → Claude API key…**, paste it, OK.
+
+The key stays in OpenLP's settings on this Mac; the Live screen never sees it. Each question costs a few cents at
+most. If Claude declines something by mistake, the request is automatically retried on another Claude model.
+To switch it off, open the same menu and clear the box.
+
+Khmer drafts are a starting point: always have a Khmer speaker check them before Sunday.
+
 ## If something goes wrong
 
 - **The Sunday Prep menu isn't there:** check step 4's path exactly, then Settings → Manage Plugins.
@@ -197,6 +230,8 @@ rehearsal before using it on a Sunday; OpenLP's own window is always there as a 
   PDF enabled.
 - **The Live screen says "Not connected":** OpenLP is closed, or Settings → Remote is off, or the port isn't 4316. Open OpenLP, then reload the page (⌘R).
 - **The Live screen won't open from the Tools menu:** open Chrome and type `http://localhost:4316/stage/abundant-life/`.
+- **The projector shows Chrome's address bar or the desktop:** untick Tools → Sunday Prep → Show the projector in Chrome; OpenLP's own window takes over again.
+- **Ask Claude says the key isn't working:** check the key in Tools → Sunday Prep → Claude API key…, and that the Console account has credit.
 - **Turn it off completely:** Settings → Manage Plugins → Sunday Prep → Inactive. Your services keep working;
   items it already created are ordinary OpenLP image/presentation items.
 - **Remove it:** quit OpenLP and delete the `sunday_prep` folder from step 4.

@@ -40,6 +40,7 @@ REMOTE_KEY = f'{PLUGIN_NAME}/presenter remote keys'
 VIDEO_KEY = f'{PLUGIN_NAME}/keep video visible'
 BLACK_KEY = f'{PLUGIN_NAME}/black between videos'
 PROJECTOR_KEY = f'{PLUGIN_NAME}/chrome projector'
+CLAUDE_KEY = f'{PLUGIN_NAME}/claude api key'
 
 Settings.extend_default_settings({
     f'{PLUGIN_NAME}/status': PluginStatus.Inactive,
@@ -51,6 +52,7 @@ Settings.extend_default_settings({
     VIDEO_KEY: True,
     BLACK_KEY: True,
     PROJECTOR_KEY: False,
+    CLAUDE_KEY: '',
 })
 
 
@@ -111,6 +113,11 @@ class SundayPrepPlugin(Plugin):
                                           statustip=translate('SundayPrep', 'Words now and next, with a clock, for '
                                                                             'a stage screen or an iPad.'),
                                           triggers=self.on_open_confidence))
+        self.menu.addAction(create_action(self.menu, 'sundayPrepClaudeKey',
+                                          text=translate('SundayPrep', 'Claude API key...'),
+                                          statustip=translate('SundayPrep', 'Switch on Ask Claude, set list, photo '
+                                                                            'to song and Khmer drafts.'),
+                                          triggers=self.on_claude_key))
         self.menu.addAction(create_action(self.menu, 'sundayPrepAddSong',
                                           text=translate('SundayPrep', 'Add song from text...'),
                                           statustip=translate('SundayPrep', 'Paste lyrics (e.g. from a photo via '
@@ -252,7 +259,8 @@ class SundayPrepPlugin(Plugin):
     def _install_live_screen(self):
         try:
             from .lib import live_api
-            live_api.install(is_active=self.is_active, status=self._live_status)
+            live_api.install(is_active=self.is_active, status=self._live_status,
+                             claude_key=lambda: str(self.settings.value(CLAUDE_KEY) or '').strip())
         except Exception:
             log.exception('Sunday Prep: Live screen not available')
 
@@ -328,6 +336,18 @@ class SundayPrepPlugin(Plugin):
         from .lib import live_api
         self._install_live_screen()
         live_api.open_in_chrome(page='confidence.html')
+
+    def on_claude_key(self):
+        current = str(self.settings.value(CLAUDE_KEY) or '')
+        text, ok = QtWidgets.QInputDialog.getText(
+            self.main_window, translate('SundayPrep', 'Claude API key'),
+            translate('SundayPrep', 'Paste the church\'s Claude API key (from platform.claude.com, starts with '
+                                    '"sk-ant-").\nIt stays on this Mac. Leave empty to switch the Claude features '
+                                    'off.'),
+            QtWidgets.QLineEdit.EchoMode.Password if hasattr(QtWidgets.QLineEdit, 'EchoMode')
+            else QtWidgets.QLineEdit.Password, current)
+        if ok:
+            self.settings.setValue(CLAUDE_KEY, text.strip())
 
     def on_toggle_background(self, checked=None):
         if checked is None and self.background_action is not None:

@@ -602,6 +602,7 @@
     document.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); openFind(); return; }
       if (e.key === 'Escape') { closeFind(); return; }
+      if (!$('claude-dialog').hidden) return;  // the Claude window handles its own keys
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); next(); }
@@ -630,5 +631,7 @@
   }
 
   state.token = store.get('al-token') || '';
+  // For claude.js (the Ask Claude panel)
+  window.AbundantLife = { api, post, toast, state, refreshService: () => refreshService() };
   start();
 })();

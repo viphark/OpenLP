@@ -1,0 +1,151 @@
+# Sound desk cheat sheet: lyrics
+
+Print me and keep me by the iMac.
+
+## Following the band live
+
+Click the **Live** panel once, then just type:
+
+| Type | Jumps to |
+|---|---|
+| `V1` `V2` `V3` | Verse 1, 2, 3 |
+| `C` (or `C2`) | Chorus (or chorus 2) |
+| `P` | Pre-chorus |
+| `B` | Bridge |
+| `I` / `E` | Intro / Ending |
+| → / ← | Next / previous slide in the song's verse order |
+| `.` (full stop) | Blank the screen (press again to show) |
+
+Watch the worship leader, not the screen: when he goes back to the chorus, press `C`.
+
+## Abundant Life Live screen (Chrome)
+
+Open it: **Tools → Sunday Prep → Open Abundant Life Live** (or the Abundant Life icon in the Dock, with OpenLP open).
+
+| Do | What happens |
+|---|---|
+| Click an item in **Service flow** | Puts it on the projector |
+| Click a **Pre-roll** tile | Starts the announcement loop at that slide |
+| **NEXT** / **BACK**, or → / ← / Space | Next / previous slide; at the end of an item, NEXT goes to the next item |
+| Click a slide in the strip | Jumps to that slide |
+| Display buttons (top) | Show slides · Black screen · Show desktop. `.` or `B` blanks too |
+| **⌘F** | Find a song, Bible verse or file. **↵** adds it after the live item, **⇧↵** shows it now |
+| Libraries (bottom left) | Browse songs, Bible and media; **+** adds after the live item |
+| **Ask Claude** (right) | Type a question ("how do I…") and press ↵. Buttons below it: **Set list**, **Photo → song**, **Khmer draft** |
+
+The big slide shows the words; **Projector** (top right) shows what's really on the projector.
+If it says **Not connected**, check OpenLP is open and press ⌘R.
+The display line says **· Chrome** when the projector is drawn by Chrome, or **· OpenLP** when OpenLP's own
+window is. If the projector ever looks wrong in Chrome: Tools → Sunday Prep → untick **Show the projector in Chrome**.
+
+**Set list:** paste the list from the group chat, check the ticks, then **Add after the live item**.
+**Photo → song:** pick a photo of the lyric sheet, read the words through, fix mistakes, **Save to song library**.
+**Khmer draft:** pick a song, wait, a Khmer speaker checks it, then **Save as a new song**. Never put an unchecked
+draft on the screen.
+
+## Before Sunday
+
+Open **Morning Service Template** (or **Afternoon Service Template**). Sunday Prep fills it in and saves it as
+**Morning, 29 November 2026** (next to the template) by itself, then shows a summary. Read it, and you're ready.
+Both services each keep their own theme.
+
+**Editing a template** (new song slot, moving items, changing its theme): first untick **Tools → Sunday Prep →
+Prepare and save automatically when a template opens**, open the template, make changes, **File → Save**, then tick
+it again.
+
+## Preparing weeks ahead
+
+- **One Sunday only:** make a folder named with the date inside any folder, e.g. **Communion → 29 November 2026**,
+  and put that week's images in it. It's used on that Sunday only. Works for Announcements, Giving, Closing, Sermon
+  and your own folders.
+- **Until a date:** put "until" and a date in an image's name, e.g. `2 Youth camp until 6 December 2026.png`. It
+  disappears by itself after that day.
+- Images without a date are used every week.
+
+## Morning (English) and Afternoon (bilingual Khmer) services
+
+Inside any folder, a sub-folder named **Morning** or **Afternoon** is used only for that service. Images directly in
+the folder are used for both.
+
+    Giving/building fund.png               -> both services
+    Giving/Morning/tithes english.png      -> Morning only
+    Giving/Afternoon/tithes khmer.png      -> Afternoon only
+    Communion/Afternoon/29 November 2026/  -> Afternoon, that Sunday only
+
+Works for Announcements, Sermon, Giving, Closing and your own folders (e.g. Communion). The service is taken from
+the file name: "Morning Service Template" / "Morning, 29 November 2026" -> Morning.
+
+## Afternoon Khmer worship karaoke videos
+
+Put this week's karaoke **.mp4** videos in **Documents → Sunday → Worship videos → Afternoon**, numbered in the order
+they're sung: `1 Song.mp4`, `2 Song.mp4`. Each becomes its own item, **Sunday Prep: Worship video 1 - …**, in a block
+that is replaced each week (same place in the service). The Morning service ignores them. Remove last week's videos
+from the folder (or use a dated folder, e.g. `Worship videos/Afternoon/6 December 2026`).
+
+Videos are packed into the weekly service file, so it is bigger and takes longer to save; that's normal.
+
+## Your own folders
+
+Make any folder in **Documents → Sunday**, e.g. **Communion**. Its images become **Sunday Prep: Communion**, placed
+just before your template's own *Communion* item the first time.
+
+## Giving loop
+
+Tithes & offerings and building fund images go in **Documents → Sunday → Giving** (number them: `1 Tithes.png`,
+`2 Building fund.png`). Prepare this Sunday turns them into **Sunday Prep: Giving loop**, which loops by itself when
+it goes live. Leave the folder empty to skip it.
+
+## Presenter remote (clicker)
+
+With **Tools → Sunday Prep → Presenter remote: arrow keys change slides** ticked (default), the remote's buttons
+(→ / ← or Page Down / Page Up) go to the next / previous **slide** of whatever is live, including sermon PDFs and
+PowerPoints, instead of jumping to the next service item. **OpenLP must be the active app**: click once on the
+OpenLP window before the sermon. Typing in text boxes is not affected. To jump between service items, double-click
+the item in the Service list.
+
+## Videos
+
+With **Keep videos on screen when using other apps** ticked (default), a playing video stays on the projector when you
+click into another app. Videos only start when you press **Play** (or turn on auto-start in OpenLP → Preferences →
+Media).
+
+With **Keep the projector black between videos** ticked (default), going from one video to the next shows black on
+the projector instead of flashing the Mac desktop. **Show Desktop** in OpenLP still shows the desktop when you want it.
+
+## If the announcement loop stops
+
+If the projector is switched on, unplugged or reconnected while the loop is playing, OpenLP reloads the screen and
+the loop stops (this is how OpenLP works, with any looping slides). To restart it, **double-click the
+Announcements item in the service again**, or click the **loop button** (▶ Play Slides) in the Live panel.
+Tip: switch the projector on *before* starting OpenLP.
+
+**Using the iMac for something else while the loop plays?** Leave **Tools → Sunday Prep → Keep OpenLP in the
+background during loops** ticked (it is by default). Untick it if the projector ever shows another window on top of
+the slides.
+
+## Sermon slides (AirDrop or USB)
+
+Save the PDF into **Documents → Sunday → Sermon**, then Prepare this Sunday.
+
+**Got a PowerPoint (.pptx)?** Turn it into a PDF first:
+- **Keynote:** open the .pptx → File → Export To → PDF (tick "Include each stage of builds" if points appear
+  one at a time) → save into the Sermon folder.
+- **No Keynote:** slides.google.com → upload the .pptx → File → Download → PDF document.
+- **Videos or key animations in the slides?** Drag the .pptx into OpenLP's Presentations panel instead. The slides
+  then run in Keynote (or PowerPoint) on the projector, with animations, and the presenter remote works. One-time
+  setup: install Keynote (free, App Store), then OpenLP → Settings → Configure OpenLP → Presentations → tick
+  **Keynote**, and restart OpenLP. Fonts used in the slides must be installed on this Mac. Test it before the service.
+
+Move old sermons out of the Sermon folder now and then; Sunday Prep uses the newest PDF.
+
+## New song from the group chat
+
+Copy the message with the lyrics → **Tools → Sunday Prep → Add song from text…** → paste → check the right-hand
+side → **Add to library**.
+
+## Making songs follow the band
+
+In the song editor, **Verse order** sets what → plays, e.g. `V1 C V2 C B C C`.
+Long verse? Put `[---]` on its own line where the slide should split.
+
+**Tools → Sunday Prep → Check song library** lists songs that need fixing.

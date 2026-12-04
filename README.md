@@ -22,6 +22,8 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Presenter remote:** Left/Right and Page Up/Down change slides of the live item (OpenLP uses them for service items), except in text boxes and dialogs (switchable).
 - **Videos stay on screen (Mac):** the live video window no longer hides when another app is clicked (switchable).
 - **Abundant Life Live screen:** a modern control screen in Google Chrome (service flow, pre-roll, big live slide, up next, ⌘F quick find, libraries, timers) driving OpenLP through its own web server: Tools → Sunday Prep → Open Abundant Life Live.
+- **Projector in Chrome (optional):** Chrome draws the projector picture with OpenLP's own display code (themes, transitions, blank, images, videos), with OpenLP's window hidden underneath; steps aside for Keynote/PowerPoint. Plus a **confidence monitor** page.
+- **Ask Claude (optional):** volunteer help from the cheat sheet, set list → service, photo of a song sheet → song, and first-draft Khmer translations, through the Claude API with the key kept in OpenLP's settings.
 - **Black between videos (Mac):** keeps the projector black instead of showing the desktop between videos (switchable).
 - **Check song library:** a read-only to-do list of songs with no verse order, overlong verses, chords or "x2" in
   the lyrics, missing CCLI details or duplicate titles.
@@ -40,6 +42,8 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/builder.py` | Decides where items go in the service and whether to add or update |
 | `sunday_prep/lib/openlp_items.py` | Builds the items using OpenLP's own Images and Presentations plugins |
 | `sunday_prep/lib/live_api.py` | The Live screen's extra web endpoints (`/api/sunday-prep/…`) and opening it in Chrome |
+| `sunday_prep/lib/projector.py` | Records what OpenLP draws on the projector so Chrome can replay it; hides OpenLP's window while Chrome is in charge |
+| `sunday_prep/lib/claude.py` | The Ask Claude features (Claude API over HTTPS) |
 | `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |
 | `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |
 | `sunday_prep/lib/library_check.py` | The song library report (no OpenLP code) |

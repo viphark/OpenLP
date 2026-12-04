@@ -31,9 +31,17 @@ Open it: **Tools → Sunday Prep → Open Abundant Life Live** (or the Abundant 
 | Display buttons (top) | Show slides · Black screen · Show desktop. `.` or `B` blanks too |
 | **⌘F** | Find a song, Bible verse or file. **↵** adds it after the live item, **⇧↵** shows it now |
 | Libraries (bottom left) | Browse songs, Bible and media; **+** adds after the live item |
+| **Ask Claude** (right) | Type a question ("how do I…") and press ↵. Buttons below it: **Set list**, **Photo → song**, **Khmer draft** |
 
 The big slide shows the words; **Projector** (top right) shows what's really on the projector.
 If it says **Not connected**, check OpenLP is open and press ⌘R.
+The display line says **· Chrome** when the projector is drawn by Chrome, or **· OpenLP** when OpenLP's own
+window is. If the projector ever looks wrong in Chrome: Tools → Sunday Prep → untick **Show the projector in Chrome**.
+
+**Set list:** paste the list from the group chat, check the ticks, then **Add after the live item**.
+**Photo → song:** pick a photo of the lyric sheet, read the words through, fix mistakes, **Save to song library**.
+**Khmer draft:** pick a song, wait, a Khmer speaker checks it, then **Save as a new song**. Never put an unchecked
+draft on the screen.
 
 ## Before Sunday
 

@@ -34,7 +34,7 @@ URL_PREFIX = '/api/sunday-prep'
 FILES = Path(__file__).resolve().parent.parent / 'live'
 ADDABLE = ('songs', 'bibles', 'media', 'presentations', 'images', 'custom')
 
-_state = {'registered': False, 'bridge': None, 'status': None, 'active': lambda: True}
+_state = {'registered': False, 'bridge': None, 'status': None, 'active': lambda: True, 'claude_key': lambda: ''}
 
 
 # ----- things that must happen on OpenLP's main (Qt) thread ------------------------------------------------------
@@ -43,11 +43,20 @@ class _Bridge(QtCore.QObject):
     """Web requests arrive on the web server's thread; these signals hand the work to OpenLP's main thread."""
     go = Signal(str, int)
     add = Signal(str, str, str)
+    run = Signal(object)  # a job {'fn': ...}; the web thread waits for it (see on_main)
 
     def __init__(self):
         super().__init__()
         self.go.connect(self.on_go)
         self.add.connect(self.on_add)
+        blocking = getattr(QtCore.Qt, 'ConnectionType', QtCore.Qt).BlockingQueuedConnection
+        self.run.connect(self.on_run, blocking)
+
+    def on_run(self, job):
+        try:
+            job['result'] = job['fn']()
+        except Exception as error:
+            job['error'] = error
 
     def on_go(self, item_id, slide):
         try:
@@ -60,6 +69,17 @@ class _Bridge(QtCore.QObject):
             add_to_service(plugin_name, item_id, where)
         except Exception:
             log.exception('Sunday Prep Live: could not add to the service')
+
+
+def on_main(fn):
+    """Run fn on OpenLP's main thread and return its result (call from the web server's thread)."""
+    if QtCore.QThread.currentThread() is QtCore.QCoreApplication.instance().thread():
+        return fn()
+    job = {'fn': fn}
+    _state['bridge'].run.emit(job)
+    if 'error' in job:
+        raise job['error']
+    return job.get('result')
 
 
 def _registry():
@@ -98,6 +118,80 @@ def go_live(item_id, slide=0):
     service_manager.service_manager_list.setCurrentItem(service_manager.service_manager_list.topLevelItem(index))
     service_manager.make_live(row=slide)
     return True
+
+
+def add_songs(song_ids, where='next'):
+    """Add library songs in this order, just after the live item ('next') or at the end (main thread)."""
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('songs')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return 0
+    live = _live_index()
+    added = 0
+    for song_id in song_ids:
+        position = live + 1 + added if (where == 'next' and live >= 0) else -1
+        plugin.media_item.add_to_service(plugin.media_item.create_item_from_id(int(song_id)), remote=True,
+                                         position=position)
+        added += 1
+    return added
+
+
+def song_library():
+    """[(id, title, alternate title)] of every song in the library (main thread)."""
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('songs')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return []
+    return [(int(song_id), str(title), str(alternate or '')) for song_id, title, alternate
+            in plugin.media_item.search('', False)]
+
+
+def song_sections(song_id):
+    """(title, [(heading, text)]) of a library song, in the order sung (main thread)."""
+    from openlp.plugins.songs.lib.db import Song
+    from openlp.plugins.songs.lib.openlyricsxml import SongXML
+    from .claude import heading
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('songs')
+    song = plugin.manager.get_object(Song, int(song_id)) if plugin is not None else None
+    if song is None:
+        return None, []
+    verses = {}
+    for attrib, text in SongXML().get_verses(song.lyrics):
+        verses[f'{attrib.get("type", "v").lower()}{attrib.get("label", "1")}'] = text
+    order = [tag.lower() for tag in (song.verse_order or '').split()] or list(verses)
+    seen, sections = set(), []
+    for tag in order + list(verses):
+        if tag in verses and tag not in seen:  # each section once; the verse order is kept when saved
+            seen.add(tag)
+            sections.append((heading(tag), verses[tag]))
+    return song.title, sections
+
+
+def save_song_text(text, source):
+    """Parse song text (title, headings, lyrics) and add it to the library (main thread)."""
+    from .lyrics import parse_lyrics
+    from .openlp_songs import check_songs_available, save_song, songs_with_title
+    check_songs_available()
+    parsed = parse_lyrics(text)
+    if not parsed.title or not parsed.verses:
+        raise ValueError('it needs a title on the first line and some lyrics')
+    duplicates = songs_with_title(parsed.title)
+    song_id = save_song(parsed, source)
+    return {'id': song_id, 'title': parsed.title, 'duplicates': duplicates}
+
+
+def preview_song_text(text):
+    from .lyrics import parse_lyrics
+    parsed = parse_lyrics(text)
+    return {'title': parsed.title, 'preview': parsed.preview(), 'notes': list(parsed.notes),
+            'sections': len(parsed.verses)}
+
+
+def service_summary():
+    """A few lines describing the open service and what's live, for Ask Claude (main thread)."""
+    lines = []
+    for item in describe_service():
+        mark = '  <- LIVE NOW' if item['live'] else ''
+        lines.append(f'- {item["title"]} ({item["kind"]}, {item["slides"]} slides){mark}')
+    return '\n'.join(lines) or '(no service open)'
 
 
 def add_to_service(plugin_name, item_id, where='next'):
@@ -270,7 +364,88 @@ def _blueprint():
 
     from . import projector
     projector.add_routes(views, active)
+    _claude_routes(views, active)
     return views
+
+
+def _claude_routes(views, active):
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import claude
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except claude.ClaudeError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep Claude')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    def key():
+        return _state['claude_key']() or ''
+
+    @views.route('/claude/status')
+    def claude_status():
+        active()
+        return jsonify({'ready': bool(key())})
+
+    @views.route('/claude/ask', methods=['POST'])
+    @login_required
+    def claude_ask():
+        return answer(lambda data: {'answer': claude.ask(key(), str(data.get('question', '')),
+                                                         on_main(service_summary))})
+
+    @views.route('/claude/setlist', methods=['POST'])
+    @login_required
+    def claude_setlist():
+        return answer(lambda data: {'songs': claude.match_setlist(key(), str(data.get('text', '')),
+                                                                  on_main(song_library))})
+
+    @views.route('/claude/add-songs', methods=['POST'])
+    @login_required
+    def claude_add_songs():
+        def work(data):
+            ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
+            where = 'end' if data.get('where') == 'end' else 'next'
+            return {'added': on_main(lambda: add_songs(ids, where))}
+        return answer(work)
+
+    @views.route('/claude/photo', methods=['POST'])
+    @login_required
+    def claude_photo():
+        def work(data):
+            text = claude.photo_to_lyrics(key(), str(data.get('image', '')))
+            return dict(preview_song_text(text), text=text)
+        return answer(work)
+
+    @views.route('/claude/khmer', methods=['POST'])
+    @login_required
+    def claude_khmer():
+        def work(data):
+            title, sections = on_main(lambda: song_sections(int(data.get('song_id', 0))))
+            if not title:
+                raise claude.ClaudeError('That song isn\'t in the library.')
+            text = claude.khmer_draft(key(), title, sections)
+            return dict(preview_song_text(text), text=text)
+        return answer(work)
+
+    @views.route('/claude/preview', methods=['POST'])
+    def claude_preview():
+        return answer(lambda data: preview_song_text(str(data.get('text', ''))))
+
+    @views.route('/claude/save-song', methods=['POST'])
+    @login_required
+    def claude_save_song():
+        def work(data):
+            sources = {'photo': 'a photo (Claude)', 'khmer': 'a Khmer draft (Claude)'}
+            source = sources.get(data.get('source'), 'Claude')
+            try:
+                return on_main(lambda: save_song_text(str(data.get('text', '')), source))
+            except ValueError as error:
+                raise claude.ClaudeError(f'Couldn\'t save the song: {error}.')
+        return answer(work)
 
 
 def stage_folder():
@@ -312,12 +487,14 @@ def register_routes():
     return True
 
 
-def install(is_active=None, status=None):
+def install(is_active=None, status=None, claude_key=None):
     """Set up the Live screen: web endpoints, main-thread bridge and screen files. Call on the main thread."""
     if is_active is not None:
         _state['active'] = is_active
     if status is not None:
         _state['status'] = status
+    if claude_key is not None:
+        _state['claude_key'] = claude_key
     if _state['bridge'] is None:
         _state['bridge'] = _Bridge()
     ok = register_routes()

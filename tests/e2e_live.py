@@ -27,7 +27,8 @@ from openlp.core.common.enum import PluginStatus  # noqa: E402
 from openlp.core.common.settings import Settings  # noqa: E402
 from openlp.core.version import get_version  # noqa: E402
 
-PORT, WS_PORT = 14316, 14317
+PORT, WS_PORT, CLAUDE_PORT = 14316, 14317, 14399
+os.environ['SUNDAY_PREP_CLAUDE_URL'] = f'http://127.0.0.1:{CLAUDE_PORT}/v1/messages'  # stand-in for the Claude API
 shutil.rmtree(work, ignore_errors=True)
 data = work / 'Data'
 sunday = work / 'Sunday'
@@ -91,8 +92,56 @@ for plugin in ('images', 'presentations', 'songs', 'custom', 'media', 'sunday_pr
     seed.setValue(f'{plugin}/status', PluginStatus.Active)
 seed.setValue('sunday_prep/folder', str(sunday))
 seed.setValue('sunday_prep/auto prepare templates', False)
+seed.setValue('sunday_prep/claude api key', 'sk-ant-test-key')
 seed.sync()
 del seed
+
+# ----- a stand-in for the Claude API: canned answers, and a record of every request ------------------------------
+import re  # noqa: E402
+import threading  # noqa: E402
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+
+claude_requests = []
+KHMER = 'ព្រះអង្គបើកផ្លូវ (Way Maker)\n\nVerse 1\nព្រះអង្គគង់នៅទីនេះ\n\nChorus\nព្រះអង្គជាអ្នកបើកផ្លូវ\n'
+PHOTO = ('Amazing Grace\n\nVerse 1\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\n'
+         'Chorus\nMy chains are gone\nI\'ve been set free\n')
+
+
+class FakeClaude(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        claude_requests.append({'headers': {k.lower(): v for k, v in self.headers.items()}, 'body': body})
+        system = body.get('system', '')
+        content = body['messages'][0]['content']
+        text_in = content if isinstance(content, str) else ' '.join(c.get('text', '') for c in content)
+        if 'help volunteers' in system:
+            answer = 'Press BLANK at the top, then click the next song in Service flow.'
+        elif 'set list' in system:
+            ids = dict((title.strip().lower(), int(i)) for i, title in re.findall(r'^(\d+): ([^(\n]+)', text_in, re.M))
+            answer = json.dumps({'songs': [{'line': 'way maker (E)', 'id': ids.get('way maker'), 'note': ''},
+                                           {'line': 'Oceans', 'id': None, 'note': ''},
+                                           {'line': 'made up', 'id': 99999, 'note': ''}]})
+        elif 'photo' in system:
+            answer = PHOTO
+        elif 'Khmer' in system:
+            answer = KHMER
+        else:
+            answer = '?'
+        reply = {'id': 'msg_test', 'type': 'message', 'role': 'assistant', 'model': body.get('model'),
+                 'content': [{'type': 'text', 'text': answer}], 'stop_reason': 'end_turn',
+                 'usage': {'input_tokens': 1, 'output_tokens': 1}}
+        data = json.dumps(reply).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+threading.Thread(target=ThreadingHTTPServer(('127.0.0.1', CLAUDE_PORT), FakeClaude).serve_forever, daemon=True).start()
 
 messages = []
 for kind in ('information', 'warning', 'critical'):
@@ -214,7 +263,9 @@ def projector_done():
             checks['image_is_navy'] = bool(image) and image[2] > image[0] + 30
             result['projector_failed'] = [k for k, v in checks.items() if v is not True]
             ok = (result['projector_exit'] == 0 and not result['projector_failed'] and not p.get('page_errors'))
-            finish(0 if ok else 2)
+            if not ok:
+                finish(2)
+            start_browser('e2e_claude_browser.js', 'claude.json', then=claude_done)
         except Exception:
             result['error'] = traceback.format_exc()
             finish(1)
@@ -238,6 +289,40 @@ def check_browser():
         if not ok:
             finish(2)
         projector_phase()
+    except Exception:
+        result['error'] = traceback.format_exc()
+        finish(1)
+
+
+def claude_done():
+    try:
+        from openlp.core.common.registry import Registry
+        process = browser['process']
+        result['claude_exit'] = process.returncode
+        c = json.loads(browser['out'].read_text()) if browser['out'].exists() else {}
+        result['claude'] = c
+        checks = dict(c.get('checks', {}))
+        first = claude_requests[0] if claude_requests else {'headers': {}, 'body': {}}
+        checks['api_key_sent'] = first['headers'].get('x-api-key') == 'sk-ant-test-key'
+        checks['api_version'] = first['headers'].get('anthropic-version') == '2026-10-21'
+        checks['fallback_beta'] = first['headers'].get('anthropic-beta') == 'server-side-fallback-2026-07-01'
+        checks['model'] = all(r['body'].get('model') == 'claude-opus-5-5' for r in claude_requests)
+        checks['no_thinking_budget'] = all('thinking' not in r['body'] for r in claude_requests)
+        setlist = [r for r in claude_requests if 'set list' in r['body'].get('system', '')]
+        checks['setlist_structured'] = bool(setlist) and \
+            setlist[0]['body']['output_config']['format']['type'] == 'json_schema'
+        photo = [r for r in claude_requests if 'photo' in r['body'].get('system', '')]
+        checks['photo_sent_as_image'] = bool(photo) and photo[0]['body']['messages'][0]['content'][0]['type'] == 'image'
+        checks['key_never_in_page'] = 'sk-ant-test-key' not in json.dumps(c)
+        songs = Registry().get('plugin_manager').get_plugin_by_name('songs').media_item.search('', False)
+        titles = [t for _, t, _ in songs]
+        result['library_after'] = titles
+        checks['photo_song_saved'] = 'Amazing Grace' in titles
+        checks['khmer_song_saved'] = any('ព្រះអង្គបើកផ្លូវ' in t for t in titles)
+        result['claude_requests'] = len(claude_requests)
+        result['claude_failed'] = [k for k, v in checks.items() if v is not True]
+        ok = process.returncode == 0 and not result['claude_failed'] and not c.get('page_errors')
+        finish(0 if ok else 2)
     except Exception:
         result['error'] = traceback.format_exc()
         finish(1)
