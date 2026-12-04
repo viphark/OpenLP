@@ -31,6 +31,7 @@ Open it: **Tools → Sunday Prep → Open Abundant Life Live** (or the Abundant 
 | Display buttons (top) | Show slides · Black screen · Show desktop. `.` or `B` blanks too |
 | **⌘F** | Find a song, Bible verse or file. **↵** adds it after the live item, **⇧↵** shows it now |
 | Libraries (bottom left) | Browse songs, Bible and media; **+** adds after the live item |
+| Layout button (top right, ▥) | Light or dark theme, and show or hide panels. Drag the edges between columns to resize; double-click an edge to reset. Each computer remembers its own |
 | **Ask Claude** (right) | Type a question ("how do I…") and press ↵. Buttons below it: **Set list**, **Photo → song**, **Khmer draft** |
 
 The big slide shows the words; **Projector** (top right) shows what's really on the projector.

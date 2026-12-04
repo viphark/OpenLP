@@ -603,6 +603,7 @@
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); openFind(); return; }
       if (e.key === 'Escape') { closeFind(); return; }
       if (!$('claude-dialog').hidden) return;  // the Claude window handles its own keys
+      if (!$('layout').hidden) return;  // so is the Layout menu
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); next(); }

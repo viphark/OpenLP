@@ -6,6 +6,7 @@
 <title>Abundant Life Live</title>
 <link rel="icon" href="logo.png">
 <link rel="stylesheet" href="app.css">
+<script src="layout.js"></script>
 </head>
 <body>
 <div id="app" class="app">
@@ -24,8 +25,9 @@
       <h2 class="panel-title">Service flow</h2>
       <div id="flow" class="flow" role="list"></div>
     </section>
+    <div class="gutter row" data-drag="flow" role="separator" aria-orientation="horizontal" aria-label="Drag to resize Service flow and Libraries" title="Drag to resize"></div>
 
-    <section class="panel library" aria-label="Libraries">
+    <section class="panel library" id="library" aria-label="Libraries">
       <div class="lib-head">
         <span class="lib-title">Libraries</span>
         <label class="search-pill">
@@ -43,6 +45,7 @@
       <div class="lib-foot"><span id="lib-hint">Double-click to go live · + adds after the live item</span><span id="lib-count" class="muted"></span></div>
     </section>
   </aside>
+  <div class="gutter col" data-drag="left" role="separator" aria-orientation="vertical" aria-label="Drag to resize the left column" title="Drag to resize · double-click to reset"></div>
 
   <main class="middle">
     <div class="panel toolbar">
@@ -63,6 +66,9 @@
         </button>
       </div>
       <span id="projector-status" class="muted toolbar-status">Projector</span>
+      <button id="layout-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Layout and theme" title="Layout and theme">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16M15 4v16"></path></svg>
+      </button>
     </div>
 
     <section class="panel main-card">
@@ -91,7 +97,7 @@
             <div id="live-overlay" class="overlay" hidden></div>
           </div>
         </div>
-        <div class="upnext">
+        <div class="upnext" id="upnext">
           <span class="label">UP NEXT</span>
           <div id="next-screen" class="screen next"><img id="next-image" alt=""><div id="next-text" class="screen-text small"></div></div>
           <span id="next-label" class="next-label"></span>
@@ -105,9 +111,10 @@
       </div>
     </section>
   </main>
+  <div class="gutter col r" data-drag="right" role="separator" aria-orientation="vertical" aria-label="Drag to resize the right column" title="Drag to resize · double-click to reset"></div>
 
   <aside class="right">
-    <section class="panel outputs">
+    <section class="panel outputs" id="outputs">
       <span class="label muted">Output preview</span>
       <div class="screen mini"><img id="proj-image" alt="Projector preview"></div>
       <span class="out-name">Projector</span>
@@ -118,7 +125,7 @@
       </div>
       <span class="out-name">Confidence Monitor</span>
     </section>
-    <section class="panel timers">
+    <section class="panel timers" id="timers">
       <span class="label muted">Timers</span>
       <span id="timer-name" class="muted">Worship set</span>
       <span id="timer-big" class="timer-big">00:00</span>
@@ -178,6 +185,29 @@
       <button id="cd-primary" class="nav next cd-primary" type="button"></button>
     </div>
   </div>
+</div>
+
+<div id="layout" class="layout-pop" role="dialog" aria-label="Layout and theme" hidden>
+  <div class="lp-section">
+    <span class="label muted">Theme</span>
+    <div class="seg" role="radiogroup" aria-label="Theme">
+      <button role="radio" data-theme-choice="auto" aria-checked="false">Auto</button>
+      <button role="radio" data-theme-choice="dark" aria-checked="true">Dark</button>
+      <button role="radio" data-theme-choice="light" aria-checked="false">Light</button>
+    </div>
+  </div>
+  <div class="lp-section">
+    <span class="label muted">Show</span>
+    <label class="lp-check"><input type="checkbox" data-panel="library"> Libraries</label>
+    <label class="lp-check"><input type="checkbox" data-panel="preroll"> Pre-roll</label>
+    <label class="lp-check"><input type="checkbox" data-panel="upnext"> Up next</label>
+    <label class="lp-check"><input type="checkbox" data-panel="strip"> Slide strip</label>
+    <label class="lp-check"><input type="checkbox" data-panel="outputs"> Output preview</label>
+    <label class="lp-check"><input type="checkbox" data-panel="timers"> Timers</label>
+    <label class="lp-check"><input type="checkbox" data-panel="claude"> Ask Claude</label>
+  </div>
+  <p class="lp-hint muted">Drag the edges between columns to resize. Saved on this computer only.</p>
+  <button id="layout-reset" class="link" type="button">Reset to the standard layout</button>
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

@@ -21,7 +21,7 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Keep OpenLP in the background during loops:** stops a looping item bringing OpenLP to the front of the Mac on every slide change (switchable).
 - **Presenter remote:** Left/Right and Page Up/Down change slides of the live item (OpenLP uses them for service items), except in text boxes and dialogs (switchable).
 - **Videos stay on screen (Mac):** the live video window no longer hides when another app is clicked (switchable).
-- **Abundant Life Live screen:** a modern control screen in Google Chrome (service flow, pre-roll, big live slide, up next, ⌘F quick find, libraries, timers) driving OpenLP through its own web server: Tools → Sunday Prep → Open Abundant Life Live.
+- **Abundant Life Live screen:** a modern control screen in Google Chrome (service flow, pre-roll, big live slide, up next, ⌘F quick find, libraries, timers; light or dark, resizable columns, panels you can hide) driving OpenLP through its own web server: Tools → Sunday Prep → Open Abundant Life Live.
 - **Projector in Chrome (optional):** Chrome draws the projector picture with OpenLP's own display code (themes, transitions, blank, images, videos), with OpenLP's window hidden underneath; steps aside for Keynote/PowerPoint. Plus a **confidence monitor** page.
 - **Ask Claude (optional):** volunteer help from the cheat sheet, set list → service, photo of a song sheet → song, and first-draft Khmer translations, through the Claude API with the key kept in OpenLP's settings.
 - **Black between videos (Mac):** keeps the projector black instead of showing the desktop between videos (switchable).

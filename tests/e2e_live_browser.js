@@ -107,6 +107,49 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('next_item', await waitFor(async () => (await liveSlide()).title === 'Goodness Of God' || await liveSlide(), 'next item'));
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(shotDir, 'live-final.png') });
+
+    // ----- Layout: theme, hidden panels, drag edges, remembered after reload -----
+    const width = async (sel) => Math.round((await page.locator(sel).boundingBox()).width);
+    const shown = async (sel) => page.locator(sel).isVisible();
+    const leftBefore = await width('.left');
+    await page.click('#layout-open');
+    check('layout_menu_opens', await shown('#layout'));
+    await page.click('[data-theme-choice="light"]');
+    check('light_theme', await page.evaluate(() => document.documentElement.dataset.theme) === 'light');
+    check('light_panels', await page.evaluate(() => getComputedStyle(document.querySelector('.panel')).backgroundColor) === 'rgb(255, 255, 255)');
+    check('slides_stay_black', await page.evaluate(() => getComputedStyle(document.getElementById('live-screen')).backgroundColor) === 'rgb(0, 0, 0)');
+    for (const name of ['library', 'timers', 'claude']) await page.click(`[data-panel="${name}"]`);
+    check('library_hidden', !(await shown('#library')));
+    check('flow_fills_column', Math.abs((await page.locator('.flow-panel').boundingBox()).height - (await page.locator('.left').boundingBox()).height) < 2);
+    check('timers_hidden', !(await shown('#timers')) && !(await shown('#claude')) && await shown('#outputs'));
+    await page.click('[data-panel="outputs"]');
+    check('right_column_gone', !(await shown('aside.right')) && await width('.middle') > 1000);
+    await page.screenshot({ path: path.join(shotDir, 'live-layout-light.png') });
+    await page.keyboard.press('Escape');
+    check('menu_closes', !(await shown('#layout')));
+    // drag the left edge 120px wider
+    const g = await page.locator('.gutter[data-drag="left"]').boundingBox();
+    await page.mouse.move(g.x + 6, g.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(g.x + 66, g.y + 300, { steps: 5 });
+    await page.mouse.move(g.x + 126, g.y + 300, { steps: 5 });
+    await page.mouse.up();
+    check('drag_resizes', Math.abs(await width('.left') - (leftBefore + 120)) <= 3 || [leftBefore, await width('.left')]);
+    const live = await liveSlide();
+    await page.reload();
+    check('layout_remembered', await waitFor(async () => !(await shown('#library')) && !(await shown('aside.right'))
+      && await page.evaluate(() => document.documentElement.dataset.theme) === 'light' && Math.abs(await width('.left') - (leftBefore + 120)) <= 3, 'remembered'));
+    check('drag_did_not_change_slide', JSON.stringify(await liveSlide()) === JSON.stringify(live));
+    await page.click('#layout-open');
+    await page.click('#layout-reset');
+    check('reset', await shown('#library') && await shown('aside.right') && await width('.left') === leftBefore
+      && await page.evaluate(() => document.documentElement.dataset.theme) === 'dark');
+    await page.click('[data-theme-choice="light"]');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(shotDir, 'live-light.png') });
+    await page.click('#layout-open');
+    await page.click('#layout-reset');
   } catch (e) {
     result.error = String(e && e.stack || e);
   }
