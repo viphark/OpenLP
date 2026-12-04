@@ -387,7 +387,18 @@
     const label = { blank: 'BLANK · the projector is black', desktop: 'DESKTOP · the projector shows the Mac desktop', theme: 'THEME · showing the theme background' }[mode];
     overlay.hidden = !label;
     overlay.textContent = label || '';
-    $('projector-status').textContent = { show: 'Projector showing slides', blank: 'Projector blank (black)', desktop: 'Projector showing desktop', theme: 'Projector showing theme' }[mode];
+    const desktop = state.output && state.output.in_charge ? 'Projector black (desktop)' : 'Projector showing desktop';
+    const text = { show: 'Projector showing slides', blank: 'Projector blank (black)', desktop, theme: 'Projector showing theme' }[mode];
+    const by = state.output && state.output.enabled ? (state.output.in_charge ? ' · Chrome' : ' · OpenLP') : '';
+    $('projector-status').textContent = text + by;
+    $('projector-status').title = state.output && state.output.enabled
+      ? (state.output.in_charge ? 'Chrome is drawing the projector' : 'Chrome projector not connected (or a Keynote/PowerPoint item is live): OpenLP is drawing the projector')
+      : 'OpenLP is drawing the projector';
+  }
+
+  async function refreshOutput() {
+    try { state.output = await api('/api/sunday-prep/projector/status'); } catch (e) { state.output = null; }
+    renderDisplay();
   }
 
   // ----- timers + clock ------------------------------------------------------------------------------------------
@@ -602,6 +613,8 @@
   async function start() {
     bind();
     setInterval(tick, 1000);
+    refreshOutput();
+    setInterval(refreshOutput, 3000);
     tick();
     await loadStatus();
     if (!state.status.church) {

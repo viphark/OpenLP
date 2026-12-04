@@ -27,12 +27,20 @@ _WA = getattr(_Qt, 'WidgetAttribute', _Qt)
 _WT = getattr(_Qt, 'WindowType', _Qt)
 
 HIDE_DELAY_MS = 1500  # longer than OpenLP's fade from see-through back to slides
-_state = {'enabled': True, 'patched': False, 'force': False, 'window': None, 'timer': None, 'live': None}
+_state = {'enabled': True, 'paused': False, 'patched': False, 'force': False, 'window': None, 'timer': None,
+          'live': None}
 
 
 def set_enabled(enabled: bool):
     _state['enabled'] = bool(enabled)
     if not enabled:
+        hide(now=True)
+
+
+def set_paused(paused: bool):
+    """Not needed while Chrome draws the projector (its window is black underneath anyway)."""
+    _state['paused'] = bool(paused)
+    if paused:
         hide(now=True)
 
 
@@ -93,7 +101,7 @@ def _timer():
 
 def show():
     """Put the black backdrop under the projector (no-op if switched off or there is no separate projector)."""
-    if not _state['enabled']:
+    if not _state['enabled'] or _state['paused']:
         return False
     if _state['timer'] is not None:
         _state['timer'].stop()

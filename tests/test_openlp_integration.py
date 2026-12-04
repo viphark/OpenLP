@@ -88,7 +88,8 @@ def test_tools_menu(installed_plugin, qapp):
     tools = QtWidgets.QMenu()
     installed_plugin.add_tools_menu_item(tools)
     texts = [a.text() for a in installed_plugin.menu.actions() if a.text()]
-    assert texts == ['Prepare this Sunday', 'Open Abundant Life Live', 'Add song from text...', 'Check song library',
+    assert texts == ['Prepare this Sunday', 'Open Abundant Life Live', 'Show the projector in Chrome',
+                     'Open confidence monitor', 'Add song from text...', 'Check song library',
                      'Choose Sunday folder...', 'Set loop timing...', 'Keep OpenLP in the background during loops',
                      'Prepare and save automatically when a template opens',
                      'Presenter remote: arrow keys change slides', 'Keep videos on screen when using other apps',

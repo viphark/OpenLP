@@ -268,6 +268,8 @@ def _blueprint():
         _state['bridge'].add.emit(plugin, str(data['id']), where)
         return '', 204
 
+    from . import projector
+    projector.add_routes(views, active)
     return views
 
 
@@ -291,9 +293,9 @@ def deploy_files():
     return copied
 
 
-def url(host='localhost'):
+def url(host='localhost', page=''):
     port = _registry().get('settings').value('api/port')
-    return f'http://{host}:{port}/stage/{STAGE_NAME}/'
+    return f'http://{host}:{port}/stage/{STAGE_NAME}/{page}'
 
 
 def register_routes():
@@ -327,11 +329,11 @@ def install(is_active=None, status=None):
     return ok
 
 
-def open_in_chrome(host='localhost'):
-    """Open the Live screen in its own Google Chrome window (Mac), or the default browser elsewhere."""
+def open_in_chrome(host='localhost', page=''):
+    """Open the Live screen (or another page) in its own Google Chrome window (Mac), or the default browser."""
     import subprocess
     from openlp.core.common.platform import is_macosx
-    address = url(host)
+    address = url(host, page)
     if is_macosx():
         try:
             done = subprocess.run(['open', '-na', 'Google Chrome', '--args', f'--app={address}'],

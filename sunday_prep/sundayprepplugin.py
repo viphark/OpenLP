@@ -39,6 +39,7 @@ AUTO_KEY = f'{PLUGIN_NAME}/auto prepare templates'
 REMOTE_KEY = f'{PLUGIN_NAME}/presenter remote keys'
 VIDEO_KEY = f'{PLUGIN_NAME}/keep video visible'
 BLACK_KEY = f'{PLUGIN_NAME}/black between videos'
+PROJECTOR_KEY = f'{PLUGIN_NAME}/chrome projector'
 
 Settings.extend_default_settings({
     f'{PLUGIN_NAME}/status': PluginStatus.Inactive,
@@ -49,6 +50,7 @@ Settings.extend_default_settings({
     REMOTE_KEY: True,
     VIDEO_KEY: True,
     BLACK_KEY: True,
+    PROJECTOR_KEY: False,
 })
 
 
@@ -66,6 +68,7 @@ class SundayPrepPlugin(Plugin):
         self.remote_action = None
         self.video_action = None
         self.black_action = None
+        self.projector_action = None
         self._loads = 0
         self._busy = False
         State().add_service(self.name, self.weight, is_plugin=True)
@@ -76,6 +79,11 @@ class SundayPrepPlugin(Plugin):
             live_api.register_routes()
         except Exception:
             log.exception('Sunday Prep: Live screen not available')
+        try:
+            from .lib import projector
+            projector.start_recording()  # early, so Chrome can show the very first picture OpenLP draws
+        except Exception:
+            log.exception('Sunday Prep: Chrome projector not available')
 
     # ----- plugin lifecycle -------------------------------------------------------------------------------------
 
@@ -91,6 +99,18 @@ class SundayPrepPlugin(Plugin):
                                           statustip=translate('SundayPrep', 'Open the Live screen in its own Google '
                                                                             'Chrome window.'),
                                           triggers=self.on_open_live))
+        self.projector_action = create_action(
+            self.menu, 'sundayPrepChromeProjector',
+            text=translate('SundayPrep', 'Show the projector in Chrome'),
+            statustip=translate('SundayPrep', 'Chrome draws the projector (same themes; videos with no desktop '
+                                              'flash). OpenLP takes over again by itself if Chrome closes.'),
+            checked=bool(self.settings.value(PROJECTOR_KEY)), triggers=self.on_toggle_projector)
+        self.menu.addAction(self.projector_action)
+        self.menu.addAction(create_action(self.menu, 'sundayPrepConfidence',
+                                          text=translate('SundayPrep', 'Open confidence monitor'),
+                                          statustip=translate('SundayPrep', 'Words now and next, with a clock, for '
+                                                                            'a stage screen or an iPad.'),
+                                          triggers=self.on_open_confidence))
         self.menu.addAction(create_action(self.menu, 'sundayPrepAddSong',
                                           text=translate('SundayPrep', 'Add song from text...'),
                                           statustip=translate('SundayPrep', 'Paste lyrics (e.g. from a photo via '
@@ -155,6 +175,7 @@ class SundayPrepPlugin(Plugin):
         self._apply_video_setting()
         self._apply_black_setting()
         self._install_live_screen()
+        self._install_projector()
 
     def finalise(self):
         if self.menu:
@@ -163,6 +184,8 @@ class SundayPrepPlugin(Plugin):
         quiet_loops.set_enabled(False)  # back to OpenLP's normal behaviour while the plugin is switched off
         from .lib import video_backdrop
         video_backdrop.set_enabled(False)
+        from .lib import projector
+        projector.set_enabled(False)  # OpenLP draws the projector again
         super().finalise()
 
     def _apply_background_setting(self):
@@ -252,6 +275,59 @@ class SundayPrepPlugin(Plugin):
                 translate('SundayPrep', 'The Live screen needs OpenLP\'s web server. Restart OpenLP and try again.'))
             return
         live_api.open_in_chrome()
+
+    # ----- Stage 2: Chrome draws the projector ------------------------------------------------------------------
+
+    def _install_projector(self):
+        try:
+            from .lib import projector
+            if not projector.install(self.live_controller):
+                return
+        except Exception:
+            log.exception('Sunday Prep: Chrome projector not available')
+            return
+        if self.settings.value(PROJECTOR_KEY):
+            QtCore.QTimer.singleShot(3000, self._start_projector)
+
+    def _projector_profile(self):
+        from openlp.core.common.applocation import AppLocation
+        return AppLocation.get_section_data_path(PLUGIN_NAME) / 'chrome-projector'
+
+    def _start_projector(self):
+        from .lib import live_api, projector
+        if not self.is_active() or not self.settings.value(PROJECTOR_KEY):
+            return False
+        projector.set_enabled(True)
+        if not live_api._state['registered']:
+            return False
+        return projector.open_chrome(live_api.url('localhost', 'projector.html'), self._projector_profile())
+
+    def on_toggle_projector(self, checked=None):
+        from .lib import projector
+        if checked is None and self.projector_action is not None:
+            checked = self.projector_action.isChecked()
+        self.settings.setValue(PROJECTOR_KEY, bool(checked))
+        if not checked:
+            projector.set_enabled(False)
+            return
+        self._install_live_screen()
+        if self._start_projector():
+            return
+        if projector.is_mac_without_chrome():
+            message = translate('SundayPrep', 'Google Chrome was not found in Applications. Install Chrome, or '
+                                              'untick "Show the projector in Chrome".')
+        elif projector.projector_geometry() is None:
+            message = translate('SundayPrep', 'No projector screen is connected, so OpenLP is showing the projector '
+                                              'as normal. Chrome opens on the projector when OpenLP next starts with '
+                                              'the projector connected.')
+        else:
+            return
+        QtWidgets.QMessageBox.information(self.main_window, translate('SundayPrep', 'Sunday Prep'), message)
+
+    def on_open_confidence(self):
+        from .lib import live_api
+        self._install_live_screen()
+        live_api.open_in_chrome(page='confidence.html')
 
     def on_toggle_background(self, checked=None):
         if checked is None and self.background_action is not None:

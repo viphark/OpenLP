@@ -1,0 +1,87 @@
+// Abundant Life projector: replays what OpenLP draws, in Chrome, full screen on the projector.
+(() => {
+  'use strict';
+  const POLL_MS = 100;
+  const frame = document.getElementById('display');
+  const video = document.getElementById('video');
+  let seq = 0;
+  let busy = false;
+  let videoId = null;
+
+  const fileUrl = (url) => '/api/sunday-prep/file?u=' + encodeURIComponent(url);
+
+  function loadFrame() {
+    return new Promise((resolve) => {
+      const done = () => {
+        if (frame.contentWindow && frame.contentWindow.sundayPrepReady) resolve();
+        else setTimeout(done, 30);
+      };
+      frame.onload = done;
+      frame.src = 'projector-display.html?' + Date.now();
+    });
+  }
+
+  function run(script) {
+    try {
+      frame.contentWindow.eval(script);
+    } catch (error) {
+      console.warn('Projector: could not run', script.slice(0, 80), error);
+    }
+  }
+
+  function syncVideo(v, serverNow) {
+    if (!v) {
+      if (videoId !== null) {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        video.hidden = true;
+        videoId = null;
+      }
+      return;
+    }
+    if (v.id !== videoId) {
+      videoId = v.id;
+      video.src = fileUrl(v.src);
+      video.currentTime = (v.start || 0) / 1000;
+      video.hidden = false;
+    }
+    video.loop = !!v.loop;
+    video.muted = !!v.background;
+    video.volume = Math.max(0, Math.min(1, (v.volume == null ? 100 : v.volume) / 100));
+    if (v.playing) {
+      if (video.paused) video.play().catch((e) => console.warn('Projector: video', e));
+      // Stay with OpenLP's (silent) player: it decides when the video ends, loops or is moved.
+      if (v.at && video.readyState >= 2) {
+        const expected = (v.position + Math.max(0, serverNow - v.at) * 1000) / 1000;
+        const nearEnd = video.duration && video.duration - video.currentTime < 1;
+        if (Math.abs(video.currentTime - expected) > 0.6 && !nearEnd) video.currentTime = expected;
+      }
+    } else if (!video.paused) {
+      video.pause();
+    }
+  }
+
+  async function poll() {
+    if (busy) return;
+    busy = true;
+    try {
+      const response = await fetch('/api/sunday-prep/projector/poll?after=' + seq, { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      if (data.reset) await loadFrame();
+      data.scripts.forEach(run);
+      seq = data.seq;
+      syncVideo(data.video, data.now);
+      document.body.dataset.state = 'ok';
+    } catch (error) {
+      document.body.dataset.state = 'waiting';  // OpenLP closed or restarting: keep the last picture
+    } finally {
+      busy = false;
+    }
+  }
+
+  window.sundayPrepProjector = { get seq() { return seq; }, get videoId() { return videoId; } };
+  setInterval(poll, POLL_MS);
+  poll();
+})();

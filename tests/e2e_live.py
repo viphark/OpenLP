@@ -70,6 +70,9 @@ png(sunday / 'Giving' / '1 Tithes and offerings.png', 'green')
 (sunday / 'New songs' / 'goodness of god.txt').write_text(
     'Goodness Of God\n\nVerse 1\nI love You Lord\nFor Your mercy never fails me\n\n'
     'Chorus\nAll my life You have been faithful\n\nBridge\nYour goodness is running after me\n', encoding='utf-8')
+(sunday / 'Worship videos').mkdir()
+subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=3:size=320x180:rate=10',
+                '-pix_fmt', 'yuv420p', str(sunday / 'Worship videos' / '1 Karaoke.mp4')], check=True)
 for name in ('Welcome to Sunday', 'Tithes & Offerings', 'Communion'):
     png(template_images / f'{name}.png', 'navy')
 
@@ -79,6 +82,7 @@ seed = Settings()
 seed.setValue('core/has run wizard', True)
 seed.setValue('core/application version', get_version()['full'])
 seed.setValue('core/show splash', False)
+seed.setValue('core/display on monitor', True)  # one test screen: treat it as the projector
 seed.setValue('core/update check', False)
 seed.setValue('api/port', PORT)
 seed.setValue('api/websocket port', WS_PORT)
@@ -141,28 +145,84 @@ def prepare(sm, plugin, live_api):
             hit = songs.search(word, False)[0]
             songs.add_to_service(songs.create_item_from_id(hit[0]), remote=True, position=position)
         result['service'] = [e['service_item'].title for e in sm.service_items]
+        from contrib.plugins.sunday_prep.lib import projector
+        projector.set_enabled(True)  # Chrome may draw the projector (nothing polls until phase 2)
         start_browser()
     except Exception:
         result['error'] = traceback.format_exc()
         finish(1)
 
 
-def start_browser():
-    out = work / 'browser.json'
+def start_browser(script='e2e_live_browser.js', out_name='browser.json', page='', then=None):
+    out = work / out_name
     browser['process'] = subprocess.Popen(
-        ['node', str(REPO / 'tests' / 'e2e_live_browser.js'), f'http://127.0.0.1:{PORT}/stage/abundant-life/',
-         str(out), str(work)], stdout=open(work / 'browser.log', 'w'), stderr=subprocess.STDOUT)
+        ['node', str(REPO / 'tests' / script), f'http://127.0.0.1:{PORT}/stage/abundant-life/{page}',
+         str(out), str(work)], stdout=open(work / (out_name + '.log'), 'w'), stderr=subprocess.STDOUT)
     browser['out'] = out
+    browser['then'] = then or check_browser
     browser['timer'] = QtCore.QTimer()
-    browser['timer'].timeout.connect(check_browser)
+    browser['timer'].timeout.connect(lambda: browser['process'].poll() is not None and finish_phase())
     browser['timer'].start(500)
+
+
+def finish_phase():
+    browser['timer'].stop()
+    browser['then']()
+
+
+def projector_phase():
+    from openlp.core.common.registry import Registry
+    live = Registry().get('live_controller')
+    result['openlp_opacity_before'] = live.displays[0].windowOpacity()
+    start_browser('e2e_projector_browser.js', 'projector.json', then=projector_done)
+
+
+def projector_done():
+    from openlp.core.common.registry import Registry
+    from contrib.plugins.sunday_prep.lib import projector
+    process = browser['process']
+    result['projector_exit'] = process.returncode
+    result['projector'] = json.loads(browser['out'].read_text()) if browser['out'].exists() else None
+    live = Registry().get('live_controller')
+    result['openlp_opacity_while_chrome'] = live.displays[0].windowOpacity()
+    result['in_charge_while_chrome'] = projector.chrome_in_charge()
+
+    def later():
+        try:
+            result['openlp_opacity_after_chrome_closed'] = live.displays[0].windowOpacity()
+            result['in_charge_after'] = projector.chrome_in_charge()
+            shots = {}
+            import fitz
+            for name in ('proj-song', 'proj-blank', 'proj-image'):
+                file = work / f'{name}.png'
+                if file.exists():
+                    pix = fitz.Pixmap(str(file))
+                    data = pix.samples
+                    n = pix.n
+                    count = len(data) // n
+                    shots[name] = [round(sum(data[i::n][:count]) / count) for i in range(3)]
+                    shots[name + ' bright%'] = round(100 * sum(1 for v in data[0::n] if v > 200) / count, 2)
+            result['projector_colours'] = shots
+            p = result['projector'] or {}
+            checks = dict(p.get('checks', {}))
+            checks['openlp_hidden_while_chrome'] = result['openlp_opacity_while_chrome'] == 0
+            checks['openlp_back_after_chrome_closed'] = result['openlp_opacity_after_chrome_closed'] == 1
+            song, blank, image = (shots.get(k) for k in ('proj-song', 'proj-blank', 'proj-image'))
+            checks['blank_is_black'] = bool(blank) and max(blank) < 8
+            checks['song_has_words'] = shots.get('proj-song bright%', 0) > 0.5
+            checks['blank_has_no_words'] = shots.get('proj-blank bright%', 100) == 0
+            checks['image_is_navy'] = bool(image) and image[2] > image[0] + 30
+            result['projector_failed'] = [k for k, v in checks.items() if v is not True]
+            ok = (result['projector_exit'] == 0 and not result['projector_failed'] and not p.get('page_errors'))
+            finish(0 if ok else 2)
+        except Exception:
+            result['error'] = traceback.format_exc()
+            finish(1)
+    QtCore.QTimer.singleShot(4500, later)
 
 
 def check_browser():
     process = browser['process']
-    if process.poll() is None:
-        return
-    browser['timer'].stop()
     try:
         from openlp.core.common.registry import Registry
         result['browser_exit'] = process.returncode
@@ -175,7 +235,9 @@ def check_browser():
         checks = b.get('checks', {})
         result['failed_checks'] = [k for k, v in checks.items() if v is not True]
         ok = process.returncode == 0 and checks and not result['failed_checks'] and not b.get('page_errors')
-        finish(0 if ok else 2)
+        if not ok:
+            finish(2)
+        projector_phase()
     except Exception:
         result['error'] = traceback.format_exc()
         finish(1)
