@@ -194,6 +194,21 @@ def prepare(sm, plugin, live_api):
             hit = songs.search(word, False)[0]
             songs.add_to_service(songs.create_item_from_id(hit[0]), remote=True, position=position)
         result['service'] = [e['service_item'].title for e in sm.service_items]
+        # a second theme to choose from the Live screen's theme picker
+        from openlp.core.lib.theme import Theme
+        from PyQt5 import QtGui
+        manager = Registry().get('theme_manager')
+        theme = Theme()
+        theme.theme_name = 'Navy Worship'
+        theme.background_type = 'solid'
+        theme.background_color = '#1e3a8a'
+        manager.save_theme(theme)
+        manager.thumb_path.mkdir(parents=True, exist_ok=True)
+        thumb = QtGui.QImage(160, 90, QtGui.QImage.Format_RGB32)
+        thumb.fill(QtGui.QColor('#1e3a8a'))
+        thumb.save(str(manager.thumb_path / 'Navy Worship.png'))
+        manager.load_themes()
+        result['themes'] = manager.get_theme_names()
         from contrib.plugins.sunday_prep.lib import projector
         projector.set_enabled(True)  # Chrome may draw the projector (nothing polls until phase 2)
         start_browser()

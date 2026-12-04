@@ -25,6 +25,9 @@ Open it: **Tools → Sunday Prep → Open Abundant Life Live** (or the Abundant 
 | Do | What happens |
 |---|---|
 | Click an item in **Service flow** | Puts it on the projector |
+| Drag an item in **Service flow** (⋮⋮ handle) | Moves it. Or select it and press Alt+↑ / Alt+↓ |
+| **×** on an item, then **Remove?** | Takes it out of the service (asks once first). Or select it and press Delete twice |
+| **Theme** button (top) | Choose the projector theme from OpenLP's themes; the words on screen change straight away |
 | Click a **Pre-roll** tile | Starts the announcement loop at that slide |
 | **NEXT** / **BACK**, or → / ← / Space | Next / previous slide; at the end of an item, NEXT goes to the next item |
 | Click a slide in the strip | Jumps to that slide |

@@ -166,7 +166,7 @@
     $('cd-pick').replaceChildren(filter, list);
     d.button('', null);
     let songs = [];
-    try { songs = await AL.api('/api/v2/plugins/songs/search?text='); } catch (e) { songs = []; }
+    try { songs = await AL.api('/api/sunday-prep/search/songs?text='); } catch (e) { songs = []; }
     const show = () => {
       const q = filter.value.trim().toLowerCase();
       list.replaceChildren(...songs.filter((s) => !q || String(s[1]).toLowerCase().includes(q)).slice(0, 60)

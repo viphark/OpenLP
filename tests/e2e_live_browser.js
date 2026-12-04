@@ -123,6 +123,28 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(shotDir, 'live-final.png') });
 
+    // ----- Projector theme picker (OpenLP's themes) -----
+    check('theme_button', await waitFor(async () => await page.locator('#theme-open').isVisible(), 'theme button'));
+    const themeBefore = await api('/api/v2/controller/theme');
+    result.notes.theme_before = themeBefore;
+    check('theme_button_names_current', (await page.locator('#theme-name').innerText()) === ((await api('/api/sunday-prep/themes')).current || 'OpenLP default'));
+    await page.click('#theme-open');
+    check('theme_cards', await waitFor(async () => (await page.locator('#theme-grid .theme-card').count()) >= 1, 'cards'));
+    check('theme_thumbnail', (await page.locator('.theme-card[data-theme="Navy Worship"] img').count()) === 1);
+    await page.screenshot({ path: path.join(shotDir, 'live-themes.png') });
+    await page.click('.theme-card[data-theme="Navy Worship"]');
+    check('theme_set_in_openlp', await waitFor(async () => (await api('/api/v2/controller/theme')) === 'Navy Worship', 'openlp theme'));
+    check('theme_card_selected', await waitFor(async () => (await page.locator('.theme-card[data-theme="Navy Worship"]').getAttribute('aria-selected')) === 'true', 'selected'));
+    check('theme_on_projector', await waitFor(async () => JSON.stringify(await api('/api/sunday-prep/projector/poll?after=0')).toLowerCase().includes('1e3a8a'), 'projector theme', 10000));
+    await page.keyboard.press('Escape');
+    check('theme_menu_closes', !(await page.locator('#themes').isVisible()));
+    if (themeBefore) {
+      await page.click('#theme-open');
+      await page.click(`.theme-card[data-theme="${themeBefore}"]`);
+      check('theme_back', await waitFor(async () => (await api('/api/v2/controller/theme')) === themeBefore, 'theme back'));
+      await page.keyboard.press('Escape');
+    }
+
     // ----- Layout: theme, hidden panels, drag edges, remembered after reload -----
     const width = async (sel) => Math.round((await page.locator(sel).boundingBox()).width);
     const shown = async (sel) => page.locator(sel).isVisible();
@@ -168,6 +190,29 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.screenshot({ path: path.join(shotDir, 'live-light.png') });
     await page.click('#layout-open');
     await page.click('#layout-reset');
+
+    // ----- Editing the service from Service flow: move (keyboard + drag) and remove -----
+    const titles = async () => (await api('/api/sunday-prep/service')).map((i) => i.title);
+    const order = await titles();
+    const ci = order.indexOf('Communion');
+    await page.locator('#flow .flow-item', { hasText: 'Communion' }).locator('.go').focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    check('move_up_keyboard', await waitFor(async () => (await titles()).indexOf('Communion') === ci - 1, 'moved up'));
+    check('focus_kept_after_move', await waitFor(async () => await page.evaluate(() => document.activeElement && document.activeElement.closest('.flow-item') && document.activeElement.closest('.flow-item').innerText.includes('Communion')), 'focus'));
+    const above = (await titles())[ci];  // the item Communion jumped over
+    await page.locator('#flow .flow-item', { hasText: 'Communion' }).dragTo(page.locator('#flow .flow-item', { hasText: above }), { targetPosition: { x: 40, y: 20 } });
+    check('move_by_drag', await waitFor(async () => JSON.stringify(await titles()) === JSON.stringify(order), 'dragged back'));
+    const count = order.length;
+    const last = page.locator('#flow .flow-item').last();
+    const lastTitle = order[count - 1];
+    await last.hover();
+    await last.locator('.del').click();
+    check('remove_asks_first', (await last.locator('.del').innerText()) === 'Remove?' && (await titles()).length === count);
+    await last.locator('.del').click();
+    check('removed', await waitFor(async () => (await titles()).length === count - 1, 'removed'));
+    check('removed_right_one', JSON.stringify((await titles())) === JSON.stringify(order.slice(0, -1)) || [lastTitle, await titles()]);
+    check('flow_updated', await waitFor(async () => (await page.locator('#flow .flow-item').count()) === count - 1, 'flow rows'));
+    await page.screenshot({ path: path.join(shotDir, 'live-edit.png') });
   } catch (e) {
     result.error = String(e && e.stack || e);
   }

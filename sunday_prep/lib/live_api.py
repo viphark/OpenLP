@@ -240,6 +240,99 @@ def _first_slide(service_item):
         return {}
 
 
+SEARCHABLE = ('songs', 'bibles', 'media', 'presentations', 'images', 'custom')
+
+
+def search_library(plugin_name, text):
+    """A plugin's own search, run on OpenLP's main thread so it never reads the database while OpenLP writes to it."""
+    plugin = _registry().get('plugin_manager').get_plugin_by_name(plugin_name)
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return []
+    return plugin.media_item.search(text, False) or []
+
+
+def remove_item(item_id):
+    """Take an item out of the service, like Delete in OpenLP's Service panel (main thread)."""
+    manager = _registry().get('service_manager')
+    index, _ = _find(item_id)
+    if index < 0:
+        return False
+    manager.service_items.pop(index)
+    manager.repaint_service_list(max(index - 1, 0) if manager.service_items else -1, -1)
+    manager.set_modified()
+    manager.servicemanager_changed.emit()
+    return True
+
+
+def move_item(item_id, to_index):
+    """Move an item to a new position in the service, like OpenLP's up/down buttons (main thread)."""
+    manager = _registry().get('service_manager')
+    index, _ = _find(item_id)
+    if index < 0:
+        return False
+    to_index = max(0, min(int(to_index), len(manager.service_items) - 1))
+    if to_index != index:
+        entry = manager.service_items.pop(index)
+        manager.service_items.insert(to_index, entry)
+        manager.repaint_service_list(to_index, -1)
+        manager.set_modified()
+        manager.servicemanager_changed.emit()
+    return True
+
+
+LEVELS = {1: 'global', 2: 'service', 3: 'song'}
+
+
+def list_themes():
+    """OpenLP's themes with their thumbnails, which one is in use, and the theme level (main thread)."""
+    import base64
+    r = _registry()
+    manager, settings = r.get('theme_manager'), r.get('settings')
+    level = LEVELS.get(int(settings.value('themes/theme level') or 1), 'global')
+    global_theme = settings.value('themes/global theme') or ''
+    service_theme = settings.value('servicemanager/service theme') or ''
+    current = service_theme if level != 'global' and service_theme else global_theme
+    themes = []
+    for name in sorted(manager.get_theme_names(), key=str.lower):
+        thumbnail = None
+        path = manager.thumb_path / f'{name}.png'
+        try:
+            if path.is_file():
+                thumbnail = 'data:image/png;base64,' + base64.b64encode(path.read_bytes()).decode()
+        except OSError:
+            pass
+        themes.append({'name': name, 'thumbnail': thumbnail})
+    live = r.get('live_controller').service_item
+    own = getattr(live, 'theme', None) if live is not None and level == 'song' else None
+    return {'level': level, 'current': current, 'global': global_theme, 'themes': themes,
+            'live_item': getattr(live, 'title', None) if live is not None else None, 'live_item_theme': own or None}
+
+
+def set_theme(name):
+    """Use a theme for the service, the way OpenLP's own theme menus do (main thread). Returns the new list."""
+    r = _registry()
+    manager, settings = r.get('theme_manager'), r.get('settings')
+    if name not in manager.get_theme_names():
+        raise ValueError(name)
+    level = LEVELS.get(int(settings.value('themes/theme level') or 1), 'global')
+    if level == 'global':
+        settings.setValue('themes/global theme', name)
+        manager.on_update_global_theme()
+    else:  # service level, or song level where it's the theme for songs that don't have their own
+        settings.setValue('servicemanager/service theme', name)
+        r.get('service_manager').on_service_theme_change()
+    # OpenLP only uses the new theme when the next item goes live; redraw the live words now. Not for videos or
+    # presentations, which would restart.
+    live = r.get('live_controller')
+    item = live.service_item
+    if item is not None and item.is_text():
+        try:
+            live.refresh_service_item()
+        except Exception:
+            log.exception('Sunday Prep Live: could not redraw the live item with the new theme')
+    return list_themes()
+
+
 def describe_service():
     registry = _registry()
     live = registry.get('live_controller').service_item
@@ -361,6 +454,55 @@ def _blueprint():
             abort(400)
         _state['bridge'].add.emit(plugin, str(data['id']), where)
         return '', 204
+
+    @views.route('/search/<plugin_name>')
+    def search(plugin_name):
+        active()
+        if plugin_name not in SEARCHABLE:
+            abort(404)
+        text = request.args.get('text', '')
+        from openlp.core.common.json import OpenLPJSONEncoder
+        import json
+        results = on_main(lambda: search_library(plugin_name, text))
+        return Response(json.dumps(results, cls=OpenLPJSONEncoder), mimetype='application/json')
+
+    @views.route('/remove', methods=['POST'])
+    @login_required
+    def remove():
+        active()
+        item_id = str((request.get_json(silent=True) or {}).get('id', ''))
+        if not on_main(lambda: remove_item(item_id)):
+            abort(404)
+        return '', 204
+
+    @views.route('/move', methods=['POST'])
+    @login_required
+    def move():
+        active()
+        data = request.get_json(silent=True) or {}
+        item_id = str(data.get('id', ''))
+        try:
+            to_index = int(data.get('to'))
+        except (TypeError, ValueError):
+            abort(400)
+        if not on_main(lambda: move_item(item_id, to_index)):
+            abort(404)
+        return '', 204
+
+    @views.route('/themes')
+    def themes():
+        active()
+        return jsonify(on_main(list_themes))
+
+    @views.route('/theme', methods=['POST'])
+    @login_required
+    def theme():
+        active()
+        name = str((request.get_json(silent=True) or {}).get('name', ''))
+        try:
+            return jsonify(on_main(lambda: set_theme(name)))
+        except ValueError:
+            abort(400)
 
     from . import projector
     projector.add_routes(views, active)

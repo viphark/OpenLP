@@ -53,7 +53,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('photo_text', await waitFor(async () => (await page.locator('#cd-text').inputValue()).includes('Amazing grace'), 'photo text'));
     await page.screenshot({ path: path.join(workDir, 'claude-photo.png') });
     await page.click('#cd-primary');
-    check('photo_saved', await waitFor(async () => (await api('/api/v2/plugins/songs/search?text=Amazing')).length === 1, 'saved'));
+    check('photo_saved', await waitFor(async () => (await api('/api/sunday-prep/search/songs?text=Amazing')).length === 1, 'saved'));
 
     // Khmer draft
     await page.click('[data-claude="khmer"]');

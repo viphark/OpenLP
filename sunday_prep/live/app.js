@@ -195,6 +195,8 @@
 
   function renderFlow() {
     const flow = $('flow');
+    const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#flow .flow-item');
+    const keepFocus = active ? active.dataset.id : null;  // keyboard users stay on their row when the list redraws
     flow.replaceChildren();
     if (!state.service.length) {
       flow.append(el('div', { class: 'empty', text: 'No service open in OpenLP yet. Open your Morning or Afternoon template in OpenLP and it will appear here.' }));
@@ -207,15 +209,98 @@
         flow.append(el('div', { class: 'flow-head', text: section }));
       }
       const live = item.id === state.liveId;
-      flow.append(el('button', {
+      const row = el('div', {
         class: 'flow-item' + (live ? ' live' : '') + (item.valid ? '' : ' invalid'), role: 'listitem',
-        'aria-current': live ? 'true' : null, title: 'Click to show ' + item.title,
+        'aria-current': live ? 'true' : null, draggable: 'true', 'data-id': item.id,
+        ondragstart: (e) => { state.dragId = item.id; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.id); },
+        ondragend: () => { state.dragId = null; row.classList.remove('dragging'); clearDropMarks(); },
+        ondragover: (e) => {
+          if (!state.dragId || state.dragId === item.id) return;
+          e.preventDefault();
+          const box = row.getBoundingClientRect();
+          const after = e.clientY > box.top + box.height / 2;
+          clearDropMarks();
+          row.classList.add(after ? 'drop-after' : 'drop-before');
+        },
+        ondrop: (e) => {
+          e.preventDefault();
+          const after = row.classList.contains('drop-after');
+          clearDropMarks();
+          if (state.dragId && state.dragId !== item.id) moveTo(state.dragId, item.id, after);
+        },
+      },
+      el('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to move' }),
+      el('button', {
+        class: 'go', type: 'button', title: 'Show ' + cleanTitle(item.title) + ' · Alt+↑/↓ moves it · Delete removes it',
         onclick: () => goLive(item.id, 0),
+        onkeydown: (e) => {
+          if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault(); e.stopPropagation();
+            moveBy(item.id, e.key === 'ArrowUp' ? -1 : 1);
+          } else if (e.key === 'Delete' || e.key === 'Backspace') {
+            e.preventDefault(); e.stopPropagation();
+            askRemove(item, row);
+          }
+        },
       }, el('span', { class: 't', text: cleanTitle(item.title) + (live ? ' · LIVE' : '') }),
-      el('span', { class: 'n', text: item.slides > 1 ? String(item.slides) : '' })));
+      el('span', { class: 'n', text: item.slides > 1 ? String(item.slides) : '' })),
+      el('button', { class: 'del', type: 'button', 'aria-label': 'Remove ' + cleanTitle(item.title) + ' from the service',
+        title: 'Remove from the service', onclick: (e) => { e.stopPropagation(); askRemove(item, row); } }, '×'));
+      flow.append(row);
     });
     const current = flow.querySelector('.flow-item.live');
     if (current) current.scrollIntoView({ block: 'nearest' });
+    const target = (state.focusId && state.service.some((i) => i.id === state.focusId)) ? state.focusId : keepFocus;
+    if (target) {
+      const again = flow.querySelector(`.flow-item[data-id="${target}"] .go`);
+      if (again) { again.focus(); if (target === state.focusId) state.focusId = null; }
+    }
+  }
+
+  // ----- editing the service: move and remove (OpenLP does the change; the screen follows) ------------------------
+  function clearDropMarks() { document.querySelectorAll('.drop-before, .drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after')); }
+  async function moveTo(id, targetId, after) {
+    const from = state.service.findIndex((i) => i.id === id);
+    let to = state.service.findIndex((i) => i.id === targetId);
+    if (from < 0 || to < 0) return;
+    if (after) to += 1;
+    if (from < to) to -= 1;
+    if (to === from) return;
+    await sendMove(id, from, to);
+  }
+  async function moveBy(id, step) {
+    const from = state.service.findIndex((i) => i.id === id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= state.service.length) return;
+    state.focusId = id;
+    await sendMove(id, from, to);
+  }
+  async function sendMove(id, from, to) {
+    const items = state.service.slice();
+    items.splice(to, 0, items.splice(from, 1)[0]);
+    refreshService(items);  // show it straight away
+    try { await post('/api/sunday-prep/move', { id, to }); } catch (e) { if (e.message !== 'login') toast('OpenLP did not move it'); }
+    refreshService();
+  }
+  function askRemove(item, row) {
+    const button = row.querySelector('.del');
+    if (!row.classList.contains('confirm')) {
+      row.classList.add('confirm');
+      button.textContent = 'Remove?';
+      button.focus();
+      clearTimeout(askRemove.timer);
+      askRemove.timer = setTimeout(() => { row.classList.remove('confirm'); button.textContent = '×'; }, 4000);
+      return;
+    }
+    clearTimeout(askRemove.timer);
+    const index = state.service.findIndex((i) => i.id === item.id);
+    const neighbour = state.service[index + 1] || state.service[index - 1];
+    state.focusId = neighbour ? neighbour.id : null;
+    refreshService(state.service.filter((i) => i.id !== item.id));
+    post('/api/sunday-prep/remove', { id: item.id })
+      .then(() => toast('Removed “' + cleanTitle(item.title) + '”' + (item.id === state.liveId ? ' (still on the projector until you move on)' : '')))
+      .catch((e) => { if (e.message !== 'login') toast('OpenLP did not remove it'); })
+      .finally(() => refreshService());
   }
   const cleanTitle = (title) => String(title).replace(/^Sunday Prep:\s*/, '');
 
@@ -461,7 +546,7 @@
   // ----- library -------------------------------------------------------------------------------------------------
   async function search(plugin, text) {
     try {
-      const results = await api('/api/v2/plugins/' + plugin + '/search?text=' + encodeURIComponent(text));
+      const results = await api('/api/sunday-prep/search/' + plugin + '?text=' + encodeURIComponent(text));
       return Array.isArray(results) ? results : [];
     } catch (e) { return []; }
   }
@@ -642,6 +727,7 @@
       if (e.key === 'Escape') { closeFind(); return; }
       if (!$('claude-dialog').hidden) return;  // the Claude window handles its own keys
       if (!$('layout').hidden) return;  // so is the Layout menu
+      if (!$('themes').hidden) return;  // and the theme picker
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); next(); }
