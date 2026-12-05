@@ -11,7 +11,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  page.on('pageerror', (e) => result.page_errors.push(String(e)));
+  page.on('pageerror', (e) => result.page_errors.push(String(e) + ' @ ' + String(e.stack || '').slice(0, 600)));
   page.on('console', (m) => { if (m.type() === 'error') result.console_errors.push(m.text()); });
   const api = (p) => page.evaluate(async (p) => (await fetch(p, { cache: 'no-store' })).json(), p);
   const post = (p, body) => page.evaluate(async ([p, body]) => (await fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status, [p, body]);
@@ -73,9 +73,9 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('strip', await waitFor(async () => (await page.locator('#strip .tile').count()) >= 4, 'strip'));
     check('section_label', (await page.locator('#live-section').innerText()) === 'WORSHIP' || await page.locator('#live-section').innerText());
     check('live_text', await waitFor(async () => (await page.locator('#live-text').innerText()).length > 5, 'live text'));
-    // the small Projector box: OpenLP's picture of the projector, small, made on its main thread
-    check('projector_preview', await waitFor(async () => ((await page.locator('#proj-image').getAttribute('src')) || '').startsWith('blob:')
-      && await page.locator('#proj-image').evaluate((i) => i.complete && i.naturalWidth > 0 && i.naturalWidth <= 480), 'projector preview'));
+    // the small Projector box: a light copy of the projector page (no screenshots: those are unreliable on a Mac)
+    check('projector_preview', await waitFor(async () => await page.locator('#proj-screen').evaluate((b) => b.classList.contains('mirrored'))
+      && ((await page.locator('#proj-mirror').getAttribute('src')) || '').includes('lite=1'), 'projector preview', 15000));
     // a slide change moves the marks in the strip without rebuilding it
     await page.evaluate(() => { document.querySelector('#strip .tile').dataset.kept = '1'; });
 
@@ -141,14 +141,14 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('#preroll-grid .tile').nth(1).click();
     check('preroll_live', await waitFor(async () => { const l = await liveSlide(); return (l.title.includes('Announcements') && l.index === 1) || l; }, 'preroll'));
     check('preroll_marked', await waitFor(async () => (await page.locator('#preroll-grid .tile.live').count()) === 1, 'preroll mark'));
-    // the Projector box catches up with what is on screen (the purple Youth camp picture), not the song before it
-    check('projector_preview_current', await waitFor(async () => page.locator('#proj-image').evaluate((i) => {
-      if (!i.complete || !i.naturalWidth) return false;
-      const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
-      const g = c.getContext('2d'); g.drawImage(i, 0, 0);
-      const [r, gr, b] = g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
-      return r > gr + 30 && b > gr + 30;
-    }), 'preview current', 8000));
+    // the Projector box catches up with what is on screen (the Youth camp picture), not the song before it
+    const smallCopy = () => page.frames().find((f) => /projector-display\.html/.test(f.url()) && f.parentFrame() && /lite=1/.test(f.parentFrame().url()));
+    check('projector_preview_current', await waitFor(async () => {
+      const f = smallCopy();
+      if (!f) return 'no small copy';
+      const html = await f.evaluate(() => document.body.innerHTML);
+      return /Youth(%20|%2520| )camp/.test(html) || html.slice(0, 200);
+    }, 'preview current', 8000));
     await page.screenshot({ path: path.join(shotDir, 'live-preroll.png') });
 
     // no pre-roll in the service: the section stays, showing the Sunday folder's announcement pictures;

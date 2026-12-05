@@ -15,17 +15,35 @@
   // ?watch=1: a silent copy inside the Live screen. It never takes the projector over and never plays sound.
   const WATCH = params.get('watch') === '1';
   if (WATCH) document.documentElement.classList.add('watch');
+  // ?lite=1 (the small Projector box): words and pictures only. The big Live screen already plays the video, and
+  // decoding it a third time is too much for an older Mac.
+  const LITE = WATCH && params.get('lite') === '1';
   const fileUrl = (url) => '/api/sunday-prep/file?u=' + encodeURIComponent(url);
 
   function loadFrame() {
     return new Promise((resolve) => {
       const done = () => {
-        if (frame.contentWindow && frame.contentWindow.sundayPrepReady) resolve();
-        else setTimeout(done, 30);
+        if (frame.contentWindow && frame.contentWindow.sundayPrepReady) {
+          stopRevealResizeLoop(frame.contentWindow);
+          resolve();
+          return;
+        }
+        setTimeout(done, 30);
       };
       frame.onload = done;
       frame.src = 'projector-display.html?' + Date.now();
     });
+  }
+
+  // reveal.js (OpenLP's slide engine) announces a change of scale with its own 'resize' event on the slides. It
+  // bubbles up to the window, where reveal's window-resize handler lays the slides out again; if the scale then
+  // differs at all (a scaled-down copy on the Live screen, a window mid-resize) it announces again, and so on until
+  // the page runs out of stack. Nothing listens for reveal's event, so it stops before reaching the window. Real
+  // window resizes (sent to the window itself) still lay the slides out.
+  function stopRevealResizeLoop(win) {
+    win.addEventListener('resize', (e) => {
+      if (e.target !== win) e.stopPropagation();
+    }, true);
   }
 
   function run(script) {
@@ -37,6 +55,7 @@
   }
 
   function syncVideo(v, serverNow) {
+    if (LITE) v = null;
     if (!v) {
       if (videoId !== null) {
         video.pause();

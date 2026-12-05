@@ -692,6 +692,8 @@
   function refreshLiveImage(delay = 600, tries = 0) {
     clearTimeout(refreshLiveImage.timer);
     refreshLiveImage.timer = setTimeout(async () => {
+      const box = $('proj-screen');
+      if (box && box.classList.contains('mirrored')) return;  // the live copy is showing: no screenshot needed
       if (state.previewLoading) { state.previewAgain = true; return; }
       state.previewLoading = true;
       state.previewAgain = false;
@@ -1389,11 +1391,12 @@
   // which replays exactly what OpenLP draws, with the real theme, fonts, wrapping and video. Laid out at the
   // projector's own size and scaled down, so lines break where they break on the wall. Until it is ready (or if it
   // stops answering), the screen falls back to the slide's own words and pictures underneath.
-  function startMirror() {
-    const box = $('live-screen');
-    const frame = $('live-mirror');
+  function startMirror(boxId, frameId, src) {
+    const box = $(boxId);
+    const frame = $(frameId);
     if (!box || !frame) return;
     let size = [1920, 1080];
+    const showing = () => box.offsetParent !== null && box.clientWidth > 0;
     const fit = () => {
       const w = box.clientWidth, h = box.clientHeight;
       if (!w || !h) return;
@@ -1408,22 +1411,29 @@
         return !!(p && p.ok && p.seq > 0);
       } catch (e) { return false; }
     };
+    // only while it can be seen (the Output preview panel can be hidden)
+    const sync = () => {
+      fit();
+      if (showing() && !frame.dataset.on) { frame.dataset.on = '1'; frame.src = src; }
+      else if (!showing() && frame.dataset.on) { delete frame.dataset.on; frame.src = 'about:blank'; box.classList.remove('mirrored'); }
+    };
     const check = async () => {
       try {
         const st = await api('/api/sunday-prep/projector/status');
         if (st && Array.isArray(st.size) && st.size[0] > 0 && (st.size[0] !== size[0] || st.size[1] !== size[1])) { size = st.size; fit(); }
       } catch (e) { /* older plugin: keep 1920x1080 */ }
-      box.classList.toggle('mirrored', ready());
     };
-    frame.src = 'projector.html?watch=1';
-    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(box);
-    window.addEventListener('resize', fit);
-    fit();
-    setInterval(() => box.classList.toggle('mirrored', ready()), 1000);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(box);
+    window.addEventListener('resize', sync);
+    sync();
+    setInterval(() => { sync(); box.classList.toggle('mirrored', !!frame.dataset.on && ready()); }, 1000);
     setInterval(check, 15000);
     check();
   }
-  startMirror();
+  startMirror('live-screen', 'live-mirror', 'projector.html?watch=1');
+  // the small Projector box too: OpenLP's screenshot of the projector is unreliable on a Mac (Retina scaling,
+  // screen-recording permission, a projector arranged above or beside the main screen)
+  startMirror('proj-screen', 'proj-mirror', 'projector.html?watch=1&lite=1');
   startConfidence();
   $('live-edit').addEventListener('click', () => { if (state.live && window.AbundantBible) window.AbundantBible.editItem(state.live.id); });
   $('media-play').addEventListener('click', toggleMedia);
