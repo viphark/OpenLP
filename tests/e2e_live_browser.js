@@ -160,6 +160,32 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('library_media_tab', await waitFor(async () => (await page.locator('#lib-crumb').innerText()).includes('Media'), 'media tab'));
     await page.locator('.tab[data-tab="songs"]').click();
 
+    // ----- Presentations tab: send a PDF from this computer, put it in the service, show it -----
+    await page.locator('.tab[data-tab="presentations"]').click();
+    check('presentations_tab', await waitFor(async () => (await page.locator('#lib-crumb').innerText()).includes('Presentations') && await page.locator('#lib-upload').isVisible(), 'tab'));
+    await page.setInputFiles('#lib-file', path.join(shotDir, 'Guest speaker.pdf'));
+    check('pdf_uploaded', await waitFor(async () => (await page.locator('#lib-list .lib-row', { hasText: 'Guest speaker.pdf' }).count()) === 1, 'uploaded', 15000));
+    const listed = await api('/api/sunday-prep/search/presentations?text=Guest');
+    result.notes.uploaded_to = listed;
+    check('pdf_in_openlp_library', listed.length === 1 && /Presentations[\\/]Guest speaker\.pdf$/.test(listed[0][0]) || listed);
+    const serviceBefore = (await api('/api/sunday-prep/service')).length;
+    await page.locator('#lib-list .lib-row', { hasText: 'Guest speaker.pdf' }).hover();
+    await page.locator('#lib-list .lib-row', { hasText: 'Guest speaker.pdf' }).locator('.add').click();
+    check('pdf_added_to_service', await waitFor(async () => (await api('/api/sunday-prep/service')).some((i) => i.kind === 'presentation' && i.title.includes('Guest speaker')), 'pdf in service'));
+    const pdfItem = (await api('/api/sunday-prep/service')).find((i) => i.title.includes('Guest speaker'));
+    await page.locator('#flow .flow-item', { hasText: 'Guest speaker' }).locator('.go').click();
+    check('pdf_live', await waitFor(async () => (await page.locator('#live-title').innerText()).includes('Guest speaker') && (await page.locator('#strip .tile').count()) === 2, 'pdf live', 15000));
+    check('pdf_confidence_place', await waitFor(async () => (await page.locator('#conf-now').innerText()) === 'Slide 1 of 2' && (await page.locator('#conf-next').innerText()) === 'Next · Slide 2 of 2', 'conf'));
+    await page.screenshot({ path: path.join(shotDir, 'live-presentation.png') });
+    await page.setInputFiles('#lib-file', path.join(shotDir, 'Old slides.pptx'));
+    check('pptx_explained', await waitFor(async () => /can’t show “pptx”|Presentations/.test(await page.locator('#toast').innerText()) && !(await api('/api/sunday-prep/search/presentations?text=Old')).length, 'pptx'));
+    result.notes.pptx_toast = await page.locator('#toast').innerText();
+    await post('/api/sunday-prep/remove', { id: pdfItem.id });
+    await waitFor(async () => (await api('/api/sunday-prep/service')).length === serviceBefore, 'pdf removed');
+    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).click();
+    await waitFor(async () => (await liveSlide()).title === 'Way Maker', 'back to song');
+    await page.locator('.tab[data-tab="songs"]').click();
+
     // NEXT at the end of a song goes to the next item
     const slides = await page.locator('#strip .tile').count();
     await page.locator('#strip .tile').nth(slides - 1).click();

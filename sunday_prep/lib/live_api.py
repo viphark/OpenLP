@@ -35,7 +35,11 @@ URL_PREFIX = '/api/sunday-prep'
 FILES = Path(__file__).resolve().parent.parent / 'live'
 ADDABLE = ('songs', 'bibles', 'media', 'presentations', 'images', 'custom')
 
-_state = {'registered': False, 'bridge': None, 'status': None, 'active': lambda: True, 'claude_key': lambda: ''}
+_state = {'registered': False, 'bridge': None, 'status': None, 'active': lambda: True, 'claude_key': lambda: '',
+          'folder': lambda: None}
+
+PRESENTATION_SUFFIXES = ('.pdf', '.pptx', '.ppt', '.pps', '.ppsx', '.key', '.odp')
+UPLOAD_LIMIT = 500 * 1024 * 1024
 
 
 # ----- things that must happen on OpenLP's main (Qt) thread ------------------------------------------------------
@@ -295,6 +299,75 @@ def open_service(label):
             manager.load_file(weekly if weekly.exists() else template)
             return 'prepared' if weekly.exists() else 'template'
     return 'missing'
+
+
+def presentation_folder():
+    """Where presentations sent from the Live screen are kept: "Presentations" in the Sunday folder if there is one."""
+    try:
+        sunday = _state['folder']()
+    except Exception:
+        sunday = None
+    if sunday and Path(sunday).is_dir():
+        return Path(sunday) / 'Presentations'
+    from openlp.core.common.applocation import AppLocation
+    return AppLocation.get_directory(AppLocation.DataDir) / 'sunday_prep' / 'presentations'
+
+
+def _presentations_plugin():
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('presentations')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return None
+    return plugin
+
+
+def presentation_types():
+    """File types this computer's OpenLP can show, e.g. ['pdf', 'pptx'] (main thread)."""
+    plugin = _presentations_plugin()
+    if plugin is None:
+        return []
+    types = []
+    for controller in plugin.media_item.controllers.values():
+        if controller.enabled():
+            types += [t for t in list(controller.supports) + list(controller.also_supports) if t not in types]
+    return types
+
+
+def register_presentation(path):
+    """
+    Add a file to OpenLP's Presentations library, like Load in its Presentations panel but without the folder
+    question (main thread). Returns 'added', 'exists', 'off' or 'unsupported'.
+    """
+    plugin = _presentations_plugin()
+    if plugin is None:
+        return 'off'
+    media_item = plugin.media_item
+    if media_item.find_controller_by_type(Path(path)) is None:
+        return 'unsupported'
+    Item = media_item.item_class
+    if media_item.manager.get_object_filtered(Item, Item.file_path == str(path)) is not None:
+        return 'exists'
+    item = Item(name=str(path), file_path=str(path))
+    try:
+        from openlp.core.common import sha256_file_hash
+        item.file_hash = sha256_file_hash(Path(path))
+    except Exception:
+        pass
+    media_item.manager.save_object(item)
+
+    def refresh():  # redraw OpenLP's panel (and make the slide pictures) after the web request has answered
+        media_item.load_list(media_item.manager.get_all_objects(Item, order_by_ref=Item.file_path))
+    _state['bridge'].later.emit(refresh)
+    return 'added'
+
+
+def _upload_target(folder, name):
+    """A free file name in the folder: "Sermon.pdf", then "Sermon (2).pdf"..."""
+    target = folder / name
+    n = 2
+    while target.exists():
+        target = folder / f'{Path(name).stem} ({n}){Path(name).suffix}'
+        n += 1
+    return target
 
 
 def song_sections(song_id):
@@ -719,6 +792,29 @@ def _blueprint():
             abort(404)
         return '', 204
 
+    @views.route('/upload-presentation', methods=['POST'])
+    @login_required
+    def upload_presentation():
+        active()
+        upload = request.files.get('file')
+        if upload is None or not upload.filename:
+            abort(400)
+        if (request.content_length or 0) > UPLOAD_LIMIT:
+            return jsonify({'result': 'too-big'}), 413
+        name = Path(upload.filename.replace('\\', '/')).name.strip()
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', name).lstrip('.') or 'Presentation.pdf'
+        if Path(name).suffix.lower() not in PRESENTATION_SUFFIXES:
+            return jsonify({'result': 'unsupported', 'types': on_main(presentation_types)}), 415
+        folder = presentation_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        target = _upload_target(folder, name)
+        upload.save(str(target))
+        result = on_main(lambda: register_presentation(target))
+        if result in ('off', 'unsupported'):
+            target.unlink(missing_ok=True)
+            return jsonify({'result': result, 'types': on_main(presentation_types)}), 415
+        return jsonify({'result': result, 'id': str(target), 'name': target.name})
+
     @views.route('/services')
     def services():
         active()
@@ -858,7 +954,7 @@ def register_routes():
     return True
 
 
-def install(is_active=None, status=None, claude_key=None):
+def install(is_active=None, status=None, claude_key=None, folder=None):
     """Set up the Live screen: web endpoints, main-thread bridge and screen files. Call on the main thread."""
     if is_active is not None:
         _state['active'] = is_active
@@ -866,6 +962,8 @@ def install(is_active=None, status=None, claude_key=None):
         _state['status'] = status
     if claude_key is not None:
         _state['claude_key'] = claude_key
+    if folder is not None:
+        _state['folder'] = folder
     if _state['bridge'] is None:
         _state['bridge'] = _Bridge()
     ok = register_routes()

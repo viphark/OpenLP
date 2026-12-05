@@ -35,7 +35,7 @@ Open it: **Tools → Sunday Prep → Open Abundant Life Live** (or the Abundant 
 | Click a slide in the strip | Jumps to that slide |
 | Display buttons (top) | Show slides · Black screen · Show desktop. `.` or `B` blanks too |
 | **⌘F** | Find a song, Bible verse or file (shows the author and key). **↵** adds it after the live item, **⇧↵** shows it now. Not there? **Ask Claude** at the bottom adds it from a photo of the chord sheet |
-| Libraries (bottom left) | Songs show as cards with their first words. Double-click shows it now, **+** adds after the live item, or drag a card into Service flow. **‹ Songs** shows the folders (English, Khmer and your own); right-click a song to put it in a folder. **+ New** opens OpenLP's New Song window; **New folder** makes a folder. ⋯ = custom slides, ☰ = sort and filter |
+| Libraries (bottom left) | Songs show as cards with their first words. Double-click shows it now, **+** adds after the live item, or drag a card into Service flow. **‹ Songs** shows the folders (English, Khmer and your own); right-click a song to put it in a folder. **+ New** opens OpenLP's New Song window; **New folder** makes a folder. **Presentations** = PDFs and PowerPoints (add or drop one there); ⋯ = custom slides, ☰ = sort and filter |
 | **Timers** (right) | The worship set counts down from its planned length (click the big number to change it); turns red when over. Service shows time so far / planned (click to change) |
 | Layout button (▥, next to Abundant Life) | Light or dark theme, and show or hide panels. Drag the edges between columns to resize; double-click an edge to reset. Each computer remembers its own |
 | **Ask Claude** (right) | Type a question ("how do I…") and press ↵. Buttons below it: **Set list**, **Photo → song**, **Khmer draft** |
@@ -152,6 +152,12 @@ Save the PDF into **Documents → Sunday → Sermon**, then Prepare this Sunday.
   **Keynote**, and restart OpenLP. Fonts used in the slides must be installed on this Mac. Test it before the service.
 
 Move old sermons out of the Sermon folder now and then; Sunday Prep uses the newest PDF.
+
+**Guest speaker slides on the day?** In the Live screen, Libraries → **Presentations** → **+ Add PDF or
+PowerPoint** (or drop the file onto Libraries). It is copied into **Sunday → Presentations** and added to
+OpenLP's Presentations list; click **+** to put it after the live item. PDFs always work. A PowerPoint only works if
+Keynote or PowerPoint is set up as above; otherwise the screen says so — save it as a PDF and add that. The
+Presentations plugin must be Active (Settings → Manage Plugins).
 
 ## New song from the group chat
 

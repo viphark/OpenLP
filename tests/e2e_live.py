@@ -62,6 +62,8 @@ for n, (name, colour) in enumerate([('Welcome', 'navy'), ('Youth camp', 'purple'
                                     ('Countdown', 'orange')], 1):
     png(sunday / 'Announcements' / f'{n} {name}.png', colour)
 pdf(sunday / 'Sermon' / 'Hope.pdf', 3)
+pdf(work / 'Guest speaker.pdf', 2)  # sent from the Live screen's Presentations tab
+(work / 'Old slides.pptx').write_bytes(b'PK not really a slideshow')
 png(sunday / 'Giving' / '1 Tithes and offerings.png', 'green')
 (sunday / 'New songs' / 'way maker.txt').write_text(
     'Way Maker\n\nVerse 1\nYou are here moving in our midst\nI worship You I worship You\n\n'

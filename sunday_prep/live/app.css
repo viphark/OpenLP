@@ -121,7 +121,14 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .search-pill input { flex: 1; min-width: 0; width: 100%; background: none; border: 0; outline: 0; font-size: 12px; color: var(--text); }
 .tabs { display: flex; gap: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 3px; }
 .tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 4px; border-radius: 4px; border: 1px solid transparent; color: var(--muted); font-size: 12px; }
-.tab.tab-more { flex: 0 0 34px; font-size: 14px; letter-spacing: 1px; }
+.tab { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; padding: 5px 6px; }
+.library { container-type: inline-size; }
+/* five tabs fit a 290px column by their names alone; the icons come back when the column is wider */
+@container (max-width: 330px) { .tab svg { display: none; } }
+.tab.tab-more { flex: 0 0 26px; font-size: 14px; letter-spacing: 0; padding: 5px 0; }
+.tabs { gap: 1px; }
+.library { position: relative; }
+.lib-drop { position: absolute; inset: 6px; z-index: 4; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; border: 2px dashed var(--sel); border-radius: var(--radius); background: var(--pop); font-size: 14px; font-weight: 600; pointer-events: none; }
 .icon-btn { width: 26px; height: 26px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--muted); }
 .icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--raised); color: var(--text); }
 .tab[aria-selected="true"] { background: var(--raised); border-color: var(--border); color: var(--text); font-weight: 600; }

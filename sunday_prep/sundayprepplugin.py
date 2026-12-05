@@ -260,7 +260,8 @@ class SundayPrepPlugin(Plugin):
         try:
             from .lib import live_api
             live_api.install(is_active=self.is_active, status=self._live_status,
-                             claude_key=lambda: str(self.settings.value(CLAUDE_KEY) or '').strip())
+                             claude_key=lambda: str(self.settings.value(CLAUDE_KEY) or '').strip(),
+                             folder=self._folder)
         except Exception:
             log.exception('Sunday Prep: Live screen not available')
 

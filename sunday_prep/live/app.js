@@ -504,9 +504,12 @@
     setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''));
     $('next-label').textContent = nextLabel;
     $('conf-tag').textContent = live.kind === 'song' && tag ? tag.toUpperCase() : '';
-    $('conf-now').textContent = text.split('\n').slice(0, 3).join('\n');
+    // Words for songs, Bible and custom slides; for pictures, PDFs and videos say where we are instead of a file name
+    const words = ['song', 'bible', 'custom'].includes(live.kind);
+    const place = (i) => (live.kind === 'images' ? 'Picture ' : 'Slide ') + (i + 1) + ' of ' + slides.length;
+    $('conf-now').textContent = words ? text.split('\n').slice(0, 3).join('\n') : (live.kind === 'video' ? '▶ Video' : place(index));
     const nextBits = atEnd && following ? [cleanTitle(following.title)]
-      : [live.kind === 'song' ? shortTag(nextSlide && nextSlide.tag) : '', nextSlide ? slideText(nextSlide).split('\n')[0] : ''];
+      : [live.kind === 'song' ? shortTag(nextSlide && nextSlide.tag) : '', nextSlide ? (words ? slideText(nextSlide).split('\n')[0] : place(index + 1)) : ''];
     $('conf-next').textContent = nextSlide || following ? 'Next · ' + nextBits.filter(Boolean).join(' · ') : '';
   }
 
@@ -713,7 +716,7 @@
     const file = String(result[0]);
     const name = String(result[1] || file.split(/[\\/]/).pop());
     const kind = { media: 'Video', presentations: 'Presentation', images: 'Image', custom: 'Custom slide' }[plugin] || plugin;
-    return { plugin, id: plugin === 'custom' ? result[0] : file, title: plugin === 'custom' ? String(result[1] || result[0]) : name,
+    return { plugin, id: plugin === 'custom' ? result[0] : file, title: plugin === 'custom' ? String(result[1] || result[0]) : name.split(/[\\/]/).pop(),
       sub: [kind, plugin === 'custom' ? null : folderOf(file) || null].filter(Boolean).join(' · ') };
   }
 
@@ -745,7 +748,8 @@
     const list = $('lib-list');
     const text = $('lib-search').value.trim();
     const seq = ++state.library.seq;
-    document.querySelectorAll('.lib-foot .link-btn').forEach((b) => { b.hidden = tab !== 'songs'; });
+    $('lib-new').hidden = $('lib-new-folder').hidden = tab !== 'songs';
+    $('lib-upload').hidden = tab !== 'presentations';
     list.classList.toggle('grid', false);
     if (tab === 'songs') return loadSongs(text, seq);
     let rows = [];
@@ -753,13 +757,17 @@
       crumb([{ text: 'Bible' }, { text: text || (state.status.bible_version || 'type a reference, e.g. John 3:16-18') }]);
       rows = text && hasPlugin('bibles') ? (await search('bibles', text)).map((r) => rowFor('bibles', r)) : [];
       $('lib-count').textContent = '';
+    } else if (tab === 'presentations') {
+      crumb([{ text: 'Presentations' }, { text: text ? 'Search' : 'PDFs and PowerPoints' }]);
+      rows = hasPlugin('presentations') ? (await search('presentations', text)).map((r) => rowFor('presentations', r)).sort((a, b) => a.title.localeCompare(b.title)) : [];
+      $('lib-count').textContent = rows.length + ' file' + (rows.length === 1 ? '' : 's');
     } else if (tab === 'custom') {
       crumb([{ text: 'Custom slides' }, { text: text ? 'Search' : 'All' }]);
       rows = hasPlugin('custom') ? (await search('custom', text)).map((r) => rowFor('custom', r)) : [];
       $('lib-count').textContent = rows.length + ' custom';
     } else {
-      crumb([{ text: 'Media' }, { text: text ? 'Search' : 'Videos, presentations and images' }]);
-      const groups = await Promise.all(['media', 'presentations', 'images'].filter(hasPlugin).map(async (p) => (await search(p, text)).map((r) => rowFor(p, r))));
+      crumb([{ text: 'Media' }, { text: text ? 'Search' : 'Videos and images' }]);
+      const groups = await Promise.all(['media', 'images'].filter(hasPlugin).map(async (p) => (await search(p, text)).map((r) => rowFor(p, r))));
       rows = groups.flat().sort((a, b) => a.title.localeCompare(b.title));
       $('lib-count').textContent = rows.length + ' files';
     }
@@ -774,11 +782,15 @@
         else if (!text) message = 'Type a Bible reference above, e.g. Psalm 103:1-5';
         else message = 'Couldn’t find “' + text + '”. Check the book name and numbers, e.g. John 3:16-18. OpenLP searches the Bible selected in its own Bibles panel.';
       } else if (tab === 'custom' && !hasPlugin('custom')) message = 'The Custom Slides plugin is switched off in OpenLP.';
+      else if (tab === 'presentations') {
+        message = !hasPlugin('presentations') ? 'The Presentations plugin is switched off. In OpenLP: Settings → Manage Plugins → Presentations → Active.'
+          : text ? 'No presentation matches “' + text + '”.' : 'No presentations yet. Click + Add PDF or PowerPoint below, or drop the file here.';
+      }
       list.append(el('div', { class: 'empty', text: message }));
       return;
     }
     rows.slice(0, 400).forEach((row) => {
-      list.append(el('div', { class: 'lib-row', role: 'listitem', tabindex: '0', draggable: 'true', title: 'Double-click to show now · + adds after the live item · drag into Service flow',
+      list.append(el('div', { class: 'lib-row' + (row.id === state.library.justAdded ? ' sel' : ''), role: 'listitem', tabindex: '0', draggable: 'true', title: 'Double-click to show now · + adds after the live item · drag into Service flow',
         ondblclick: () => showNow(row), onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); (e.shiftKey ? showNow : addNext)(row); } },
         ondragstart: (e) => startLibraryDrag(e, row), ondragend: endLibraryDrag,
         oncontextmenu: (e) => { e.preventDefault(); showMenu(null, rowMenu(row), { x: e.clientX, y: e.clientY }); } },
@@ -888,6 +900,56 @@
       { label: 'All languages', checked: lib.lang === 'all', action: set('lang', 'all') },
       { label: 'English only', checked: lib.lang === 'english', action: set('lang', 'english') },
       { label: 'Khmer only', checked: lib.lang === 'khmer', action: set('lang', 'khmer') }]);
+  }
+
+  // ----- presentations: send a PDF or PowerPoint from this computer (or phone) to OpenLP's Presentations library -----
+  const SHOW_TYPES = /\.(pdf|pptx?|ppsx?|key|odp)$/i;
+  function uploadPresentation(file) {
+    if (!file) return;
+    if (!SHOW_TYPES.test(file.name)) { toast('“' + file.name + '” isn’t a PDF or PowerPoint.'); return; }
+    if (file.size > 500 * 1024 * 1024) { toast('“' + file.name + '” is too big (over 500 MB).'); return; }
+    if (state.library.tab !== 'presentations') document.querySelector('.tab[data-tab="presentations"]').click();
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', API + '/api/sunday-prep/upload-presentation');
+    if (state.token) xhr.setRequestHeader('Authorization', state.token);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) toast('Sending “' + file.name + '”… ' + Math.round(e.loaded * 100 / e.total) + '%'); };
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { /* not JSON */ }
+      if (xhr.status === 401) { showLogin(); return; }
+      if (xhr.status === 200) {
+        state.library.justAdded = data.id;
+        toast((data.result === 'exists' ? '“' + data.name + '” is already in Presentations.' : 'Added “' + data.name + '” to Presentations.') + ' Click + to put it in the service.');
+        loadLibrary();
+        return;
+      }
+      const types = (data.types || []).map((t) => '.' + t).join(' ');
+      toast({ off: 'The Presentations plugin is switched off in OpenLP (Settings → Manage Plugins).',
+        unsupported: /\.pdf$/i.test(file.name) ? 'OpenLP on this computer can’t show PDFs: Settings → Configure OpenLP → Presentations → tick PDF.'
+          : 'OpenLP on this computer can’t show “' + file.name.split('.').pop() + '” files (it needs PowerPoint or Keynote installed). Save it as a PDF and add that instead.' + (types ? ' It can show: ' + types : ''),
+        'too-big': '“' + file.name + '” is too big (over 500 MB).' }[data.result] || 'OpenLP did not take the file');
+    };
+    xhr.onerror = () => toast('Couldn’t send “' + file.name + '” to OpenLP');
+    const form = new FormData();
+    form.append('file', file);
+    xhr.send(form);
+  }
+  function bindFileDrop() {
+    const panel = $('library');
+    const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+    let depth = 0;
+    panel.addEventListener('dragenter', (e) => { if (hasFiles(e)) { depth += 1; $('lib-drop').hidden = false; } });
+    panel.addEventListener('dragleave', (e) => { if (hasFiles(e) && --depth <= 0) { depth = 0; $('lib-drop').hidden = true; } });
+    panel.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+    panel.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      $('lib-drop').hidden = true;
+      [...e.dataTransfer.files].forEach(uploadPresentation);
+    });
+    $('lib-upload').addEventListener('click', () => $('lib-file').click());
+    $('lib-file').addEventListener('change', () => { [...$('lib-file').files].forEach(uploadPresentation); $('lib-file').value = ''; });
   }
 
   // Drag from Libraries into Service flow
@@ -1039,6 +1101,7 @@
     }), 'Could not open the song editor'));
     document.addEventListener('click', (e) => { if (!$('menu').hidden && !$('menu').contains(e.target)) closeMenu(); });
     bindFlowDrop();
+    bindFileDrop();
     $('find').addEventListener('click', (e) => { if (e.target === $('find')) closeFind(); });
     $('find-input').addEventListener('input', () => { clearTimeout(runFind.timer); runFind.timer = setTimeout(runFind, 200); });
     $('find-input').addEventListener('keydown', (e) => {
