@@ -168,6 +168,14 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     const listed = await api('/api/sunday-prep/search/presentations?text=Guest');
     result.notes.uploaded_to = listed;
     check('pdf_in_openlp_library', listed.length === 1 && /Presentations[\\/]Guest speaker\.pdf$/.test(listed[0][0]) || listed);
+    // PowerPoint slide pictures come from OpenLP at 4:3; the page must draw them at the deck's own shape. Pretend
+    // this deck is 2:1 (a real .pptx needs PowerPoint to make pictures) and measure what is drawn.
+    await page.route('**/api/sunday-prep/item/**', async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      if (data && data.kind === 'presentation') data.aspect = 2;
+      await route.fulfill({ response, json: data });
+    });
     const serviceBefore = (await api('/api/sunday-prep/service')).length;
     await page.locator('#lib-list .lib-row', { hasText: 'Guest speaker.pdf' }).hover();
     await page.locator('#lib-list .lib-row', { hasText: 'Guest speaker.pdf' }).locator('.add').click();
@@ -176,6 +184,10 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('#flow .flow-item', { hasText: 'Guest speaker' }).locator('.go').click();
     check('pdf_live', await waitFor(async () => (await page.locator('#live-title').innerText()).includes('Guest speaker') && (await page.locator('#strip .tile').count()) === 2, 'pdf live', 15000));
     check('pdf_confidence_place', await waitFor(async () => (await page.locator('#conf-now').innerText()) === 'Slide 1 of 2' && (await page.locator('#conf-next').innerText()) === 'Next · Slide 2 of 2', 'conf'));
+    const ratio = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return b ? b.width / b.height : 0; };
+    result.notes.drawn_shape = { live: await ratio('#live-image'), strip: await ratio('#strip .tile img') };
+    check('pptx_shape_kept', Math.abs(result.notes.drawn_shape.live - 2) < 0.05 && Math.abs(result.notes.drawn_shape.strip - 2) < 0.08);
+    await page.unroute('**/api/sunday-prep/item/**');
     await page.screenshot({ path: path.join(shotDir, 'live-presentation.png') });
     await page.setInputFiles('#lib-file', path.join(shotDir, 'Old slides.pptx'));
     check('pptx_explained', await waitFor(async () => /can’t show “pptx”|Presentations/.test(await page.locator('#toast').innerText()) && !(await api('/api/sunday-prep/search/presentations?text=Old')).length, 'pptx'));

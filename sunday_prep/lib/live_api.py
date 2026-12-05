@@ -590,6 +590,7 @@ def describe_service():
             'thumb': first.get('img'),
             'first_text': first.get('text') if not first.get('img') else None,
             'valid': bool(service_item.is_valid),
+            'aspect': _item_aspect(service_item),
         })
     return items
 
@@ -622,7 +623,45 @@ def describe_item(item_id):
                 data['authors'] = summary['authors']
         except Exception:
             log.debug('Sunday Prep Live: no song details', exc_info=True)
+    data['aspect'] = _item_aspect(service_item)
     return data
+
+
+_aspects = {}
+
+
+def _item_aspect(service_item):
+    """Real slide shape of a presentation item (cached per file and modification time), else None."""
+    try:
+        if item_kind(service_item) != 'presentation' or not service_item.slides:
+            return None
+        path = Path(str(service_item.get_frame_path(0)))
+        key = (str(path), path.stat().st_mtime)
+    except Exception:
+        return None
+    if key not in _aspects:
+        _aspects[key] = slide_aspect(path)
+    return _aspects[key]
+
+
+def slide_aspect(path):
+    """Width / height of a PowerPoint deck's slides, or None.
+
+    OpenLP's PowerPoint controller saves every slide picture at 320x240 whatever the deck's shape, so a widescreen
+    deck's pictures come out squashed. The deck itself knows its real size (ppt/presentation.xml, <p:sldSz>).
+    """
+    import zipfile
+    try:
+        if Path(path).suffix.lower() not in ('.pptx', '.ppsx'):
+            return None
+        with zipfile.ZipFile(path) as deck:
+            xml = deck.read('ppt/presentation.xml')[:20000].decode('utf-8', 'replace')
+        size = re.search(r'<p:sldSz\b[^>]*?\bcx="(\d+)"[^>]*?\bcy="(\d+)"', xml)
+        if size and int(size.group(2)):
+            return round(int(size.group(1)) / int(size.group(2)), 4)
+    except Exception:
+        log.debug('Sunday Prep Live: no slide size for %s', path, exc_info=True)
+    return None
 
 
 def _capability(name):

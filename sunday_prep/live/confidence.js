@@ -66,7 +66,19 @@
       img.className = 'shot';
       img.src = current.img;
       img.alt = label(index);
-      $('current').replaceChildren(img);
+      // PowerPoint slide pictures are saved at 4:3 whatever the deck's shape: draw them at the real shape
+      const row = service.find((item) => item.id === live.id);
+      const aspect = row && row.aspect;
+      if (aspect) {
+        const box = document.createElement('div');
+        box.className = 'shotbox';
+        img.classList.add('fixed');
+        img.style.setProperty('--a', aspect);
+        box.append(img);
+        $('current').replaceChildren(box);
+      } else {
+        $('current').replaceChildren(img);
+      }
     } else {
       $('current').textContent = words ? text : label(index) + ' · ' + title(live.title);
     }

@@ -204,7 +204,7 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .tile.live .thumb { border: 2px solid var(--live); }
 .tile.next .thumb { border: 2px solid var(--sel); }
 .tile.live .cap { color: var(--text); font-weight: 700; }
-.tile:hover .thumb { border-color: var(--sel); }
+.tile:hover .thumb, .tile:focus-visible .thumb { border-color: var(--live); }
 
 .live-head { display: flex; align-items: baseline; gap: 10px; }
 .live-head h1 { margin: 0; font-size: 12px; font-weight: 700; }

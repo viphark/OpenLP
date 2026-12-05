@@ -354,7 +354,7 @@
     grid.classList.toggle('many', data.slides.length > 6);
     data.slides.forEach((slide, index) => {
       grid.append(el('button', { class: 'tile', 'data-index': index, title: 'Show this slide', onclick: () => goLive(item.id, index) },
-        el('div', { class: 'thumb' }, slide.img ? el('img', { src: slide.img, alt: '' }) : slideText(slide).slice(0, 40)),
+        el('div', { class: 'thumb' }, slideImg(slide, data.aspect) || slideText(slide).slice(0, 40)),
         el('span', { class: 'cap', text: prerollName(slide, index, item) })));
     });
     markPreroll();
@@ -472,7 +472,7 @@
       const info = tagInfo(live.kind === 'song' ? slide.tag : '');
       strip.append(el('button', { class: 'tile' + (i === index ? ' live' : '') + (i === index + 1 ? ' next' : ''), role: 'listitem',
         title: 'Show this slide', onclick: () => goLive(live.id, i) },
-      el('div', { class: 'thumb' }, slide.img ? el('img', { src: slide.img, alt: '' }) : slideText(slide).slice(0, 80)),
+      el('div', { class: 'thumb' }, slideImg(slide, live.aspect) || slideText(slide).slice(0, 80)),
       el('span', { class: 'cap' }, info.name ? el('i', { style: 'background:' + info.colour }) : null, info.name || String(i + 1))));
     });
     const liveTile = strip.querySelector('.tile.live');
@@ -481,10 +481,11 @@
     // big live slide: the slide's own words or picture (the small Projector preview shows the real output)
     const text = slideText(current);
     const picture = current && current.img;
-    setScreen('live', picture, picture ? '' : (live.kind === 'video' ? '▶ ' + cleanTitle(live.title) : text));
+    setScreen('live', picture, picture ? '' : (live.kind === 'video' ? '▶ ' + cleanTitle(live.title) : text), live.aspect);
 
     // up next: next slide, or the first slide of the next item
     let nextSlide = slides[index + 1];
+    let nextAspect = live.aspect;
     let nextLabel = nextSlide ? (tagInfo(live.kind === 'song' ? nextSlide.tag : '').name || 'Slide ' + (index + 2)) : '';
     const following = nextItem();
     const atEnd = !nextSlide;
@@ -500,8 +501,9 @@
       const data = await detail(following.id);
       if (state.live !== live) return;
       nextSlide = data && data.slides && data.slides[0];
+      nextAspect = data && data.aspect;
     }
-    setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''));
+    setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''), nextAspect);
     $('next-label').textContent = nextLabel;
     $('conf-tag').textContent = live.kind === 'song' && tag ? tag.toUpperCase() : '';
     // Words for songs, Bible and custom slides; for pictures, PDFs and videos say where we are instead of a file name
@@ -513,9 +515,26 @@
     $('conf-next').textContent = nextSlide || following ? 'Next · ' + nextBits.filter(Boolean).join(' · ') : '';
   }
 
-  function setScreen(which, image, text) {
+  // OpenLP saves PowerPoint slide pictures at 4:3 whatever the deck's shape; draw them back at the deck's real
+  // shape inside the 16:9 boxes (aspect comes from the server; null leaves the picture as it is)
+  function fitAspect(img, aspect) {
+    if (!img) return img;
+    const box = 16 / 9;
+    const wide = aspect >= box;
+    Object.assign(img.style, aspect ? { objectFit: 'fill', inset: '0', margin: 'auto',
+      width: wide ? '100%' : (aspect / box * 100) + '%', height: wide ? (box / aspect * 100) + '%' : '100%' }
+      : { objectFit: '', inset: '', margin: '', width: '', height: '' });
+    return img;
+  }
+
+  function slideImg(slide, aspect) {
+    return slide.img ? fitAspect(el('img', { src: slide.img, alt: '' }), aspect) : null;
+  }
+
+  function setScreen(which, image, text, aspect) {
     const img = $(which + '-image');
     if (image) img.src = image; else img.removeAttribute('src');
+    fitAspect(img, image ? aspect : null);
     $(which + '-text').textContent = image ? '' : (text || '');
   }
 
