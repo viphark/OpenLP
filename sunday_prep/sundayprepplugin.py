@@ -41,6 +41,7 @@ VIDEO_KEY = f'{PLUGIN_NAME}/keep video visible'
 BLACK_KEY = f'{PLUGIN_NAME}/black between videos'
 PROJECTOR_KEY = f'{PLUGIN_NAME}/chrome projector'
 CLAUDE_KEY = f'{PLUGIN_NAME}/claude api key'
+LIVE_AT_START_KEY = f'{PLUGIN_NAME}/open live window at start'
 
 Settings.extend_default_settings({
     f'{PLUGIN_NAME}/status': PluginStatus.Inactive,
@@ -53,6 +54,8 @@ Settings.extend_default_settings({
     BLACK_KEY: True,
     PROJECTOR_KEY: False,
     CLAUDE_KEY: '',
+    LIVE_AT_START_KEY: True,
+    f'{PLUGIN_NAME}/live window geometry': '',
 })
 
 
@@ -71,6 +74,7 @@ class SundayPrepPlugin(Plugin):
         self.video_action = None
         self.black_action = None
         self.projector_action = None
+        self.live_at_start_action = None
         self._loads = 0
         self._busy = False
         State().add_service(self.name, self.weight, is_plugin=True)
@@ -98,9 +102,20 @@ class SundayPrepPlugin(Plugin):
                                           triggers=self.on_prepare))
         self.menu.addAction(create_action(self.menu, 'sundayPrepOpenLive',
                                           text=translate('SundayPrep', 'Open Abundant Life Live'),
-                                          statustip=translate('SundayPrep', 'Open the Live screen in its own Google '
-                                                                            'Chrome window.'),
+                                          statustip=translate('SundayPrep', 'Open the Live screen in its own window '
+                                                                            '(no browser needed).'),
                                           triggers=self.on_open_live))
+        self.live_at_start_action = create_action(
+            self.menu, 'sundayPrepLiveAtStart',
+            text=translate('SundayPrep', 'Open Abundant Life Live when OpenLP starts'),
+            statustip=translate('SundayPrep', 'The Live window opens by itself, where it was last time.'),
+            checked=bool(self.settings.value(LIVE_AT_START_KEY)), triggers=self.on_toggle_live_at_start)
+        self.menu.addAction(self.live_at_start_action)
+        self.menu.addAction(create_action(self.menu, 'sundayPrepOpenLiveBrowser',
+                                          text=translate('SundayPrep', 'Open Abundant Life Live in a browser'),
+                                          statustip=translate('SundayPrep', 'Open the Live screen in Google Chrome '
+                                                                            '(or the default browser).'),
+                                          triggers=self.on_open_live_browser))
         self.projector_action = create_action(
             self.menu, 'sundayPrepChromeProjector',
             text=translate('SundayPrep', 'Show the projector in Chrome'),
@@ -183,6 +198,9 @@ class SundayPrepPlugin(Plugin):
         self._apply_black_setting()
         self._install_live_screen()
         self._install_projector()
+        if self.settings.value(LIVE_AT_START_KEY):
+            # after OpenLP's main window and web server are up; the window retries until the page loads
+            QtCore.QTimer.singleShot(2500, lambda: self.is_active() and self._open_live_window(quiet=True))
 
     def finalise(self):
         if self.menu:
@@ -193,6 +211,11 @@ class SundayPrepPlugin(Plugin):
         video_backdrop.set_enabled(False)
         from .lib import projector
         projector.set_enabled(False)  # OpenLP draws the projector again
+        try:
+            from .lib import live_window
+            live_window.close_window()  # it has no parent, so OpenLP closing would not close it
+        except Exception:
+            log.debug('Sunday Prep: Live window not closed', exc_info=True)
         super().finalise()
 
     def _apply_background_setting(self):
@@ -283,15 +306,41 @@ class SundayPrepPlugin(Plugin):
                 'service_file': Path(str(file_name)).stem if file_name else '',
                 'service': service_name(Path(str(file_name))) if file_name else None}
 
-    def on_open_live(self):
+    def _live_screen_ready(self, quiet=False):
         from .lib import live_api
         self._install_live_screen()
         if not self.settings.value('api/port') or not live_api._state['registered']:
-            QtWidgets.QMessageBox.warning(
-                self.main_window, translate('SundayPrep', 'Sunday Prep'),
-                translate('SundayPrep', 'The Live screen needs OpenLP\'s web server. Restart OpenLP and try again.'))
+            if not quiet:
+                QtWidgets.QMessageBox.warning(
+                    self.main_window, translate('SundayPrep', 'Sunday Prep'),
+                    translate('SundayPrep', 'The Live screen needs OpenLP\'s web server. Restart OpenLP and try '
+                                            'again.'))
+            return False
+        return True
+
+    def _open_live_window(self, quiet=False):
+        if not self._live_screen_ready(quiet):
             return
-        live_api.open_in_chrome()
+        try:
+            from .lib import live_window
+            live_window.open_window()
+        except Exception:
+            # no web engine in this OpenLP: fall back to the browser
+            log.exception('Sunday Prep: Live window not available')
+            if not quiet:
+                from .lib import live_api
+                live_api.open_in_chrome()
+
+    def on_open_live(self):
+        self._open_live_window()
+
+    def on_open_live_browser(self):
+        if self._live_screen_ready():
+            from .lib import live_api
+            live_api.open_in_chrome()
+
+    def on_toggle_live_at_start(self, checked):
+        self.settings.setValue(LIVE_AT_START_KEY, bool(checked))
 
     # ----- Stage 2: Chrome draws the projector ------------------------------------------------------------------
 

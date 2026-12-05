@@ -20,18 +20,13 @@ Watch the worship leader, not the screen: when he goes back to the chorus, press
 
 ## Abundant Life Live screen
 
-Open it: the **AL Live** icon in the Dock (with OpenLP open), or **Tools → Sunday Prep → Open Abundant Life Live**.
+It opens by itself in its own window when OpenLP starts, where it was last time. Closed it? **Tools → Sunday Prep →
+Open Abundant Life Live**. No browser and no password needed; it closes when OpenLP closes.
 
-**Make it its own app (once, on the church Mac):**
-1. Open OpenLP, then **Tools → Sunday Prep → Open Abundant Life Live**. If it opens in Chrome, copy the address
-   and paste it into **Safari** instead.
-2. In Safari: **File → Add to Dock** → keep the name **AL Live** → **Add**.
-3. Click the new **AL Live** icon in the Dock and log in once with the OpenLP remote username and password.
-4. Right-click the icon → **Options → Keep in Dock**.
-
-It opens in its own window with no address bar or tabs. Needs macOS Sonoma (14) or newer. If OpenLP isn't running
-it says "Reconnecting to OpenLP…" until you start it. (On Windows: open the page in Edge → ⋯ → Apps → Install this
-site as an app.)
+- Drag the window onto the operator's screen and size it once; it remembers.
+- Don't want it to open by itself? Untick **Tools → Sunday Prep → Open Abundant Life Live when OpenLP starts**.
+- Page looks stuck? Click in it and press **⌘R** (Windows: **Ctrl+R**) to reload. **⌘+** / **⌘−** zoom in and out, **⌘0** back to normal.
+- On an iPad or another computer: **Tools → Sunday Prep → Open Abundant Life Live in a browser** opens it in Chrome; use the same address there.
 
 | Do | What happens |
 |---|---|

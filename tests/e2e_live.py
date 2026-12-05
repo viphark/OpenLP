@@ -95,6 +95,7 @@ for plugin in ('images', 'presentations', 'songs', 'custom', 'media', 'bibles', 
 seed.setValue('sunday_prep/folder', str(sunday))
 seed.setValue('sunday_prep/auto prepare templates', False)
 seed.setValue('sunday_prep/claude api key', 'sk-ant-test-key')
+seed.setValue('sunday_prep/open live window at start', False)  # opened on purpose in the last phase
 seed.sync()
 del seed
 
@@ -362,7 +363,77 @@ def explore_done():
         result['explore_service'] = [e['service_item'].title for e in sm.service_items]
         result['explore_failed'] = [k for k, v in result['explore'].get('checks', {}).items() if v is not True]
         bad = result['explore'].get('error') or result['explore'].get('page_errors') or result['explore_failed']
-        finish(2 if bad else 0)
+        if bad:
+            finish(2)
+            return
+        window_phase()
+    except Exception:
+        result['error'] = traceback.format_exc()
+        finish(1)
+
+
+def window_phase():
+    """Tools → Sunday Prep → Open Abundant Life Live: its own window, signed in by itself (password is on)."""
+    try:
+        from openlp.core.common.registry import Registry
+        from contrib.plugins.sunday_prep.lib import live_window
+        Registry().get('sunday_prep_plugin').on_open_live()
+        window = live_window.current()
+        if window is None:
+            result['window_failed'] = ['window_made (see openlp.log)']
+            finish(2)
+            return
+        probe = '''JSON.stringify({conn: (document.getElementById('conn') || {}).className || '',
+            text: (document.getElementById('conn') || {}).innerText || '',
+            login: !!document.getElementById('login') && !document.getElementById('login').hidden,
+            flow: document.querySelectorAll('#flow .flow-item').length, title: document.title,
+            screen: (function (b) { return b ? [Math.round(b.width), Math.round(b.height)] : null; })(
+                document.getElementById('live-screen') &&
+                document.getElementById('live-screen').getBoundingClientRect()),
+            tile: (function (t) { return t ? Math.round(t.getBoundingClientRect().height) : 0; })(
+                document.querySelector('#strip .tile .thumb')),
+            card: (function (t) { return t ? Math.round(t.getBoundingClientRect().height) : 0; })(
+                document.querySelector('.song-card .thumb')),
+            compat: document.documentElement.classList.contains('compat')})'''
+        state = {'tries': 0}
+
+        def look():
+            state['tries'] += 1
+            window.view.page().runJavaScript(probe, seen)
+
+        def seen(value):
+            data = json.loads(value) if value else {}
+            if ('ok' in data.get('conn', '') and data.get('flow')) or state['tries'] > 40:
+                window.grab().save(str(work / 'live-window.png'))
+                checks = {
+                    'window_shown': window.isVisible() and window.windowTitle().startswith('Abundant Life Live'),
+                    'window_connected': 'ok' in data.get('conn', ''),
+                    'window_no_login': data.get('login') is False,
+                    'window_shows_service': data.get('flow', 0) > 0,
+                    # OpenLP's older web engine: picture boxes keep the 16:9 shape (compat.js)
+                    'window_live_16x9': bool(data.get('screen')) and data['screen'][1] > 100
+                    and abs(data['screen'][0] / data['screen'][1] - 16 / 9) < 0.03,
+                    'window_tiles_sized': data.get('tile', 0) > 30 and data.get('card', 0) > 30,
+                }
+                window.move(window.x() + 7, window.y())
+                window.close()
+                checks['window_closed_quiet'] = window._stopped
+                checks['window_place_saved'] = bool(Registry().get('settings').value(live_window.GEOMETRY_KEY))
+                Registry().get('sunday_prep_plugin').on_open_live()
+                result['window'] = data
+
+                def reopened(value):
+                    again = json.loads(value or '{}')
+                    checks['window_reopens'] = window.isVisible() and 'ok' in (again.get('conn') or '')
+                    result['window_failed'] = [k for k, v in checks.items() if v is not True]
+                    window.close()
+                    finish(2 if result['window_failed'] else 0)
+
+                QtCore.QTimer.singleShot(6000, lambda: window.view.page().runJavaScript(probe, reopened))
+                return
+            QtCore.QTimer.singleShot(500, look)
+
+        QtCore.QTimer.singleShot(1500, look)
     except Exception:
         result['error'] = traceback.format_exc()
         finish(1)
@@ -376,7 +447,7 @@ _original_run = openlp_app.OpenLP.run
 
 def run_then_scenario(self, *args, **kwargs):
     QtCore.QTimer.singleShot(15000, scenario)
-    QtCore.QTimer.singleShot(240000, lambda: (result.setdefault('error', 'timed out'), finish(3)))
+    QtCore.QTimer.singleShot(300000, lambda: (result.setdefault('error', 'timed out'), finish(3)))
     return _original_run(self, *args, **kwargs)
 
 

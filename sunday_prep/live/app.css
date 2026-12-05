@@ -125,6 +125,7 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .library { container-type: inline-size; }
 /* five tabs fit a 290px column by their names alone; the icons come back when the column is wider */
 @container (max-width: 330px) { .tab svg { display: none; } }
+.library.cq-narrow .tab svg { display: none; } /* the same, in OpenLP's older web engine (compat.js) */
 .tab.tab-more { flex: 0 0 26px; font-size: 14px; letter-spacing: 0; padding: 5px 0; }
 .tabs { gap: 1px; }
 .library { position: relative; }
@@ -197,9 +198,9 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .preroll-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; max-width: 100%; }
 .preroll-grid.many { grid-auto-columns: 150px; overflow-x: auto; }
 .tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; }
-.tile .thumb { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--border); border-radius: var(--tile); overflow: hidden; display: flex; align-items: center; justify-content: center; color: #FFF; font-size: 8px; font-weight: 700; text-transform: uppercase; text-align: center; line-height: 1.3; padding: 4px; }
+.tile .thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--border); border-radius: var(--tile); overflow: hidden; display: flex; align-items: center; justify-content: center; color: #FFF; font-size: 8px; font-weight: 700; text-transform: uppercase; text-align: center; line-height: 1.3; padding: 4px; }
 .tile .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.tile .cap { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
+.tile .cap { width: 100%; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
 .tile .cap i { width: 7px; height: 7px; border-radius: 2px; flex: none; }
 .tile.live .thumb { border: 2px solid var(--live); }
 .tile.next .thumb { border: 2px solid var(--sel); }
@@ -209,16 +210,16 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .live-head { display: flex; align-items: baseline; gap: 10px; }
 .live-head h1 { margin: 0; font-size: 12px; font-weight: 700; }
 .live-head span { font-size: 12px; }
-.live-row { flex: 1 1 auto; min-height: 120px; max-height: calc((100cqw - 202px) * 9 / 16 + 6px); display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; }
-.app.hide-upnext .live-row { max-height: calc(100cqw * 9 / 16 + 6px); }
+.live-row { flex: 1 1 auto; min-height: 120px; max-height: calc((var(--cw, 100vw) - 202px) * 9 / 16 + 6px); max-height: calc((100cqw - 202px) * 9 / 16 + 6px); display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; }
+.app.hide-upnext .live-row { max-height: calc(var(--cw, 100vw) * 9 / 16 + 6px); max-height: calc(100cqw * 9 / 16 + 6px); }
 .live-frame { min-height: 0; container-type: size; display: flex; justify-content: center; align-items: flex-start; }
 .screen { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--border); border-radius: var(--tile); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .screen img:not([src]), .screen img[src=""] { display: none; }
-.screen.live { width: min(100cqw, calc(100cqh * 16 / 9)); border: 3px solid var(--live); }
+.screen.live { width: min(var(--cw, 100%), calc(var(--ch, 100vh) * 16 / 9)); width: min(100cqw, calc(100cqh * 16 / 9)); border: 3px solid var(--live); }
 .screen.next { width: 100%; border: 2px solid var(--sel); }
 .screen .badge { position: absolute; z-index: 2; top: 8px; left: 8px; background: var(--live); color: #FFF; font-size: 11px; font-weight: 800; letter-spacing: .06em; padding: 2px 7px; border-radius: 3px; }
-.screen-text { position: relative; padding: 4%; color: #FFF; font-weight: 700; text-transform: uppercase; text-align: center; line-height: 1.3; font-size: clamp(12px, 4.4cqw, 44px); white-space: pre-line; max-height: 100%; overflow: hidden; }
+.screen-text { position: relative; padding: 4%; color: #FFF; font-weight: 700; text-transform: uppercase; text-align: center; line-height: 1.3; font-size: clamp(12px, calc(var(--cw, 600px) * .044), 44px); font-size: clamp(12px, 4.4cqw, 44px); white-space: pre-line; max-height: 100%; overflow: hidden; }
 .screen-text.small { font-size: 10px; line-height: 1.35; text-transform: uppercase; }
 .overlay { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.72); font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #FFF; }
 .upnext { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
@@ -366,7 +367,7 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .tp-head .muted:last-child { font-size: 11px; }
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; overflow-y: auto; min-height: 0; padding: 2px; }
 .theme-card { display: flex; flex-direction: column; gap: 5px; text-align: left; }
-.theme-card .pic { position: relative; aspect-ratio: 16 / 9; background: #000; border: 2px solid var(--border); border-radius: var(--tile); overflow: hidden; display: flex; align-items: center; justify-content: center; color: #9CA3AF; font-size: 10px; }
+.theme-card .pic { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 2px solid var(--border); border-radius: var(--tile); overflow: hidden; display: flex; align-items: center; justify-content: center; color: #9CA3AF; font-size: 10px; }
 .theme-card .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .theme-card span { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .theme-card:hover .pic { border-color: var(--sel); }
