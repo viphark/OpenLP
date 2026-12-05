@@ -836,6 +836,12 @@
       crumb([{ text: 'Bible' }, { text: text || (state.status.bible_version || 'type a reference, e.g. John 3:16-18') }]);
       rows = text && hasPlugin('bibles') ? (await search('bibles', text)).map((r) => rowFor('bibles', r)) : [];
       $('lib-count').textContent = '';
+      if (!text && hasPlugin('bibles') && state.status.bibles && window.AbundantBible) {
+        if (seq !== state.library.seq) return;
+        state.library.rows = [];
+        list.replaceChildren(window.AbundantBible.libraryPanel());
+        return;
+      }
     } else if (tab === 'presentations') {
       crumb([{ text: 'Presentations' }, { text: text ? 'Search' : 'PDFs and PowerPoints' }]);
       rows = hasPlugin('presentations') ? (await search('presentations', text)).map((r) => rowFor('presentations', r)).sort((a, b) => a.title.localeCompare(b.title)) : [];
@@ -1199,12 +1205,15 @@
       $('lib-search').value = '';
       $('lib-search').placeholder = tab.dataset.tab === 'bibles' ? 'e.g. John 3:16' : 'Search';
       loadLibrary();
+      // the Bible tab opens the Bible window (books, chapters, verses); the tab keeps recent passages
+      if (tab.dataset.tab === 'bibles' && window.AbundantBible && hasPlugin('bibles') && state.status.bibles) window.AbundantBible.open();
     }));
     $('lib-search').addEventListener('input', () => { clearTimeout(loadLibrary.timer); loadLibrary.timer = setTimeout(loadLibrary, 250); });
     $('timer-reset').addEventListener('click', () => { store.remove(timerKey()); tick(); });
     $('login-form').addEventListener('submit', submitLogin);
     document.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); openFind(); return; }
+      if (window.AbundantBible && window.AbundantBible.isOpen()) return;  // the Bible window handles its own keys
       if (e.key === 'Escape') { if (!$('menu').hidden) { const from = state.menuFrom; closeMenu(); if (from) from.focus(); return; } closeFind(); return; }
       if (!$('menu').hidden) return;  // typing in a small pop-up
       if (!$('claude-dialog').hidden) return;  // the Claude window handles its own keys
@@ -1247,6 +1256,7 @@
 
   state.token = store.get('al-token') || '';
   // For claude.js (the Ask Claude panel)
-  window.AbundantLife = { api, post, toast, state, refreshService: () => refreshService() };
+  window.AbundantLife = { api, post, toast, state, el, store, refreshService: () => refreshService(),
+    hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary() };
   start();
 })();

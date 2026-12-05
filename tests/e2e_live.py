@@ -341,14 +341,71 @@ def claude_done():
         result['claude_failed'] = [k for k, v in checks.items() if v is not True]
         ok = process.returncode == 0 and not result['claude_failed'] and not c.get('page_errors')
         if ok:
-            # edges: OpenLP's remote password switched on, phone/iPad screens, keyboard, end of service
-            settings = Registry().get('settings')
-            settings.setValue('api/authentication enabled', True)
-            settings.setValue('api/user id', 'desk')
-            settings.setValue('api/password', 'pw-123')
-            start_browser('e2e_explore_browser.js', 'explore.json', then=explore_done)
+            bible_phase()
             return
         finish(0 if ok else 2)
+    except Exception:
+        result['error'] = traceback.format_exc()
+        finish(1)
+
+
+BIBLE_BOOKS = [  # (book number, name, {chapter: verse count})
+    (1, 'Genesis', {1: 5, 2: 3}), (19, 'Psalms', {1: 6, 23: 6}), (43, 'John', {1: 6, 2: 4, 3: 18}),
+    (47, '2 Corinthians', {5: 17}), (62, '1 John', {1: 4}), (66, 'Revelation', {22: 21}),
+]
+
+
+def make_test_bible(name, words):
+    """A small Bible database, as File → Import → Bible would make (OpenLP's own BibleDB)."""
+    from openlp.core.common.registry import Registry
+    from openlp.plugins.bibles.lib.db import BibleDB
+    manager = Registry().get('plugin_manager').get_plugin_by_name('bibles').manager
+    db = BibleDB(manager.parent, path=manager.path, name=name)
+    db.save_meta('name', name)
+    db.save_meta('copyright', f'{name} test text, not the real translation.')
+    db.save_meta('permissions', '')  # the importer always writes these
+    db.save_meta('full_license', '')
+    for number, book_name, chapters in BIBLE_BOOKS:
+        book = db.create_book(book_name, number, 1 if number <= 39 else 2)
+        for chapter, count in chapters.items():
+            for verse in range(1, count + 1):
+                db.create_verse(book.id, chapter, verse, f'{words} {book_name} {chapter}:{verse}.')
+    db.session.commit()
+
+
+def bible_phase():
+    """Two Bibles installed: the Bible window (books, chapters, verses, slide settings, adding to the service)."""
+    try:
+        from openlp.core.common.registry import Registry
+        make_test_bible('ESV', 'In the beginning was the test verse of')
+        make_test_bible('KJV', 'Verily this be the test verse of')
+        plugin = Registry().get('plugin_manager').get_plugin_by_name('bibles')
+        plugin.manager.reload_bibles()
+        plugin.media_item.reload_bibles()
+        result['bibles'] = sorted(plugin.manager.get_bibles())
+        start_browser('e2e_bible_browser.js', 'bible.json', then=bible_done)
+    except Exception:
+        result['error'] = traceback.format_exc()
+        finish(1)
+
+
+def bible_done():
+    try:
+        from openlp.core.common.registry import Registry
+        out = browser['out']
+        b = json.loads(out.read_text()) if out.exists() else {'missing': True}
+        result['bible'] = b
+        result['bible_exit'] = browser['process'].returncode
+        result['bible_failed'] = [k for k, v in b.get('checks', {}).items() if v is not True]
+        if result['bible_exit'] or result['bible_failed'] or b.get('error') or b.get('page_errors'):
+            finish(2)
+            return
+        # edges: OpenLP's remote password switched on, phone/iPad screens, keyboard, end of service
+        settings = Registry().get('settings')
+        settings.setValue('api/authentication enabled', True)
+        settings.setValue('api/user id', 'desk')
+        settings.setValue('api/password', 'pw-123')
+        start_browser('e2e_explore_browser.js', 'explore.json', then=explore_done)
     except Exception:
         result['error'] = traceback.format_exc()
         finish(1)

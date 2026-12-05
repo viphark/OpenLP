@@ -65,6 +65,25 @@ draft on the screen.
 Ask Claude allows about 40 questions in 10 minutes, so nobody on the Wi-Fi can run up the bill. If it says
 "asked a lot", wait a few minutes.
 
+## Bible passages
+
+**Libraries → Bible** (or **⌘B** / Ctrl+B) opens the Bible window.
+
+1. Pick the version at the top right (the list is the Bibles installed in OpenLP).
+2. Click a book (Old and New Testament are listed in Bible order), then a chapter. Or type: `john` shows John and
+   1–3 John with their chapters; `John 3:16-18` + **Enter** opens John 3 with those verses chosen.
+3. Click verses to choose them; **Shift-click** another verse to choose everything between. **‹ ›** (or the arrow
+   keys) turn to the previous or next chapter.
+4. Set the slides at the bottom: **Verses per slide** (1, 2, 3, 4, 6 or Fit to screen), **Verse numbers** on or off,
+   and a **Second version** shown under each verse (e.g. English with Khmer). The black box shows the first slide.
+5. **Show now** puts it straight on the projector; **Add after live** or **Add to end** adds it to the service.
+
+Recent passages stay in the Bible tab: click one to open it again. **Esc** steps back (chapter → book → close).
+
+**Adding a version (ESV, NIV, NLT, KJV, The Message…):** in OpenLP, File → Import → Bible…. Free versions such as
+the KJV or WEB can be downloaded right there. ESV, NIV, NLT and The Message are copyrighted: import them only from a
+file you are licensed to use, and put the publisher's copyright line in the wizard's Copyright box.
+
 ## Before Sunday
 
 Open **Morning Service Template** (or **Afternoon Service Template**). Sunday Prep fills it in and saves it as

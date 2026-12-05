@@ -176,6 +176,37 @@
   </div>
 </div>
 
+<div id="bible" class="find bible" role="dialog" aria-label="Bible" hidden>
+  <div class="find-box bible-box">
+    <div class="bible-head">
+      <div class="bible-search">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <input id="bible-search" type="text" placeholder="Book or reference, e.g. John 3:16" aria-label="Find a book or reference" autocomplete="off">
+      </div>
+      <label class="bible-version"><span class="sr-only">Version</span><select id="bible-version" aria-label="Bible version"></select></label>
+      <button id="bible-close" class="icon-btn" type="button" aria-label="Close the Bible" title="Close (esc)">✕</button>
+    </div>
+    <nav id="bible-crumb" class="crumb bible-crumb" aria-label="Where you are"></nav>
+    <div id="bible-body" class="bible-body"></div>
+    <div id="bible-foot" class="bible-foot" hidden>
+      <div id="bible-preview" class="bible-preview" aria-label="First slide preview"></div>
+      <div class="bible-choose">
+        <div class="bible-sel"><b id="bible-ref"></b> <span id="bible-count" class="muted"></span> <button id="bible-clear" class="link-btn small" type="button" hidden>Clear</button></div>
+        <div class="bible-opts">
+          <label>Verses per slide <select id="bible-per-slide"></select></label>
+          <label class="bible-check"><input id="bible-numbers" type="checkbox"> Verse numbers</label>
+          <label>Second version <select id="bible-second"></select></label>
+        </div>
+        <div class="bible-actions">
+          <button id="bible-now" class="bbtn bible-now" type="button">Show now</button>
+          <button id="bible-next" class="bbtn bible-add" type="button">Add after live</button>
+          <button id="bible-end" class="bbtn" type="button">Add to end</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="login" class="find" role="dialog" aria-label="Sign in to OpenLP" hidden>
   <form id="login-form" class="find-box login-box">
     <h2>Sign in to OpenLP</h2>
@@ -238,5 +269,6 @@
 <script src="app.js"></script>
 <script src="claude.js"></script>
 <script src="themes.js"></script>
+<script src="bible.js"></script>
 </body>
 </html>

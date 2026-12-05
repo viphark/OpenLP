@@ -697,6 +697,145 @@ def slide_file(item_id, index):
     return path
 
 
+# ----- the Bible window: versions, books, chapters, and passages with their own slide settings ------------------
+
+_bible_books = {}
+
+
+def _bibles_plugin():
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('bibles')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return None
+    return plugin
+
+
+def bible_versions():
+    """Installed Bibles (OpenLP → File → Import → Bible adds more), with the one OpenLP uses by default."""
+    plugin = _bibles_plugin()
+    if plugin is None:
+        return {'versions': [], 'primary': None, 'off': True}
+    manager = plugin.manager
+    versions = []
+    for name in sorted(manager.get_bibles()):
+        try:
+            meta = manager.get_meta_data(name, 'name')
+            label = meta.value if meta and meta.value else name
+        except Exception:
+            label = name
+        versions.append({'name': name, 'label': label})
+    primary = str(_registry().get('settings').value('bibles/primary bible') or '')
+    return {'versions': versions, 'primary': primary if primary in manager.get_bibles() else
+            (versions[0]['name'] if versions else None)}
+
+
+def bible_books(version):
+    """The version's books in Bible order: Old Testament (book ids 1-39), New (40-66), then any others."""
+    plugin = _bibles_plugin()
+    if plugin is None or version not in plugin.manager.get_bibles():
+        return None
+    if version not in _bible_books:
+        books = []
+        for book in plugin.manager.get_books(version):
+            ref = int(book['book_reference_id'])
+            if not book['chapters']:
+                continue
+            books.append({'id': ref, 'name': book['name'], 'chapters': int(book['chapters']),
+                          'testament': 'old' if ref <= 39 else 'new' if ref <= 66 else 'other'})
+        _bible_books[version] = sorted(books, key=lambda b: b['id'])
+    return _bible_books[version]
+
+
+def bible_chapter(version, book_id, chapter):
+    """Every verse of one chapter, for reading and choosing verses."""
+    plugin = _bibles_plugin()
+    books = bible_books(version)
+    if books is None:
+        return None
+    book = next((b for b in books if b['id'] == int(book_id)), None)
+    if book is None or not 1 <= int(chapter) <= book['chapters']:
+        return None
+    verses = plugin.manager.get_verses(version, [(str(book['id']), int(chapter), 1, -1)], False)
+    copyright = ''
+    try:
+        meta = plugin.manager.get_meta_data(version, 'copyright')
+        copyright = meta.value if meta else ''
+    except Exception:
+        pass
+    return {'version': version, 'book': book, 'chapter': int(chapter), 'copyright': copyright,
+            'verses': [{'n': int(v.verse), 'text': str(v.text)} for v in verses]}
+
+
+def _ranges(numbers):
+    """[1, 2, 3, 7, 8] -> [(1, 3), (7, 8)]"""
+    ranges = []
+    for n in sorted(set(numbers)):
+        if ranges and n == ranges[-1][1] + 1:
+            ranges[-1] = (ranges[-1][0], n)
+        else:
+            ranges.append((n, n))
+    return ranges
+
+
+def add_bible_passage(version, book_id, chapter, verses, where='next', per_slide=1, numbers=True, second=None):
+    """Add chosen verses as one service item, built by OpenLP's Bible plugin with these slide settings.
+
+    per_slide: verses on each slide (1-6), or 0 to let OpenLP fit as many as the screen holds.
+    second: another installed version shown under each verse (always one verse per slide, as OpenLP does).
+    Returns the new item's id, or None.
+    """
+    from openlp.core.common.enum import LayoutStyle
+    from openlp.core.lib import ServiceItemContext
+    plugin = _bibles_plugin()
+    books = bible_books(version)
+    if plugin is None or books is None or not verses:
+        return None
+    manager = plugin.manager
+    bibles = manager.get_bibles()
+    second = second if second and second in bibles and second != version else None
+    refs = [(str(int(book_id)), int(chapter), a, b) for a, b in _ranges(int(v) for v in verses)]
+    found = manager.get_verses(version, refs, False)
+    if not found:
+        return None
+    media_item = plugin.media_item
+    tab = media_item.settings_tab
+    saved = (media_item.bible, media_item.second_bible, getattr(media_item, 'second_search_results', None),
+             tab.layout_style, tab.is_verse_number_visible)
+    try:
+        media_item.bible = bibles[version]
+        media_item.second_bible = bibles[second] if second else None
+        media_item.second_search_results = manager.get_verses(second, refs, False) if second else None
+        per_slide = max(0, min(6, int(per_slide)))
+        tab.layout_style = LayoutStyle.Continuous if per_slide == 0 and not second else LayoutStyle.VersePerSlide
+        tab.is_verse_number_visible = bool(numbers)
+        rows = media_item.build_list_widget_items(
+            media_item.build_display_results(media_item.bible, media_item.second_bible, found))
+        service_item = media_item.build_service_item(rows, remote=True, context=ServiceItemContext.Service)
+    finally:
+        (media_item.bible, media_item.second_bible, media_item.second_search_results,
+         tab.layout_style, tab.is_verse_number_visible) = saved
+    if service_item is None:
+        return None
+    if per_slide > 1 and not second:
+        # OpenLP makes one slide per verse; put the chosen number of verses on each slide instead
+        texts = [slide['text'] for slide in service_item.slides]
+        service_item.slides = []
+        for start in range(0, len(texts), per_slide):
+            service_item.add_from_text(' '.join(t.strip() for t in texts[start:start + per_slide]))
+    manager_ui = _registry().get('service_manager')
+    position = -1
+    if where in ('next', 'now'):
+        live = _live_index()
+        position = live + 1 if live >= 0 else -1
+    elif str(where).startswith('at:'):
+        position = min(max(0, int(str(where)[3:])), len(manager_ui.service_items))
+    service_item.from_plugin = False
+    manager_ui.add_service_item(service_item, position=position)
+    item_id = str(service_item.unique_identifier)
+    if where == 'now':
+        go_live(item_id, 0)
+    return item_id
+
+
 # ----- pre-roll from the Sunday folder, when the service has none ----------------------------------------------
 
 def preroll_images():
@@ -797,6 +936,52 @@ def _blueprint():
         from flask import send_file
         response = send_file(str(path), mimetype=SLIDE_TYPES[path.suffix.lower()], max_age=300)
         return response
+
+    @views.route('/bible/versions')
+    def bible_versions_route():
+        active()
+        return jsonify(on_main(bible_versions))
+
+    @views.route('/bible/books')
+    def bible_books_route():
+        active()
+        version = request.args.get('version', '')
+        books = on_main(lambda: bible_books(version))
+        if books is None:
+            abort(404)
+        return jsonify(books)
+
+    @views.route('/bible/chapter')
+    def bible_chapter_route():
+        active()
+        version = request.args.get('version', '')
+        try:
+            book_id, chapter = int(request.args.get('book', '')), int(request.args.get('chapter', ''))
+        except ValueError:
+            abort(400)
+        data = on_main(lambda: bible_chapter(version, book_id, chapter))
+        if data is None:
+            abort(404)
+        return jsonify(data)
+
+    @views.route('/bible/add', methods=['POST'])
+    @login_required
+    def bible_add_route():
+        active()
+        data = request.get_json(silent=True) or {}
+        try:
+            args = dict(version=str(data['version']), book_id=int(data['book']), chapter=int(data['chapter']),
+                        verses=[int(v) for v in data['verses']][:200], where=str(data.get('where', 'next')),
+                        per_slide=int(data.get('per_slide', 1)), numbers=bool(data.get('numbers', True)),
+                        second=str(data.get('second') or '') or None)
+        except (KeyError, TypeError, ValueError):
+            abort(400)
+        if args['where'] not in ('next', 'now', 'end') and not re.fullmatch(r'at:\d+', args['where']):
+            abort(400)
+        item_id = on_main(lambda: add_bible_passage(**args))
+        if item_id is None:
+            return jsonify({'result': 'none'}), 404
+        return jsonify({'result': 'added', 'id': item_id})
 
     @views.route('/preroll')
     def preroll():
