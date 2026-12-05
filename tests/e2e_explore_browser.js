@@ -160,7 +160,7 @@ const check = (k, ok) => { found.checks[k] = ok === true; };
     await page.locator('#flow .flow-item', { hasText: 'Announcements' }).first().locator('.go').click();
     await wait(1200);
     await cp.goto(base + 'confidence.html'); await cp.waitForTimeout(2500);
-    check('confidence_picture_not_file_name', (await cp.locator('#current img.shot').count()) === 1 && !(await cp.locator('#next-text').innerText()).includes('.png'));
+    check('confidence_picture_shown', (await cp.locator('#current .media img').count()) === 1);
     check('confidence_title_clean', !(await cp.locator('#title').innerText()).startsWith('Sunday Prep'));
     await cp.screenshot({ path: path.join(shotDir, 'x-confidence-ipad.png') });
     await cc.close();

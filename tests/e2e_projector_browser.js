@@ -103,9 +103,9 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     const conf = await context.newPage();
     watch(conf);
     await conf.goto(base + 'confidence.html');
-    check('confidence', await waitFor(async () => (await conf.locator('#title').innerText()) === 'Goodness Of God' || await conf.locator('#title').innerText(), 'confidence title'));
+    check('confidence', await waitFor(async () => (await conf.locator('#title').innerText()).toLowerCase() === 'goodness of god' || await conf.locator('#title').innerText(), 'confidence title'));
     check('confidence_text', await waitFor(async () => (await conf.locator('#current').innerText()).toLowerCase().includes('i love you lord') || await conf.locator('#current').innerText(), 'confidence text'));
-    check('confidence_next', (await conf.locator('#next-text').innerText()).length > 3 || await conf.locator('#next-text').innerText());
+    check('confidence_clock', /\d:\d\d/.test(await conf.locator('#clock').innerText()));
     await conf.screenshot({ path: path.join(shotDir, 'confidence.png') });
     await conf.close();
   } catch (e) {

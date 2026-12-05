@@ -141,6 +141,18 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : (ok || 
     check('window_closes_on_show_now', await waitFor(async () => !(await page.locator('#bible').isVisible()), 'closed'));
     check('live_screen_draws_bible', await waitFor(async () => (await page.locator('#live-text .al-km').count()) === 1 && (await page.locator('#live-text .al-en').innerText()).includes('Amen.'), 'live screen'));
     check('live_screen_not_capitals', await page.locator('#live-text .al-en').evaluate((n) => getComputedStyle(n).textTransform) === 'none');
+    // the confidence monitor: the English and the Khmer each on their own line, no verse numbers
+    const conf = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    conf.on('pageerror', (e) => result.page_errors.push('confidence: ' + String(e)));
+    await conf.goto(new URL('confidence.html', page.url()).href);
+    check('confidence_bible_lines', await waitFor(async () => {
+      const lines = await conf.locator('#current .now .ln').allInnerTexts();
+      result.notes.confidence_lines = lines;
+      return lines.length === 2 && /AMEN\./i.test(lines[0]) && /ព្រះបន្ទូល/.test(lines[1]) && !/^1 /.test(lines[0]);
+    }, 'confidence'));
+    await conf.screenshot({ path: path.join(shotDir, 'bible-confidence.png') });
+    await conf.close();
+    check('confidence_box_in_live_screen', await waitFor(async () => (await page.locator('#conf-frame').getAttribute('src')) === 'confidence.html', 'conf frame'));
     check('back_next_plain', (await text('#next')) === 'NEXT' && (await text('#back')) === 'BACK');
     check('live_edit_button', await page.locator('#live-edit').isVisible());
     await page.screenshot({ path: path.join(shotDir, 'bible-live.png') });

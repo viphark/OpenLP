@@ -1153,6 +1153,16 @@ def _blueprint():
         if not _state['active']():
             abort(404)
 
+    @views.before_app_request
+    def keep_openlp_behind():
+        # a remote (Abundant Life Live, a phone, the stage screen) changing what's shown: OpenLP stays behind
+        if request.method == 'POST':
+            try:
+                from . import quiet_loops
+                quiet_loops.quiet_for()
+            except Exception:
+                pass
+
     @views.route('/status')
     def status():
         active()

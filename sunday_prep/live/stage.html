@@ -136,11 +136,15 @@
       </div>
       <div class="screen mini"><img id="proj-image" alt="Projector preview"></div>
       <span class="out-name">Projector</span>
-      <div class="confidence">
-        <div class="conf-top"><span id="conf-clock">--:--</span><span id="conf-timer"></span></div>
-        <div id="conf-tag" class="conf-tag"></div>
-        <div id="conf-now" class="conf-now"></div>
-        <div id="conf-next" class="conf-next"></div>
+      <div class="confidence" id="confidence" title="The stage screen, as the band sees it (Tools → Sunday Prep → Open confidence monitor)">
+        <!-- the real confidence monitor page, drawn at 1920×1080 and scaled down (app.js) -->
+        <iframe id="conf-frame" class="conf-frame" title="Confidence monitor" tabindex="-1" aria-hidden="true"></iframe>
+        <div class="conf-text" hidden>
+          <div class="conf-top"><span id="conf-clock">--:--</span><span id="conf-timer"></span></div>
+          <div id="conf-tag" class="conf-tag"></div>
+          <div id="conf-now" class="conf-now"></div>
+          <div id="conf-next" class="conf-next"></div>
+        </div>
       </div>
       <span class="out-name">Confidence Monitor</span>
     </section>

@@ -1314,6 +1314,23 @@
 
   state.token = store.get('al-token') || '';
   // For claude.js (the Ask Claude panel)
+  // The Confidence Monitor box shows the real confidence monitor page, scaled down; loaded only while the box shows
+  function startConfidence() {
+    const box = $('confidence');
+    const frame = $('conf-frame');
+    if (!box || !frame) return;
+    const scale = () => { if (box.clientWidth) frame.style.transform = 'scale(' + (box.clientWidth / 1920) + ')'; };
+    const showing = () => box.offsetParent !== null && box.clientWidth > 0;
+    const sync = () => {
+      scale();
+      if (showing() && !frame.dataset.on) { frame.dataset.on = '1'; frame.src = 'confidence.html'; }
+      else if (!showing() && frame.dataset.on) { delete frame.dataset.on; frame.src = 'about:blank'; }
+    };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(box);
+    window.addEventListener('resize', sync);
+    sync();
+  }
+  startConfidence();
   $('live-edit').addEventListener('click', () => { if (state.live && window.AbundantBible) window.AbundantBible.editItem(state.live.id); });
   window.AbundantLife = { api, post, toast, state, el, store, refreshService: () => refreshService(), detail: (id) => detail(id),
     hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary() };

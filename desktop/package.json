@@ -30,7 +30,7 @@
     ],
     "mac": {
       "category": "public.app-category.productivity",
-      "icon": "build/icon.png",
+      "icon": "build/icon-mac.png",
       "identity": null,
       "minimumSystemVersion": "11.0",
       "artifactName": "Abundant-Life-Live-${version}-mac-${arch}.${ext}"

@@ -330,7 +330,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', openLive);
   app.whenReady().then(async () => {
     app.setName(TITLE);
-    if (process.platform === 'darwin' && app.dock) app.dock.setIcon(ICON);
+    // the Mac's Dock wants a rounded icon with a margin, like every other Mac app
+    if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-mac.png'));
     buildMenu();
     screen.on('display-added', screensChanged);
     screen.on('display-removed', screensChanged);

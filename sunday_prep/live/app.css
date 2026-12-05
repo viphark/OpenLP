@@ -243,7 +243,10 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .screen.mini { width: 100%; }
 .out-name { font-size: 12px; text-align: center; font-weight: 600; }
 .out-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
-.confidence { aspect-ratio: 16 / 9; background: #0A0A0A; color: #F5F2EE; border: 1px solid var(--border); border-radius: var(--tile); padding: 10px; display: flex; flex-direction: column; overflow: hidden; }
+.confidence { position: relative; aspect-ratio: 16 / 9; background: #000; color: #F5F2EE; border: 1px solid var(--border); border-radius: var(--tile); display: flex; flex-direction: column; overflow: hidden; }
+.conf-frame { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; background: #000; }
+.conf-text { padding: 10px; display: flex; flex-direction: column; height: 100%; }
+.conf-text[hidden] { display: none; }
 .conf-top { display: flex; justify-content: space-between; font-size: 10px; color: #C7C7CC; }
 .conf-tag { font-size: 11px; font-weight: 800; letter-spacing: .02em; margin-top: 8px; }
 .conf-tag:empty { display: none; }
