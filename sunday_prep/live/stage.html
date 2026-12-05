@@ -12,6 +12,7 @@
 <meta name="application-name" content="Abundant Life Live">
 <meta name="theme-color" content="#111111">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="fonts.css">
 <script src="compat.js"></script>
 <script src="layout.js"></script>
 </head>
@@ -94,6 +95,7 @@
       <div class="live-head">
         <h1 id="live-title">Nothing live yet</h1>
         <span id="live-meta" class="muted"></span>
+        <button id="live-edit" class="chip small" type="button" title="Change the words, layout or look of this Bible passage" hidden>Edit slides</button>
         <span id="live-pos" class="muted right"></span>
       </div>
       <div id="guide" class="guide" hidden></div>
@@ -189,18 +191,100 @@
     <nav id="bible-crumb" class="crumb bible-crumb" aria-label="Where you are"></nav>
     <div id="bible-body" class="bible-body"></div>
     <div id="bible-foot" class="bible-foot" hidden>
-      <div id="bible-preview" class="bible-preview" aria-label="First slide preview"></div>
+      <div class="bible-show">
+        <div id="bible-preview" class="bible-preview" aria-label="Slide preview"></div>
+        <div id="bible-strip" class="bible-strip" role="list" aria-label="Slides"></div>
+      </div>
       <div class="bible-choose">
         <div class="bible-sel"><b id="bible-ref"></b> <span id="bible-count" class="muted"></span> <button id="bible-clear" class="link-btn small" type="button" hidden>Clear</button></div>
         <div class="bible-opts">
+          <label>With <select id="bible-second" aria-label="Second version"></select></label>
+          <div class="seg small" role="radiogroup" aria-label="Two versions" id="bible-layout">
+            <button type="button" role="radio" data-layout="stacked" aria-checked="true" title="One version above the other">Stacked</button>
+            <button type="button" role="radio" data-layout="side" aria-checked="false" title="The two versions next to each other">Side by side</button>
+          </div>
+          <label>First <select id="bible-order" aria-label="Which language comes first"><option value="en">English</option><option value="km">Khmer</option></select></label>
           <label>Verses per slide <select id="bible-per-slide"></select></label>
           <label class="bible-check"><input id="bible-numbers" type="checkbox"> Verse numbers</label>
-          <label>Second version <select id="bible-second"></select></label>
+          <label>Reference <select id="bible-reference"><option value="footer">In the footer</option><option value="slide">On each slide</option><option value="off">Off</option></select></label>
         </div>
         <div class="bible-actions">
           <button id="bible-now" class="bbtn bible-now" type="button">Show now</button>
           <button id="bible-next" class="bbtn bible-add" type="button">Add after live</button>
           <button id="bible-end" class="bbtn" type="button">Add to end</button>
+          <span class="bible-tools">
+            <button id="bible-edit-open" class="bbtn" type="button" title="Change the words on each slide">Edit slides</button>
+            <button id="bible-look-open" class="bbtn" type="button" title="Fonts, sizes, colours and background for every Bible passage">Look…</button>
+          </span>
+        </div>
+      </div>
+    </div>
+    <div id="bible-edit" class="bible-panel" role="dialog" aria-label="Edit slides" hidden>
+      <div class="bp-head">
+        <h2 id="bible-edit-title">Edit slides</h2>
+        <span id="bible-edit-note" class="muted"></span>
+        <span class="bp-spacer"></span>
+        <button id="bible-edit-reset" class="bbtn" type="button" title="Back to the Bible's own words, one group of verses per slide">Reset to Bible text</button>
+        <button id="bible-edit-cancel" class="bbtn" type="button">Cancel</button>
+        <button id="bible-edit-done" class="bbtn bible-add" type="button">Done</button>
+      </div>
+      <p class="bp-hint muted">Click into the words to change them. The small numbers are verse numbers. Slides you change keep your words when you add the passage.</p>
+      <div id="bible-edit-list" class="bible-edit-list"></div>
+    </div>
+    <div id="bible-look" class="bible-panel" role="dialog" aria-label="Bible look" hidden>
+      <div class="bp-head">
+        <h2>How Bible passages look</h2>
+        <span class="muted">On the projector, for every passage from this window</span>
+        <span class="bp-spacer"></span>
+        <button id="look-defaults" class="bbtn" type="button">Standard look</button>
+        <button id="look-cancel" class="bbtn" type="button">Cancel</button>
+        <button id="look-save" class="bbtn bible-add" type="button">Save</button>
+      </div>
+      <div class="look-body">
+        <div class="look-preview-col">
+          <div id="look-preview" class="bible-preview look-preview" aria-label="Preview"></div>
+          <div class="seg small" role="radiogroup" aria-label="Preview layout" id="look-sample">
+            <button type="button" role="radio" data-sample="stacked" aria-checked="true">Stacked</button>
+            <button type="button" role="radio" data-sample="side" aria-checked="false">Side by side</button>
+            <button type="button" role="radio" data-sample="en" aria-checked="false">English</button>
+            <button type="button" role="radio" data-sample="km" aria-checked="false">Khmer</button>
+          </div>
+          <p class="bp-hint muted">The preview uses the verses you chose (or a sample). Long passages shrink to fit the screen.</p>
+        </div>
+        <div class="look-controls" id="look-controls">
+          <fieldset><legend>English</legend>
+            <label>Font <select data-look="en_font"></select></label>
+            <label>Weight <select data-look="en_weight"><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semibold</option><option value="700">Bold</option><option value="800">Extra bold</option></select></label>
+            <label class="bible-check"><input type="checkbox" data-look="caps"> ALL CAPITALS</label>
+          </fieldset>
+          <fieldset><legend>Khmer</legend>
+            <label>Font <select data-look="km_font"></select></label>
+            <label>Weight <select data-look="km_weight"><option value="400">Regular</option><option value="700">Bold</option></select></label>
+            <label>Size <input type="range" min="60" max="140" step="5" data-look="km_scale"> <output data-show="km_scale"></output></label>
+            <label class="bible-check"><input type="checkbox" data-look="km_digits"> Khmer verse numbers (១២)</label>
+          </fieldset>
+          <fieldset><legend>Text</legend>
+            <label>Size <input type="range" min="20" max="120" step="2" data-look="size"> <output data-show="size"></output></label>
+            <label>Line spacing <input type="range" min="90" max="200" step="5" data-look="line"> <output data-show="line"></output></label>
+            <label>Across <select data-look="align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option><option value="justify">Justified</option></select></label>
+            <label>Up and down <select data-look="valign"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label>
+            <label>Colour <input type="color" data-look="color"></label>
+            <label>Verse numbers <input type="color" data-look="number_color"></label>
+            <label class="bible-check"><input type="checkbox" data-look="shadow"> Soft shadow</label>
+          </fieldset>
+          <fieldset><legend>Background</legend>
+            <label>Behind the words <select data-look="background"><option value="theme">The service theme's background</option><option value="color">A plain colour</option></select></label>
+            <label>Colour <input type="color" data-look="bg_color"></label>
+          </fieldset>
+          <fieldset><legend>New passages start with</legend>
+            <label>Two versions <select data-look="layout"><option value="stacked">Stacked</option><option value="side">Side by side</option></select></label>
+            <label>First <select data-look="order"><option value="en">English</option><option value="km">Khmer</option></select></label>
+            <label>Reference <select data-look="reference"><option value="footer">In the footer</option><option value="slide">On each slide</option><option value="off">Off</option></select></label>
+          </fieldset>
+          <fieldset><legend>Version names</legend>
+            <p class="bp-hint muted">The short name shown on slides and in the service flow.</p>
+            <div id="look-abbrs" class="look-abbrs"></div>
+          </fieldset>
         </div>
       </div>
     </div>
@@ -269,6 +353,7 @@
 <script src="app.js"></script>
 <script src="claude.js"></script>
 <script src="themes.js"></script>
+<script src="bible-fit.js"></script>
 <script src="bible.js"></script>
 </body>
 </html>

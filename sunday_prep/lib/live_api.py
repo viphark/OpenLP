@@ -28,6 +28,8 @@ else:
     from PyQt5 import QtCore
     Signal = QtCore.pyqtSignal
 
+from . import bible_look
+
 log = logging.getLogger(__name__)
 
 STAGE_NAME = 'abundant-life'
@@ -843,7 +845,8 @@ def bible_versions():
             label = meta.value if meta and meta.value else name
         except Exception:
             label = name
-        versions.append({'name': name, 'label': label})
+        versions.append({'name': name, 'label': label, 'abbr': bible_look.abbreviation(name, label),
+                         'guess': bible_look.guess_abbreviation(name, label), 'lang': _bible_language(name, label)})
     primary = str(_registry().get('settings').value('bibles/primary bible') or '')
     return {'versions': versions, 'primary': primary if primary in manager.get_bibles() else
             (versions[0]['name'] if versions else None)}
@@ -897,15 +900,67 @@ def _ranges(numbers):
     return ranges
 
 
-def add_bible_passage(version, book_id, chapter, verses, where='next', per_slide=1, numbers=True, second=None):
-    """Add chosen verses as one service item, built by OpenLP's Bible plugin with these slide settings.
+_bible_langs = {}
 
-    per_slide: verses on each slide (1-6), or 0 to let OpenLP fit as many as the screen holds.
-    second: another installed version shown under each verse (always one verse per slide, as OpenLP does).
+
+def _bible_language(version, label=''):
+    """'km' for a Khmer Bible (its words, or failing that its name), else 'en'."""
+    if version not in _bible_langs:
+        lang = None
+        plugin = _bibles_plugin()
+        try:
+            for ref in (('43', 1, 1, 3), ('1', 1, 1, 3), ('19', 23, 1, 3), ('40', 1, 1, 3)):
+                found = plugin.manager.get_verses(version, [ref], False) if plugin else None
+                if found:
+                    lang = 'km' if bible_look.is_khmer(' '.join(str(v.text) for v in found)) else 'en'
+                    break
+        except Exception:
+            log.debug('Sunday Prep Live: Bible language not found', exc_info=True)
+        if lang is None:
+            lang = 'km' if re.search('khmer|ខ្មែរ', f'{version} {label}', re.I) else 'en'
+        _bible_langs[version] = lang
+    return _bible_langs[version]
+
+
+def _version_label(manager, name):
+    try:
+        meta = manager.get_meta_data(name, 'name')
+        return meta.value if meta and meta.value else name
+    except Exception:
+        return name
+
+
+def _copyright(manager, name):
+    try:
+        meta = manager.get_meta_data(name, 'copyright')
+        return str(meta.value).strip() if meta and meta.value else ''
+    except Exception:
+        return ''
+
+
+def bible_reference(book, chapter, verses):
+    """'1 Corinthians', 10, [12, 13, 14, 16] -> '1 Corinthians 10:12–14, 16'"""
+    parts = [str(a) if a == b else f'{a}\u2013{b}' for a, b in _ranges(verses)]
+    return f'{book} {chapter}:{", ".join(parts)}'
+
+
+def _group_verses(numbers, per_slide):
+    """Verse numbers in slides of per_slide verses (0: about as many as fit, by length)."""
+    numbers = list(numbers)
+    if per_slide > 0:
+        return [numbers[i:i + per_slide] for i in range(0, len(numbers), per_slide)]
+    return [[n] for n in numbers]
+
+
+def add_bible_passage(version, book_id, chapter, verses, where='next', per_slide=1, numbers=True, second=None,
+                      layout=None, order=None, reference_mode=None, slides=None, groups=None):
+    """Add chosen verses as one service item of ours: English and Khmer stacked or side by side, in the Bible look.
+
+    per_slide: verses on each slide (1-6); the Live screen sends groups (lists of verse numbers per slide) when it
+    fitted them to the screen itself. second: another installed version shown with each verse.
+    slides: the slides as edited on the Live screen ([{blocks:[{lang, text}]}]); used instead of the Bible text.
     Returns the new item's id, or None.
     """
-    from openlp.core.common.enum import LayoutStyle
-    from openlp.core.lib import ServiceItemContext
     plugin = _bibles_plugin()
     books = bible_books(version)
     if plugin is None or books is None or not verses:
@@ -913,35 +968,55 @@ def add_bible_passage(version, book_id, chapter, verses, where='next', per_slide
     manager = plugin.manager
     bibles = manager.get_bibles()
     second = second if second and second in bibles and second != version else None
-    refs = [(str(int(book_id)), int(chapter), a, b) for a, b in _ranges(int(v) for v in verses)]
-    found = manager.get_verses(version, refs, False)
-    if not found:
+    look = bible_look.load_look()
+    layout = layout if layout in ('stacked', 'side') else look['layout']
+    order = order if order in ('en', 'km') else look['order']
+    reference_mode = reference_mode if reference_mode in ('footer', 'slide', 'off') else look['reference']
+    book = next((b for b in books if b['id'] == int(book_id)), None)
+    if book is None:
         return None
-    media_item = plugin.media_item
-    tab = media_item.settings_tab
-    saved = (media_item.bible, media_item.second_bible, getattr(media_item, 'second_search_results', None),
-             tab.layout_style, tab.is_verse_number_visible)
-    try:
-        media_item.bible = bibles[version]
-        media_item.second_bible = bibles[second] if second else None
-        media_item.second_search_results = manager.get_verses(second, refs, False) if second else None
-        per_slide = max(0, min(6, int(per_slide)))
-        tab.layout_style = LayoutStyle.Continuous if per_slide == 0 and not second else LayoutStyle.VersePerSlide
-        tab.is_verse_number_visible = bool(numbers)
-        rows = media_item.build_list_widget_items(
-            media_item.build_display_results(media_item.bible, media_item.second_bible, found))
-        service_item = media_item.build_service_item(rows, remote=True, context=ServiceItemContext.Service)
-    finally:
-        (media_item.bible, media_item.second_bible, media_item.second_search_results,
-         tab.layout_style, tab.is_verse_number_visible) = saved
-    if service_item is None:
+    wanted = sorted(set(int(v) for v in verses))
+    refs = [(str(int(book_id)), int(chapter), a, b) for a, b in _ranges(wanted)]
+    texts = {}
+    versions = [version] + ([second] if second else [])
+    for name in versions:
+        found = manager.get_verses(name, refs, False) or []
+        texts[name] = {int(v.verse): str(v.text) for v in found}
+    if not texts[version]:
         return None
-    if per_slide > 1 and not second:
-        # OpenLP makes one slide per verse; put the chosen number of verses on each slide instead
-        texts = [slide['text'] for slide in service_item.slides]
-        service_item.slides = []
-        for start in range(0, len(texts), per_slide):
-            service_item.add_from_text(' '.join(t.strip() for t in texts[start:start + per_slide]))
+    wanted = [n for n in wanted if n in texts[version]]
+    if slides:
+        slides = bible_look.clean_slides(slides)
+    if not slides:
+        if groups:
+            chosen = set(wanted)
+            groups = [[int(n) for n in g if int(n) in chosen] for g in groups][:200]
+            groups = [g for g in groups if g]
+        if not groups:
+            groups = _group_verses(wanted, max(0, min(6, int(per_slide))))
+        rows = []
+        for group in groups:
+            parts = []
+            for name in versions:
+                pairs = [(n, texts[name][n]) for n in group if n in texts[name]]
+                if pairs:
+                    parts.append({'lang': _bible_language(name, _version_label(manager, name)), 'verses': pairs})
+            rows.append(parts)
+        slides = bible_look.verses_to_slides(rows, order)
+    if not numbers:
+        for slide in slides:
+            for block in slide['blocks']:
+                block['text'] = re.sub(r'\s*\[\[\d+\]\]\s*', ' ', block['text']).strip()
+    if not slides:
+        return None
+    abbrs = [bible_look.abbreviation(name, _version_label(manager, name)) for name in versions]
+    reference = bible_reference(book['name'], int(chapter), wanted)
+    shown = '{} ({})'.format(reference, ' \u00b7 '.join(abbrs))
+    footer = [shown] + [c for c in dict.fromkeys(_copyright(manager, name) for name in versions) if c]
+    meta = {'version': version, 'second': second, 'book': int(book_id), 'book_name': book['name'],
+            'chapter': int(chapter), 'verses': wanted, 'abbrs': abbrs, 'order': order}
+    service_item = bible_look.build_item(slides, title=shown, footer=footer, layout=layout,
+                                         reference_mode=reference_mode, reference=shown, meta=meta, look=look)
     manager_ui = _registry().get('service_manager')
     position = -1
     if where in ('next', 'now'):
@@ -949,12 +1024,73 @@ def add_bible_passage(version, book_id, chapter, verses, where='next', per_slide
         position = live + 1 if live >= 0 else -1
     elif str(where).startswith('at:'):
         position = min(max(0, int(str(where)[3:])), len(manager_ui.service_items))
-    service_item.from_plugin = False
     manager_ui.add_service_item(service_item, position=position)
     item_id = str(service_item.unique_identifier)
     if where == 'now':
         go_live(item_id, 0)
     return item_id
+
+
+def edit_bible_item(item_id, slides, layout=None, reference_mode=None):
+    """Change the slides (and how they are laid out) of a Bible passage of ours already in the service."""
+    index, service_item = _find(item_id)
+    if service_item is None:
+        live = _registry().get('live_controller').service_item
+        if live is not None and str(live.unique_identifier) == str(item_id):
+            service_item = live
+    if service_item is None or not bible_look.is_ours(service_item):
+        return None
+    slides = bible_look.clean_slides(slides)
+    if not slides:
+        return False
+    data = service_item.data_string[bible_look.DATA_KEY]
+    data['slides'] = slides
+    if layout in ('stacked', 'side'):
+        data['layout'] = layout
+    if reference_mode in ('footer', 'slide', 'off'):
+        if reference_mode != data.get('reference_mode'):
+            data['reference_mode'] = reference_mode
+            footer = [data.get('reference', '')] if reference_mode == 'footer' else []
+            service_item.raw_footer = footer
+            service_item.footer_html = ''
+    bible_look.fill_item(service_item)
+    _registry().get('service_manager').set_modified()
+    bible_look.refresh_items([service_item])
+    return True
+
+
+def bible_look_info():
+    """The look, the HTML it draws with, and the fonts to choose from."""
+    look = bible_look.load_look()
+    installed = []
+    try:
+        if 'PySide6' in sys.modules:
+            from PySide6.QtGui import QFontDatabase
+            families = QFontDatabase.families()
+        else:
+            from PyQt5.QtGui import QFontDatabase
+            families = QFontDatabase().families()
+        installed = sorted({str(f) for f in families if not str(f).startswith('.')})[:600]
+    except Exception:
+        log.debug('Sunday Prep Live: installed fonts not listed', exc_info=True)
+    theme = None
+    try:
+        data = _registry().get('theme_manager').get_theme_data(bible_look.THEME_NAME)
+        theme = {'width': data.font_main_width, 'height': data.font_main_height, 'x': data.font_main_x,
+                 'y': data.font_main_y, 'override': bool(data.font_main_override)}
+    except Exception:
+        pass
+    return {'look': look, 'defaults': bible_look.DEFAULT_LOOK, 'tags': bible_look.tag_html(look),
+            'fonts': {'english': bible_look.ENGLISH_FONTS, 'khmer': bible_look.KHMER_FONTS,
+                      'installed': installed},
+            'theme': theme}
+
+
+def set_bible_look(look, abbreviations=None):
+    if abbreviations is not None:
+        bible_look.save_abbreviations(abbreviations)
+    bible_look.apply_look(look)
+    return bible_look_info()
 
 
 # ----- pre-roll from the Sunday folder, when the service has none ----------------------------------------------
@@ -1105,7 +1241,11 @@ def _blueprint():
             args = dict(version=str(data['version']), book_id=int(data['book']), chapter=int(data['chapter']),
                         verses=[int(v) for v in data['verses']][:200], where=str(data.get('where', 'next')),
                         per_slide=int(data.get('per_slide', 1)), numbers=bool(data.get('numbers', True)),
-                        second=str(data.get('second') or '') or None)
+                        second=str(data.get('second') or '') or None, layout=data.get('layout'),
+                        order=data.get('order'), reference_mode=data.get('reference'),
+                        slides=data.get('slides') if isinstance(data.get('slides'), list) else None,
+                        groups=[[int(n) for n in g] for g in data['groups']][:200]
+                        if isinstance(data.get('groups'), list) else None)
         except (KeyError, TypeError, ValueError):
             abort(400)
         if args['where'] not in ('next', 'now', 'end') and not re.fullmatch(r'at:\d+', args['where']):
@@ -1114,6 +1254,43 @@ def _blueprint():
         if item_id is None:
             return jsonify({'result': 'none'}), 404
         return jsonify({'result': 'added', 'id': item_id})
+
+    @views.route('/bible/look', methods=['GET'])
+    def bible_look_route():
+        active()
+        return jsonify(on_main(bible_look_info))
+
+    @views.route('/bible/look', methods=['POST'])
+    @login_required
+    def bible_look_save_route():
+        active()
+        data = request.get_json(silent=True) or {}
+        look = data.get('look') if isinstance(data.get('look'), dict) else {}
+        abbreviations = data.get('abbreviations') if isinstance(data.get('abbreviations'), dict) else None
+        return jsonify(on_main(lambda: set_bible_look(look, abbreviations)))
+
+    @views.route('/bible/look/tags', methods=['POST'])
+    def bible_look_tags_route():
+        # the HTML a look would draw with, for the Live screen's preview while choosing (nothing is saved)
+        active()
+        data = request.get_json(silent=True) or {}
+        look = bible_look.clean_look(data.get('look') if isinstance(data.get('look'), dict) else {})
+        return jsonify({'look': look, 'tags': bible_look.tag_html(look)})
+
+    @views.route('/bible/edit', methods=['POST'])
+    @login_required
+    def bible_edit_route():
+        active()
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data.get('slides'), list):
+            abort(400)
+        done = on_main(lambda: edit_bible_item(str(data.get('id', '')), data['slides'], data.get('layout'),
+                                               data.get('reference')))
+        if done is None:
+            abort(404)
+        if not done:
+            abort(400)
+        return jsonify({'result': 'edited'})
 
     @views.route('/preroll')
     def preroll():
@@ -1398,10 +1575,11 @@ def deploy_files():
     target = stage_folder()
     target.mkdir(parents=True, exist_ok=True)
     copied = 0
-    for source in FILES.iterdir():
+    for source in list(FILES.iterdir()) + list((FILES / 'fonts').glob('*')):
         if not source.is_file():
             continue
-        destination = target / source.name
+        destination = target / source.relative_to(FILES)
+        destination.parent.mkdir(parents=True, exist_ok=True)
         if not destination.exists() or destination.read_bytes() != source.read_bytes():
             shutil.copyfile(source, destination)
             copied += 1

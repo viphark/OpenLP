@@ -63,6 +63,8 @@ Settings.extend_default_settings({
     CLAUDE_KEY: '',
     LIVE_AT_START_KEY: True,
     f'{PLUGIN_NAME}/live window geometry': '',
+    f'{PLUGIN_NAME}/bible look': '',
+    f'{PLUGIN_NAME}/bible abbreviations': '',
 })
 
 
@@ -92,6 +94,11 @@ class SundayPrepPlugin(Plugin):
             live_api.register_routes()
         except Exception:
             log.exception('Sunday Prep: Live screen not available')
+        try:
+            from .lib import bible_look
+            bible_look.initialise()  # the Bible passages' tags and fonts, before any saved service opens
+        except Exception:
+            log.exception('Sunday Prep: Bible look not available')
         try:
             from .lib import projector
             projector.start_recording()  # early, so Chrome can show the very first picture OpenLP draws
@@ -205,6 +212,12 @@ class SundayPrepPlugin(Plugin):
         self._apply_black_setting()
         self._install_live_screen()
         self._install_projector()
+        try:
+            from .lib import bible_look
+            bible_look.initialise()
+            self.when_screens_ready(bible_look.start_theme)
+        except Exception:
+            log.exception('Sunday Prep: Bible look not available')
         if self.settings.value(LIVE_AT_START_KEY):
             # once OpenLP's screens have loaded; shown behind OpenLP, without taking the focus at start-up
             self.when_screens_ready(lambda: self.is_active() and self._open_live_window(quiet=True, activate=False))

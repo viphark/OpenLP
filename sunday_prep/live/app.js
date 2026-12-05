@@ -229,6 +229,7 @@
       const row = el('div', {
         class: 'flow-item' + (live ? ' live' : '') + (item.valid ? '' : ' invalid'), role: 'listitem',
         'aria-current': live ? 'true' : null, draggable: 'true', 'data-id': item.id,
+        oncontextmenu: (e) => { e.preventDefault(); showMenu(null, flowMenu(item, row), { x: e.clientX, y: e.clientY }); },
         ondragstart: (e) => { state.dragId = item.id; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.id); },
         ondragend: () => { state.dragId = null; row.classList.remove('dragging'); clearDropMarks(); },
         ondragover: (e) => {
@@ -487,7 +488,8 @@
       $('conf-tag').textContent = '';
       $('conf-next').textContent = '';
       $('back').textContent = 'BACK';
-      $('next').textContent = first ? 'NEXT: ' + cleanTitle(first.title).toUpperCase() : 'NEXT';
+      $('next').textContent = 'NEXT';
+      $('live-edit').hidden = true;
       $('next').disabled = !first;
       $('back').disabled = true;
       return;
@@ -514,7 +516,7 @@
       slides.forEach((slide, i) => {
         const info = tagInfo(live.kind === 'song' ? slide.tag : '');
         strip.append(el('button', { class: 'tile', role: 'listitem', title: 'Show this slide', onclick: () => goLive(live.id, i) },
-          el('div', { class: 'thumb' }, sizedImg(live, i, 480, live.aspect) || slideImg(slide, live.aspect) || slideText(slide).slice(0, 80)),
+          el('div', { class: 'thumb' }, sizedImg(live, i, 480, live.aspect) || slideImg(slide, live.aspect) || bibleStage(live, slide) || slideText(slide).slice(0, 80)),
           el('span', { class: 'cap' }, info.name ? el('i', { style: 'background:' + info.colour }) : null, info.name || String(i + 1))));
       });
     }
@@ -529,22 +531,24 @@
     const text = slideText(current);
     const picture = current && current.img;
     setScreen('live', picture, picture ? '' : (live.kind === 'video' ? '▶ ' + cleanTitle(live.title) : text), live.aspect,
-      fullSlide(live, index));
+      fullSlide(live, index), bibleHtml(live, current));
+    $('live-edit').hidden = !isOurBible(live);
 
     // up next: next slide, or the first slide of the next item
     let nextSlide = slides[index + 1];
     let nextAspect = live.aspect;
     let nextFull = fullSlide(live, index + 1);
+    let nextItemData = live;
     let nextLabel = nextSlide ? (tagInfo(live.kind === 'song' ? nextSlide.tag : '').name || 'Slide ' + (index + 2)) : '';
     const following = nextItem();
     const atEnd = !nextSlide;
     const serviceOver = atEnd && !following && !live.loop_seconds;
-    $('next').textContent = serviceOver ? 'END OF SERVICE' : atEnd && following ? 'NEXT: ' + cleanTitle(following.title).toUpperCase() : 'NEXT';
+    // plain BACK and NEXT: they move one slide (or on to the next item at the end), as they always have
+    $('next').textContent = 'NEXT';
     $('next').disabled = serviceOver;
-    const preceding = previousItem();
-    $('back').textContent = index === 0 && preceding ? 'BACK: ' + cleanTitle(preceding.title).toUpperCase() : 'BACK';
-    $('back').title = $('back').textContent;
-    $('next').title = $('next').textContent;
+    $('back').textContent = 'BACK';
+    $('back').title = 'Back one slide';
+    $('next').title = serviceOver ? 'End of the service' : 'Next slide';
     // the slide after next, ready before it is needed
     if (slides[index + 2] && fullSlide(live, index + 2)) new Image().src = fullSlide(live, index + 2);
     if (atEnd && following) {
@@ -554,9 +558,10 @@
       nextSlide = data && data.slides && data.slides[0];
       nextAspect = data && data.aspect;
       nextFull = fullSlide(data, 0);
+      nextItemData = data;
     }
     setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''), nextAspect,
-      nextFull);
+      nextFull, bibleHtml(nextItemData, nextSlide));
     $('next-label').textContent = nextLabel;
     $('conf-tag').textContent = live.kind === 'song' && tag ? tag.toUpperCase() : '';
     // Words for songs, Bible and custom slides; for pictures, PDFs and videos say where we are instead of a file name
@@ -598,7 +603,17 @@
     return src ? fitAspect(el('img', { src, alt: '', loading: 'lazy', decoding: 'async' }), aspect) : null;
   }
 
-  function setScreen(which, image, text, aspect, full) {
+  // Bible passages from the Bible window: drawn in their real look (fonts, English and Khmer, layout), not as plain words
+  function isOurBible(item) { return !!(item && item.kind === 'bible' && item.data && item.data.sunday_prep_bible); }
+  function bibleHtml(item, slide) {
+    return item && item.kind === 'bible' && slide && slide.html && slide.html.includes('al-bible') && window.AbundantBible ? slide.html : '';
+  }
+  function bibleStage(item, slide) {
+    const html = bibleHtml(item, slide);
+    return html ? window.AbundantBible.stage(html, { footer: false }) : null;
+  }
+
+  function setScreen(which, image, text, aspect, full, html) {
     const img = $(which + '-image');
     img.dataset.full = full && image ? full : '';
     if (image) {
@@ -611,7 +626,10 @@
       }
     } else img.removeAttribute('src');
     fitAspect(img, image ? aspect : null);
-    $(which + '-text').textContent = image ? '' : (text || '');
+    const box = $(which + '-text');
+    box.classList.toggle('staged', !image && !!html);
+    if (!image && html) box.replaceChildren(window.AbundantBible.stage(html, { footer: false }));
+    else box.textContent = image ? '' : (text || '');
   }
 
   // The small Projector box: a small picture of what the projector shows, made by OpenLP after the slide has
@@ -966,6 +984,16 @@
     el('span', { class: 'name', text: song.title }));
   }
 
+  function flowMenu(item, row) {
+    const items = [];
+    if (isOurBible(item) || item.kind === 'bible') {
+      items.push({ text: 'Edit Bible slides…', action: () => window.AbundantBible && window.AbundantBible.editItem(item.id) });
+    }
+    items.push({ text: 'Show now', action: () => goLive(item.id, 0) });
+    items.push({ text: 'Remove from the service', action: () => askRemove(item, row) });
+    return items;
+  }
+
   function rowMenu(row) {
     const live = state.service.find((i) => i.id === state.liveId);
     const items = [{ heading: row.title },
@@ -1286,7 +1314,8 @@
 
   state.token = store.get('al-token') || '';
   // For claude.js (the Ask Claude panel)
-  window.AbundantLife = { api, post, toast, state, el, store, refreshService: () => refreshService(),
+  $('live-edit').addEventListener('click', () => { if (state.live && window.AbundantBible) window.AbundantBible.editItem(state.live.id); });
+  window.AbundantLife = { api, post, toast, state, el, store, refreshService: () => refreshService(), detail: (id) => detail(id),
     hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary() };
   start();
 })();

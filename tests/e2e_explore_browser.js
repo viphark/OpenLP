@@ -77,7 +77,7 @@ const check = (k, ok) => { found.checks[k] = ok === true; };
     const n = (lastLive.slides || []).length;
     for (let i = 0; i < n + 1 && !(await page.locator('#next').isDisabled()); i++) { await page.click('#next'); await wait(400); }
     const endLive = await json('/api/v2/controller/live-items');
-    check('end_of_service_shown', (await page.locator('#next').innerText()) === 'END OF SERVICE' && await page.locator('#next').isDisabled());
+    check('end_of_service_shown', (await page.locator('#next').innerText()) === 'NEXT' && await page.locator('#next').isDisabled());
     note('next_at_end_of_service', { item: endLive.title, next_label: await page.locator('#next').innerText(), disabled: await page.locator('#next').isDisabled(), toast: await page.locator('#toast').isVisible() ? await page.locator('#toast').innerText() : null });
 
     // ----- 4. remove the item that is live -----
@@ -91,7 +91,7 @@ const check = (k, ok) => { found.checks[k] = ok === true; };
     await wait(1500);
     note('after_removing_live_item', { live_in_openlp: (await json('/api/v2/controller/live-items')).title, live_title_on_screen: await page.locator('#live-title').innerText(), next_label: await page.locator('#next').innerText(), flow_has_live: await page.locator('#flow .flow-item.live').count() });
     check('removed_live_still_shown', found.notes.after_removing_live_item.live_title_on_screen === 'Way Maker');
-    check('removed_live_next_continues', found.notes.after_removing_live_item.next_label !== 'NEXT: ANNOUNCEMENTS');
+    check('removed_live_next_continues', found.notes.after_removing_live_item.next_label === 'NEXT');
     // go to the last slide, then NEXT should carry on with the item that followed the removed one
     const wm = await json('/api/v2/controller/live-items');
     for (let i = 0; i < (wm.slides || []).length; i++) { await page.click('#next'); await wait(350); }

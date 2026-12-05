@@ -389,6 +389,7 @@ def bible_phase():
         from openlp.core.common.registry import Registry
         make_test_bible('ESV', 'In the beginning was the test verse of')
         make_test_bible('KJV', 'Verily this be the test verse of')
+        make_test_bible('Khmer Standard Version', 'ព្រះបន្ទូលសាកល្បងរបស់')
         plugin = Registry().get('plugin_manager').get_plugin_by_name('bibles')
         plugin.manager.reload_bibles()
         plugin.media_item.reload_bibles()
@@ -407,6 +408,28 @@ def bible_done():
         result['bible'] = b
         result['bible_exit'] = browser['process'].returncode
         result['bible_failed'] = [k for k, v in b.get('checks', {}).items() if v is not True]
+        # OpenLP's own projector screen: our fonts are there and the passage fits the screen
+        display = Registry().get('live_controller').displays[0]
+        seen = display._run_javascript(
+            'JSON.stringify({fonts: !!document.getElementById("al-bible-fonts"), fit: !!window.__alBibleFit,'
+            ' inter: document.fonts.check("600 40px Inter"),'
+            ' bible: (function(){var b=document.querySelector(".slides .al-bible");'
+            ' return b ? [b.offsetHeight, b.parentElement.clientHeight,'
+            ' getComputedStyle(b.querySelector(".al-km")).fontFamily] : null;})()})',
+            is_sync=True)
+        result['bible_screen'] = seen
+        try:
+            seen = json.loads(seen)
+            bible_screen_ok = seen['fonts'] and seen['fit'] and seen['inter'] and seen['bible'] and \
+                seen['bible'][0] <= seen['bible'][1] + 2 and 'Hanuman' in seen['bible'][2]
+        except Exception:
+            bible_screen_ok = False
+        theme = Registry().get('theme_manager').get_theme_data('Abundant Life Bible')
+        result['bible_theme'] = [theme.theme_name, theme.font_main_size, theme.font_main_name]
+        if not bible_screen_ok:
+            result['bible_failed'].append('projector_has_fonts_and_fit')
+        if theme.font_main_size != 70:
+            result['bible_failed'].append('bible_theme_size')
         if result['bible_exit'] or result['bible_failed'] or b.get('error') or b.get('page_errors'):
             finish(2)
             return

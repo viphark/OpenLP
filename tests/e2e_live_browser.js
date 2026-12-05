@@ -52,7 +52,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
 
     // Nothing live yet: a guide with a START button instead of an empty black LIVE box
     check('guide_when_idle', await waitFor(async () => await page.locator('#guide').isVisible() && !(await page.locator('.live-row').isVisible()), 'guide'));
-    check('next_names_first_item', (await page.locator('#next').innerText()).startsWith('NEXT: '));
+    check('next_plain_label', (await page.locator('#next').innerText()) === 'NEXT' && (await page.locator('#back').innerText()) === 'BACK');
     check('find_key_for_platform', ['⌘F', 'Ctrl F'].includes(await page.locator('.find-field kbd').innerText()));
     check('no_mac_wording', !(await page.content()).includes('Mac desktop'));
     await page.screenshot({ path: path.join(shotDir, 'live-idle.png') });
@@ -271,7 +271,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     const slides = await page.locator('#strip .tile').count();
     await page.locator('#strip .tile').nth(slides - 1).click();
     await waitFor(async () => (await liveSlide()).index === slides - 1, 'last slide');
-    check('next_label_names_item', await waitFor(async () => (await page.locator('#next').innerText()).startsWith('NEXT: '), 'next label'));
+    check('next_label_plain_at_end', (await page.locator('#next').innerText()) === 'NEXT' && (await page.locator('#back').innerText()) === 'BACK');
     await page.locator('#next').click();
     check('next_item', await waitFor(async () => (await liveSlide()).title === 'Goodness Of God' || await liveSlide(), 'next item'));
     await page.waitForTimeout(800);
