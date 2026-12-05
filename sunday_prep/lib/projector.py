@@ -594,6 +594,11 @@ def display_folder():
     return AppLocation.get_directory(AppLocation.AppDir) / 'core' / 'display' / 'html'
 
 
+def is_local_address(address):
+    """Only a projector page on this same computer may take over the projector (not a phone or iPad on the network)."""
+    return address in ('127.0.0.1', '::1', '::ffff:127.0.0.1')
+
+
 def add_routes(views, active):
     from flask import abort, jsonify, request, send_file
 
@@ -604,6 +609,10 @@ def add_routes(views, active):
             after = int(request.args.get('after', '0'))
         except ValueError:
             after = 0
+        if request.args.get('claim') == '1' and is_local_address(request.remote_addr):
+            # the Abundant Life Live desktop app draws the projector on this computer: hand it over (OpenLP takes
+            # its own window back by itself 3 seconds after the app stops asking)
+            _state['enabled'] = True
         return jsonify(poll_answer(after))
 
     @views.route('/projector/status')

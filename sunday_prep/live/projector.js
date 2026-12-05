@@ -8,6 +8,9 @@
   let busy = false;
   let videoId = null;
 
+  // ?claim=1: the Abundant Life Live desktop app's projector window. OpenLP hides its own projector while this page
+  // keeps asking (from the same computer), and shows it again if the page stops.
+  const CLAIM = new URLSearchParams(location.search).get('claim') === '1' ? '&claim=1' : '';
   const fileUrl = (url) => '/api/sunday-prep/file?u=' + encodeURIComponent(url);
 
   function loadFrame() {
@@ -66,7 +69,7 @@
     if (busy) return;
     busy = true;
     try {
-      const response = await fetch('/api/sunday-prep/projector/poll?after=' + seq, { cache: 'no-store' });
+      const response = await fetch('/api/sunday-prep/projector/poll?after=' + seq + CLAIM, { cache: 'no-store' });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json();
       if (data.reset) await loadFrame();

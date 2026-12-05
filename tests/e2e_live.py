@@ -484,7 +484,10 @@ def window_phase():
                     checks['window_reopens'] = window.isVisible() and 'ok' in (again.get('conn') or '')
                     result['window_failed'] = [k for k, v in checks.items() if v is not True]
                     window.close()
-                    finish(2 if result['window_failed'] else 0)
+                    if result['window_failed']:
+                        finish(2)
+                        return
+                    desktop_phase()
 
                 QtCore.QTimer.singleShot(6000, lambda: window.view.page().runJavaScript(probe, reopened))
                 return
@@ -496,6 +499,38 @@ def window_phase():
         finish(1)
 
 
+def desktop_phase():
+    """The desktop app (desktop/, Electron): its own Live window, projector and stage screen windows."""
+    if not (REPO / 'desktop' / 'node_modules' / 'electron').exists():
+        result['desktop'] = 'skipped: run npm install in desktop/'
+        finish(0)
+        return
+    from openlp.core.common.registry import Registry
+    from contrib.plugins.sunday_prep.lib import projector
+    projector.set_enabled(False)  # the app must switch it on by itself
+    live = Registry().get('live_controller')
+    result['desktop_opacity_before'] = live.displays[0].windowOpacity()
+    start_browser('e2e_desktop.js', 'desktop.json', then=desktop_done)
+
+
+def desktop_done():
+    from openlp.core.common.registry import Registry
+    out = browser['out']
+    result['desktop'] = json.loads(out.read_text()) if out.exists() else {'missing': True}
+    result['desktop_failed'] = [k for k, v in result['desktop'].get('checks', {}).items() if v is not True]
+    live = Registry().get('live_controller')
+
+    def later():
+        # the app has quit: OpenLP's own projector is back
+        result['desktop_opacity_after'] = live.displays[0].windowOpacity()
+        if result['desktop_opacity_after'] != 1.0:
+            result['desktop_failed'].append('openlp_projector_back_after_quit')
+        bad = result['desktop'].get('error') or result['desktop'].get('page_errors') or result['desktop_failed']
+        finish(2 if bad else 0)
+
+    QtCore.QTimer.singleShot(4500, later)
+
+
 sys.argv = ['openlp', '--portable', '--portable-path', str(work), '--no-error-form', '-l', 'debug']
 import openlp.core.app as openlp_app  # noqa: E402
 
@@ -504,7 +539,7 @@ _original_run = openlp_app.OpenLP.run
 
 def run_then_scenario(self, *args, **kwargs):
     QtCore.QTimer.singleShot(15000, scenario)
-    QtCore.QTimer.singleShot(300000, lambda: (result.setdefault('error', 'timed out'), finish(3)))
+    QtCore.QTimer.singleShot(420000, lambda: (result.setdefault('error', 'timed out'), finish(3)))
     return _original_run(self, *args, **kwargs)
 
 

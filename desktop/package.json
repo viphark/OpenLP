@@ -1,0 +1,48 @@
+{
+  "name": "abundant-life-live",
+  "productName": "Abundant Life Live",
+  "version": "0.1.0",
+  "description": "Abundant Life Live as its own app: the Live control screen, the projector and the stage screen, with OpenLP behind it.",
+  "main": "src/main.js",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "author": "Abundant Life",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/e2e_desktop.js",
+    "dist:mac": "electron-builder --mac zip --x64 --arm64",
+    "dist:win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "37.10.3",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "church.abundantlife.live",
+    "productName": "Abundant Life Live",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "identity": null,
+      "minimumSystemVersion": "11.0",
+      "artifactName": "Abundant-Life-Live-${version}-mac-${arch}.${ext}"
+    },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Abundant-Life-Live-Setup-${version}.${ext}"
+    },
+    "publish": null
+  }
+}

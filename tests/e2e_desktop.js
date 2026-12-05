@@ -1,0 +1,134 @@
+// The Abundant Life Live desktop app (desktop/), driven by Playwright against a running OpenLP (see e2e_live.py):
+// waiting screen → OpenLP address → Live screen → projector window on a display → stage screen window → quit.
+// node e2e_desktop.js <base url> <result.json> <screenshot folder>
+const { _electron: electron } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+
+const [base, outFile, shotDir] = process.argv.slice(2);
+const port = new URL(base).port;
+const desktop = path.resolve(__dirname, '..', 'desktop');
+const result = { checks: {}, notes: {}, page_errors: [] };
+const check = (name, value) => { result.checks[name] = value === true; if (value !== true) result.notes[name] = value; };
+
+(async () => {
+  const userData = path.join(shotDir, 'desktop-user-data');
+  fs.rmSync(userData, { recursive: true, force: true });
+  fs.mkdirSync(userData, { recursive: true });
+  // first run points at a port where nothing answers: the app must wait, then be told where OpenLP is
+  fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ port: 1 }));
+  const app = await electron.launch({
+    executablePath: path.join(desktop, 'node_modules', 'electron', 'dist', process.platform === 'darwin' ? 'Electron.app/Contents/MacOS/Electron' : 'electron'),
+    args: ['--no-sandbox', desktop],
+    env: { ...process.env, AL_USER_DATA: userData },
+  });
+  const waitFor = async (fn, what, ms = 10000) => {
+    const end = Date.now() + ms;
+    let last;
+    while (Date.now() < end) {
+      try { last = await fn(); if (last === true) return true; } catch (e) { last = String(e).slice(0, 200); }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return what + ': ' + JSON.stringify(last);
+  };
+  const windowWith = (part) => app.windows().find((w) => { try { return w.url().includes(part); } catch (e) { return false; } });
+  const status = async () => (await fetch(base.replace(/\/stage\/.*$/, '') + '/api/sunday-prep/projector/status')).json();
+  const clickMenu = (labels) => app.evaluate(({ Menu }, labels) => {
+    let items = Menu.getApplicationMenu().items;
+    let item = null;
+    for (const label of labels) {
+      item = typeof label === 'number' ? items.filter((i) => i.type !== 'separator')[label] : items.find((i) => i.label.replace('&', '') === label);
+      if (!item) return 'missing ' + label;
+      items = item.submenu ? item.submenu.items : [];
+    }
+    item.click();
+    return item.label;
+  }, labels);
+
+  try {
+    const live = await app.firstWindow();
+    live.on('pageerror', (e) => result.page_errors.push(String(e)));
+    check('waiting_screen', await waitFor(async () => (await live.locator('h1').innerText()) === 'Waiting for OpenLP', 'waiting'));
+    check('waiting_shows_address', await waitFor(async () => (await live.locator('#address').innerText()) === 'http://localhost:1', 'address'));
+    check('app_title', (await app.evaluate(({ app }) => app.getName())) === 'Abundant Life Live' || 'name');
+    check('waiting_page_has_bridge', await live.evaluate(() => !!(window.abundantLifeApp && window.abundantLifeApp.desktop)));
+    await live.screenshot({ path: path.join(shotDir, 'desktop-waiting.png') });
+
+    // ----- OpenLP address… : the settings window -----
+    await live.locator('#settings').click();
+    let settings = null;
+    await waitFor(async () => { settings = windowWith('settings.html'); return !!settings; }, 'settings window');
+    check('settings_window', !!settings);
+    await settings.waitForLoadState();
+    check('settings_filled', await waitFor(async () => (await settings.inputValue('#port')) === '1' && (await settings.inputValue('#host')) === 'localhost', 'filled'));
+    await settings.fill('#port', String(port));
+    await settings.locator('button[type=submit]').click();
+
+    // ----- the Live screen from OpenLP, in the app -----
+    check('live_loaded', await waitFor(async () => live.url().includes('/stage/abundant-life/'), 'live url', 15000));
+    await live.waitForLoadState();
+    check('openlp_page_gets_no_bridge', await live.evaluate(() => typeof window.abundantLifeApp === 'undefined'));
+    // OpenLP's remote password is on in this run: sign in like a volunteer would
+    if (await waitFor(async () => await live.locator('#login').isVisible(), 'login', 5000) === true) {
+      await live.fill('#login-user', 'desk');
+      await live.fill('#login-pass', 'pw-123');
+      await live.press('#login-pass', 'Enter');
+    }
+    check('live_connected', await waitFor(async () => (await live.locator('#conn').getAttribute('class')).includes('ok'), 'conn', 15000));
+    check('live_shows_service', await waitFor(async () => (await live.locator('#flow .flow-item').count()) > 0, 'flow'));
+    await live.screenshot({ path: path.join(shotDir, 'desktop-live.png') });
+
+    // ----- Screens → Projector → the display: the app draws the projector, OpenLP hides its own -----
+    const before = await status();
+    result.notes.status_before = before;
+    check('openlp_draws_before', before.in_charge === false || before);
+    result.notes.menu_projector = await clickMenu(['Screens', 'Projector', 1]);
+    let projector = null;
+    check('projector_window', await waitFor(async () => { projector = windowWith('projector.html?claim=1'); return !!projector; }, 'projector window'));
+    if (projector) {
+      projector.on('pageerror', (e) => result.page_errors.push('projector: ' + String(e)));
+      check('projector_in_charge', await waitFor(async () => (await status()).in_charge === true, 'in charge'));
+      check('projector_draws', await waitFor(async () => {
+        const frame = projector.frame({ url: /projector-display\.html/ });
+        return !!frame && await frame.evaluate(() => !!document.querySelector('.slides section'));
+      }, 'drawn'));
+      const fills = await app.evaluate(({ BrowserWindow, screen }) => {
+        const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('projector.html'));
+        const d = screen.getPrimaryDisplay().bounds;
+        const b = w.getBounds();
+        return { frameless: !w.isMenuBarVisible(), onTop: w.isAlwaysOnTop(), bounds: b, display: d };
+      });
+      result.notes.projector_window = fills;
+      // (a bare X server with no window manager, as in this test, leaves every window 1 pixel short)
+      check('projector_covers_display', fills.onTop && fills.frameless && fills.bounds.x === fills.display.x && fills.bounds.y === fills.display.y
+        && fills.bounds.width >= fills.display.width - 1 && fills.bounds.height >= fills.display.height - 1 || fills);
+      await projector.screenshot({ path: path.join(shotDir, 'desktop-projector.png') });
+    }
+
+    // ----- Screens → Stage screen on the same display: the projector moves off it (one window per display) -----
+    result.notes.menu_stage = await clickMenu(['Screens', 'Stage screen', 1]);
+    let stage = null;
+    check('stage_window', await waitFor(async () => { stage = windowWith('confidence.html'); return !!stage; }, 'stage window'));
+    check('projector_closed_for_stage', await waitFor(async () => !windowWith('projector.html'), 'projector closed'));
+    check('openlp_takes_projector_back', await waitFor(async () => (await status()).in_charge === false, 'back', 8000));
+    if (stage) {
+      await stage.waitForLoadState();
+      await stage.waitForTimeout(1500);
+      await stage.screenshot({ path: path.join(shotDir, 'desktop-stage.png') });
+    }
+    await clickMenu(['Screens', 'Turn projector and stage screen off']);
+    check('all_off', await waitFor(async () => !windowWith('confidence.html') && !windowWith('projector.html'), 'off'));
+
+    // ----- zoom remembered; settings written to disk -----
+    await clickMenu(['View', 'Bigger']);
+    await new Promise((r) => setTimeout(r, 600));
+    const saved = JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8'));
+    result.notes.saved = saved;
+    check('settings_saved', String(saved.port) === String(port) && saved.zoom === 1.1 && saved.projectorDisplay === null && !!saved.liveBounds || saved);
+  } catch (e) {
+    result.error = String(e && e.stack || e);
+  }
+  fs.writeFileSync(outFile, JSON.stringify(result, null, 2));
+  await app.close().catch(() => {});
+  process.exit(result.error ? 1 : 0);
+})();

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'">
+  <title>Abundant Life Live</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="waiting">
+  <main>
+    <img class="logo" src="logo.png" alt="">
+    <h1>Waiting for OpenLP</h1>
+    <p id="message">Abundant Life Live works with OpenLP on this computer. Open OpenLP and this screen will carry on by itself.</p>
+    <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="buttons">
+      <button id="start" class="primary" hidden>Start OpenLP</button>
+      <button id="retry">Try again</button>
+      <button id="settings">OpenLP address…</button>
+    </div>
+    <p class="small">Looking for OpenLP at <b id="address">…</b>. In OpenLP, <i>Settings → Remote</i> must be switched on with the same port.</p>
+  </main>
+  <script src="waiting.js"></script>
+</body>
+</html>

@@ -28,6 +28,17 @@ Open Abundant Life Live**. No browser and no password needed; it closes when Ope
 - Page looks stuck? Click in it and press **⌘R** (Windows: **Ctrl+R**) to reload. **⌘+** / **⌘−** zoom in and out, **⌘0** back to normal.
 - On an iPad or another computer: **Tools → Sunday Prep → Open Abundant Life Live in a browser** opens it in Chrome; use the same address there.
 
+### The Abundant Life Live app (trial)
+
+A separate **Abundant Life Live** app (in Applications, or the Start menu on Windows) does the same, plus it can draw
+the projector and the stage screen itself. OpenLP must be open too; the app waits for it and has a **Start OpenLP**
+button.
+
+- **Screens → Projector →** pick the projector. The app shows the slides there; OpenLP's own projector steps aside.
+- **Screens → Stage screen →** pick the stage TV for words now and next.
+- Anything odd during a service: **Screens → Turn projector and stage screen off** (**⌘⇧P**, Windows **Ctrl+Shift+P**)
+  and OpenLP shows the projector again. Quitting the app does the same within 3 seconds.
+
 | Do | What happens |
 |---|---|
 | Click an item in **Service flow** | Puts it on the projector |
