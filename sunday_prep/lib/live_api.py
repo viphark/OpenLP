@@ -697,6 +697,127 @@ def slide_file(item_id, index):
     return path
 
 
+# ----- pictures at the size the page shows them ----------------------------------------------------------------
+# Full-size files can be 4000-pixel photos: decoding those on every slide change makes the Live screen lag on an
+# older Mac. The page asks for the width it needs; the picture is made once, kept in memory, and sent as a JPEG.
+PICTURE_WIDTHS = (240, 480, 960, 1920)
+_pictures = {}
+_PICTURES_KEPT = 160
+
+
+def _qt_gui():
+    if 'PySide6' in sys.modules:
+        from PySide6 import QtGui
+    else:
+        from PyQt5 import QtGui
+    return QtGui
+
+
+def _jpeg(image, quality=85):
+    """QImage -> JPEG bytes, see-through parts on black (as on the projector)."""
+    QtGui = _qt_gui()
+    if image.hasAlphaChannel():
+        flat = QtGui.QImage(image.size(), QtGui.QImage.Format_RGB32)
+        flat.fill(QtCore.Qt.black)
+        painter = QtGui.QPainter(flat)
+        painter.drawImage(0, 0, image)
+        painter.end()
+        image = flat
+    data = QtCore.QByteArray()
+    buffer = QtCore.QBuffer(data)
+    buffer.open(QtCore.QIODevice.WriteOnly)
+    image.save(buffer, 'JPEG', quality)
+    buffer.close()
+    return bytes(data)
+
+
+def picture_width(asked):
+    """The smallest of PICTURE_WIDTHS that is at least what the page asked for (None: the original file)."""
+    try:
+        asked = int(asked)
+    except (TypeError, ValueError):
+        return None
+    if asked <= 0:
+        return None
+    return next((w for w in PICTURE_WIDTHS if w >= asked), PICTURE_WIDTHS[-1])
+
+
+def sized_picture(path, width):
+    """JPEG bytes of the picture at most width pixels wide (never made bigger), or None if it can't be read.
+    Safe on the web server's thread: QImage needs no screen."""
+    path = Path(path)
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    key = (str(path), stamp, width)
+    if key in _pictures:
+        return _pictures[key]
+    QtGui = _qt_gui()
+    reader = QtGui.QImageReader(str(path))
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if size.isValid() and size.width() > width:
+        reader.setScaledSize(QtCore.QSize(width, max(1, round(size.height() * width / size.width()))))
+    image = reader.read()
+    if image.isNull():
+        return None
+    if image.width() > width:
+        image = image.scaledToWidth(width, QtCore.Qt.SmoothTransformation)
+    data = _jpeg(image)
+    if len(_pictures) >= _PICTURES_KEPT:
+        _pictures.pop(next(iter(_pictures)))
+    _pictures[key] = data
+    return data
+
+
+def picture_response(path, asked_width):
+    """The original file, or a smaller JPEG when the page asked for a width."""
+    from flask import Response, send_file
+    width = picture_width(asked_width)
+    if width is not None:
+        data = sized_picture(path, width)
+        if data is not None:
+            response = Response(data, mimetype='image/jpeg')
+            response.headers['Cache-Control'] = 'private, max-age=300'
+            return response
+    return send_file(str(path), mimetype=SLIDE_TYPES[Path(path).suffix.lower()], max_age=300)
+
+
+_preview = {'key': None, 'data': None}
+
+
+def projector_preview(width=480):
+    """A small JPEG of what the projector shows now, made on OpenLP's main thread (call it through on_main).
+
+    OpenLP's own /api/v2/core/live-image takes a full-size screenshot from the web server's thread, which is slow
+    on an older Mac and not safe there (macOS window code belongs on the main thread)."""
+    live = _registry().get('live_controller')
+    try:
+        loaded = live.is_slide_loaded()
+    except Exception:
+        loaded = True
+    key = (getattr(live, 'slide_count', None), str(getattr(live, 'current_hide_mode', None)),
+           id(getattr(live, 'service_item', None)))
+    if not loaded:
+        return 'wait'  # the slide is still changing (transition): ask again in a moment
+    if _preview['key'] == key and _preview['data']:
+        return _preview['data']
+    try:
+        pixmap = live._capture_maindisplay()
+    except Exception:
+        log.debug('Sunday Prep Live: no projector picture', exc_info=True)
+        return None
+    if pixmap is None or pixmap.isNull():
+        return None
+    image = pixmap.toImage()
+    if image.width() > width:
+        image = image.scaledToWidth(width, QtCore.Qt.SmoothTransformation)
+    data = _jpeg(image, 80)
+    _preview.update(key=key, data=data)
+    return data
+
+
 # ----- the Bible window: versions, books, chapters, and passages with their own slide settings ------------------
 
 _bible_books = {}
@@ -933,8 +1054,19 @@ def _blueprint():
         path = on_main(lambda: slide_file(item_id, index))
         if path is None:
             abort(404)
-        from flask import send_file
-        response = send_file(str(path), mimetype=SLIDE_TYPES[path.suffix.lower()], max_age=300)
+        return picture_response(path, request.args.get('w'))
+
+    @views.route('/projector-preview')
+    def projector_preview_route():
+        # what the projector shows now, small, for the Live screen's Projector box
+        active()
+        data = on_main(projector_preview)
+        if data == 'wait':
+            return Response(status=202)
+        if data is None:
+            return Response(status=204)
+        response = Response(data, mimetype='image/jpeg')
+        response.headers['Cache-Control'] = 'no-store'
         return response
 
     @views.route('/bible/versions')
@@ -997,8 +1129,7 @@ def _blueprint():
         _, images = on_main(preroll_images)
         if index < 0 or index >= len(images) or images[index].suffix.lower() not in SLIDE_TYPES:
             abort(404)
-        from flask import send_file
-        return send_file(str(images[index]), mimetype=SLIDE_TYPES[images[index].suffix.lower()], max_age=300)
+        return picture_response(images[index], request.args.get('w'))
 
     @views.route('/preroll/start', methods=['POST'])
     @login_required

@@ -28,6 +28,7 @@ from openlp.core.common.settings import Settings  # noqa: E402
 from openlp.core.version import get_version  # noqa: E402
 
 PORT, WS_PORT, CLAUDE_PORT = 14316, 14317, 14399
+os.environ['SUNDAY_PREP_DISPLAY_GUARD'] = '1'  # the Mac's screen guard, here too
 os.environ['SUNDAY_PREP_CLAUDE_URL'] = f'http://127.0.0.1:{CLAUDE_PORT}/v1/messages'  # stand-in for the Claude API
 shutil.rmtree(work, ignore_errors=True)
 data = work / 'Data'
@@ -173,6 +174,10 @@ def scenario():
         plugin = registry.get('sunday_prep_plugin')
         result['stage_files'] = sorted(p.name for p in live_api.stage_folder().iterdir())
         result['url'] = live_api.url('127.0.0.1')
+        # OpenLP rebuilds its screens when a display connects or drops out: the new one loads with the screen guard
+        from contrib.plugins.sunday_prep.lib import display_guard
+        result['display_guard'] = display_guard._state['installed']
+        registry.get('live_controller').setup_displays()
 
         sm.new_file()
         for name in ('Welcome to Sunday', 'Tithes & Offerings', 'Communion', 'Welcome to Sunday'):
@@ -189,6 +194,11 @@ def scenario():
 
 def prepare(sm, plugin, live_api):
     try:
+        from openlp.core.common.registry import Registry
+        display = Registry().get('live_controller').displays[0]
+        result['screen_reloaded'] = bool(display._is_initialised)
+        if not (result['display_guard'] and result['screen_reloaded']):
+            finish(5)
         plugin.on_prepare()  # announcements loop, sermon, giving loop, and imports the two new songs
         from openlp.core.common.registry import Registry
         songs = Registry().get('plugin_manager').get_plugin_by_name('songs').media_item

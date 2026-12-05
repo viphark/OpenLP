@@ -28,6 +28,13 @@ else:
 
 log = logging.getLogger(__name__)
 
+# Before OpenLP makes its screens: on the Mac, a screen loading must not spin a nested event loop (see display_guard)
+try:
+    from .lib import display_guard
+    display_guard.install()
+except Exception:
+    log.exception('Sunday Prep: screen guard')
+
 __version__ = '2.0.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
@@ -199,8 +206,8 @@ class SundayPrepPlugin(Plugin):
         self._install_live_screen()
         self._install_projector()
         if self.settings.value(LIVE_AT_START_KEY):
-            # after OpenLP's main window and web server are up; the window retries until the page loads
-            QtCore.QTimer.singleShot(2500, lambda: self.is_active() and self._open_live_window(quiet=True))
+            # once OpenLP's screens have loaded; shown behind OpenLP, without taking the focus at start-up
+            self.when_screens_ready(lambda: self.is_active() and self._open_live_window(quiet=True, activate=False))
 
     def finalise(self):
         if self.menu:
@@ -318,12 +325,34 @@ class SundayPrepPlugin(Plugin):
             return False
         return True
 
-    def _open_live_window(self, quiet=False):
+    def when_screens_ready(self, fn, started=None):
+        """
+        Run fn once OpenLP's screens have finished loading and no dialog is open (at least 2.5 s after start-up).
+        Opening windows or dialogs while OpenLP is still loading its screens is what crashes it on the Mac.
+        """
+        import time
+        now = time.monotonic()
+        started = started or now
+        if now - started < 30:
+            busy = now - started < 2.5 or QtWidgets.QApplication.activeModalWidget() is not None
+            try:
+                displays = list(getattr(self.live_controller, 'displays', None) or [])
+                busy = busy or any(not getattr(d, '_is_initialised', True) for d in displays)
+                renderer = self.renderer
+                busy = busy or (renderer is not None and not getattr(renderer, '_is_initialised', True))
+            except Exception:
+                pass
+            if busy:
+                QtCore.QTimer.singleShot(500, lambda: self.when_screens_ready(fn, started))
+                return
+        QtCore.QTimer.singleShot(1000, fn)
+
+    def _open_live_window(self, quiet=False, activate=True):
         if not self._live_screen_ready(quiet):
             return
         try:
             from .lib import live_window
-            live_window.open_window()
+            live_window.open_window(activate=activate)
         except Exception:
             # no web engine in this OpenLP: fall back to the browser
             log.exception('Sunday Prep: Live window not available')
@@ -353,7 +382,7 @@ class SundayPrepPlugin(Plugin):
             log.exception('Sunday Prep: Chrome projector not available')
             return
         if self.settings.value(PROJECTOR_KEY):
-            QtCore.QTimer.singleShot(3000, self._start_projector)
+            self.when_screens_ready(self._start_projector)
 
     def _projector_profile(self):
         from openlp.core.common.applocation import AppLocation
@@ -505,7 +534,7 @@ class SundayPrepPlugin(Plugin):
             load_file._sunday_prep = True
             sm.load_file = load_file
         # A service OpenLP opened before Sunday Prep was ready
-        QtCore.QTimer.singleShot(3000, lambda: self._loads == 0 and self._on_service_loaded())
+        self.when_screens_ready(lambda: self._loads == 0 and self._on_service_loaded())
 
     def _on_service_loaded(self):
         from .lib.autorun import service_label
@@ -513,7 +542,8 @@ class SundayPrepPlugin(Plugin):
             return
         path = self.service_manager.file_name()
         if path and service_label(path) and self.service_manager.service_items:
-            QtCore.QTimer.singleShot(300, lambda: self.auto_prepare(path))
+            # (OpenLP may open the last service while it is still loading its screens at start-up)
+            self.when_screens_ready(lambda: self.auto_prepare(path))
 
     def auto_prepare(self, template):
         """Prepare the template that was just opened, then save it as this week's service next to it."""

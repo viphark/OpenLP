@@ -354,7 +354,7 @@
     grid.classList.toggle('many', data.slides.length > 6);
     data.slides.forEach((slide, index) => {
       grid.append(el('button', { class: 'tile', 'data-index': index, title: 'Show this slide', onclick: () => goLive(item.id, index) },
-        el('div', { class: 'thumb' }, slideImg(slide, data.aspect) || slideText(slide).slice(0, 40)),
+        el('div', { class: 'thumb' }, sizedImg(data, index, 480, data.aspect) || slideImg(slide, data.aspect) || slideText(slide).slice(0, 40)),
         el('span', { class: 'cap', text: prerollName(slide, index, item) })));
     });
     markPreroll();
@@ -384,7 +384,7 @@
     data.files.forEach((file, index) => {
       grid.append(el('button', { class: 'tile', 'data-index': index, title: 'Add the announcement loop to the top of the service and start it here',
         onclick: () => startFolderPreroll(index) },
-      el('div', { class: 'thumb' }, el('img', { src: API + '/api/sunday-prep/preroll/' + index + '?v=' + file.version, alt: '', loading: 'lazy' })),
+      el('div', { class: 'thumb' }, el('img', { src: API + '/api/sunday-prep/preroll/' + index + '?v=' + file.version + '&w=480', alt: '', loading: 'lazy', decoding: 'async' })),
       el('span', { class: 'cap', text: /^\d+[\s._-]/.test(file.name) ? file.name : (index + 1) + ' ' + file.name })));
     });
   }
@@ -505,17 +505,24 @@
     const tag = current ? tagInfo(live.kind === 'song' ? current.tag : '').name : '';
     $('live-pos').textContent = slides.length ? [tag, 'slide ' + (index + 1) + ' of ' + slides.length].filter(Boolean).join(' · ') : '';
 
-    // strip of every slide in the item
+    // strip of every slide in the item: built once per item; a slide change only moves the live/next marks
+    // (rebuilding every tile and picture on each slide change made the page lag on older Macs)
     const strip = $('strip');
-    strip.replaceChildren();
-    slides.forEach((slide, i) => {
-      const info = tagInfo(live.kind === 'song' ? slide.tag : '');
-      strip.append(el('button', { class: 'tile' + (i === index ? ' live' : '') + (i === index + 1 ? ' next' : ''), role: 'listitem',
-        title: 'Show this slide', onclick: () => goLive(live.id, i) },
-      el('div', { class: 'thumb' }, slideImg(slide, live.aspect) || slideText(slide).slice(0, 80)),
-      el('span', { class: 'cap' }, info.name ? el('i', { style: 'background:' + info.colour }) : null, info.name || String(i + 1))));
+    if (state.stripFor !== live || strip.childElementCount !== slides.length) {
+      state.stripFor = live;
+      strip.replaceChildren();
+      slides.forEach((slide, i) => {
+        const info = tagInfo(live.kind === 'song' ? slide.tag : '');
+        strip.append(el('button', { class: 'tile', role: 'listitem', title: 'Show this slide', onclick: () => goLive(live.id, i) },
+          el('div', { class: 'thumb' }, sizedImg(live, i, 480, live.aspect) || slideImg(slide, live.aspect) || slideText(slide).slice(0, 80)),
+          el('span', { class: 'cap' }, info.name ? el('i', { style: 'background:' + info.colour }) : null, info.name || String(i + 1))));
+      });
+    }
+    Array.from(strip.children).forEach((tile, i) => {
+      tile.classList.toggle('live', i === index);
+      tile.classList.toggle('next', i === index + 1);
     });
-    const liveTile = strip.querySelector('.tile.live');
+    const liveTile = strip.children[index];
     if (liveTile) liveTile.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
     // big live slide: the slide's own words or picture (the small Projector preview shows the real output)
@@ -538,6 +545,8 @@
     $('back').textContent = index === 0 && preceding ? 'BACK: ' + cleanTitle(preceding.title).toUpperCase() : 'BACK';
     $('back').title = $('back').textContent;
     $('next').title = $('next').textContent;
+    // the slide after next, ready before it is needed
+    if (slides[index + 2] && fullSlide(live, index + 2)) new Image().src = fullSlide(live, index + 2);
     if (atEnd && following) {
       nextLabel = 'Next item · ' + cleanTitle(following.title);
       const data = await detail(following.id);
@@ -575,11 +584,18 @@
     return slide.img ? fitAspect(el('img', { src: slide.img, alt: '' }), aspect) : null;
   }
 
-  // OpenLP's API only gives thumbnails (88px tall for pictures and PDF pages): fetch the slide's full-size picture
-  // for the big screens, showing the thumbnail until it has arrived
-  function fullSlide(item, index) {
+  // OpenLP's API only gives thumbnails (88px tall for pictures and PDF pages): fetch the slide's own picture
+  // for the big screens, showing the thumbnail until it has arrived. OpenLP sends it at the width asked for
+  // (1920 for the big screens), so a 4000-pixel photo doesn't have to be decoded on every slide change.
+  function slideUrl(item, index, width) {
     return item && item.id != null && index >= 0 && (item.kind === 'images' || item.kind === 'presentation')
-      ? API + '/api/sunday-prep/slide/' + encodeURIComponent(item.id) + '/' + index : '';
+      ? API + '/api/sunday-prep/slide/' + encodeURIComponent(item.id) + '/' + index + '?w=' + width : '';
+  }
+  function fullSlide(item, index) { return slideUrl(item, index, 1920); }
+  // a sharp tile picture (pictures and PDF pages); null for songs and other words
+  function sizedImg(item, index, width, aspect) {
+    const src = item && item.slides && item.slides[index] && item.slides[index].img ? slideUrl(item, index, width) : '';
+    return src ? fitAspect(el('img', { src, alt: '', loading: 'lazy', decoding: 'async' }), aspect) : null;
   }
 
   function setScreen(which, image, text, aspect, full) {
@@ -598,16 +614,30 @@
     $(which + '-text').textContent = image ? '' : (text || '');
   }
 
-  async function refreshLiveImage() {
+  // The small Projector box: a small picture of what the projector shows, made by OpenLP after the slide has
+  // settled. One at a time, and not for every step when someone clicks through slides quickly.
+  function refreshLiveImage(delay = 600, tries = 0) {
     clearTimeout(refreshLiveImage.timer);
     refreshLiveImage.timer = setTimeout(async () => {
-      const seq = ++state.imageSeq;
+      if (state.previewLoading) { state.previewAgain = true; return; }
+      state.previewLoading = true;
+      state.previewAgain = false;
+      let retry = false;
       try {
-        const data = await api('/api/v2/core/live-image');
-        if (seq !== state.imageSeq || !data || !data.binary_image) return;
-        $('proj-image').src = data.binary_image;
-      } catch (e) { /* keep the last picture */ }
-    }, 300);
+        const response = await fetch(API + '/api/sunday-prep/projector-preview?n=' + (++state.imageSeq), { cache: 'no-store' });
+        if (response.status === 202) retry = tries < 12;  // the slide is still changing
+        else if (response.status === 200) {
+          const url = URL.createObjectURL(await response.blob());
+          const img = $('proj-image');
+          if (img.dataset.blob) URL.revokeObjectURL(img.dataset.blob);
+          img.dataset.blob = url;
+          img.src = url;
+        }
+      } catch (e) { /* OpenLP busy: keep the last picture */ }
+      state.previewLoading = false;
+      if (state.previewAgain) refreshLiveImage();
+      else if (retry) refreshLiveImage(400, tries + 1);
+    }, delay);
   }
 
   // ----- actions -------------------------------------------------------------------------------------------------

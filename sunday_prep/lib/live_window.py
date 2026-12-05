@@ -112,12 +112,20 @@ class LiveWindow(QtWidgets.QMainWindow):
         script.setSourceCode(f'try {{ localStorage.setItem("al-token", {json.dumps(str(token))}); }} catch (e) {{}}')
         scripts.insert(script)
 
-    def open(self):
+    def open(self, activate=True):
         self._sign_in_script()
         address = QtCore.QUrl(live_api.url())
         if self._stopped or self.view.url() != address:
             self._stopped = False
             self.view.load(address)
+        if not activate:
+            # at start-up: show it without taking the focus from OpenLP (switching the active window while OpenLP
+            # is busy is what crashes it on the Mac)
+            if not self.isVisible():
+                self.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, True)
+                self.show()
+                self.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, False)
+            return
         if self.isMinimized():
             self.showNormal()
         self.show()
@@ -170,11 +178,11 @@ class LiveWindow(QtWidgets.QMainWindow):
         super().closeEvent(event)
 
 
-def open_window():
-    """Show the Live window (making it the first time), in front of everything else."""
+def open_window(activate=True):
+    """Show the Live window (making it the first time), in front of everything else unless activate is False."""
     if _window['it'] is None:
         _window['it'] = LiveWindow()
-    _window['it'].open()
+    _window['it'].open(activate)
     return _window['it']
 
 

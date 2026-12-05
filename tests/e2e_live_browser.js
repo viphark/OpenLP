@@ -73,11 +73,19 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('strip', await waitFor(async () => (await page.locator('#strip .tile').count()) >= 4, 'strip'));
     check('section_label', (await page.locator('#live-section').innerText()) === 'WORSHIP' || await page.locator('#live-section').innerText());
     check('live_text', await waitFor(async () => (await page.locator('#live-text').innerText()).length > 5, 'live text'));
-    check('projector_preview', await waitFor(async () => ((await page.locator('#proj-image').getAttribute('src')) || '').startsWith('data:image'), 'projector preview'));
+    // the small Projector box: OpenLP's picture of the projector, small, made on its main thread
+    check('projector_preview', await waitFor(async () => ((await page.locator('#proj-image').getAttribute('src')) || '').startsWith('blob:')
+      && await page.locator('#proj-image').evaluate((i) => i.complete && i.naturalWidth > 0 && i.naturalWidth <= 480), 'projector preview'));
+    // a slide change moves the marks in the strip without rebuilding it
+    await page.evaluate(() => { document.querySelector('#strip .tile').dataset.kept = '1'; });
 
     // NEXT button, arrow key, clicking a slide in the strip
     await page.locator('#next').click();
     check('next_button', await waitFor(async () => (await liveSlide()).index === 1, 'next'));
+    check('strip_kept_on_slide_change', await waitFor(async () => await page.evaluate(() => {
+      const tiles = document.querySelectorAll('#strip .tile');
+      return tiles[0].dataset.kept === '1' && tiles[1].classList.contains('live') && !tiles[0].classList.contains('live');
+    }), 'strip kept'));
     check('next_on_screen', await waitFor(async () => (await page.locator('#live-pos').innerText()).includes('slide 2 of'), 'pos'));
     await page.keyboard.press('ArrowRight');
     check('arrow_key', await waitFor(async () => (await liveSlide()).index === 2, 'arrow'));
@@ -95,10 +103,14 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     const sizes = await page.evaluate(async (id) => {
       const load = (src) => new Promise((done) => { const i = new Image(); i.onload = () => done([i.naturalWidth, i.naturalHeight]); i.onerror = () => done(null); i.src = src; });
       const item = await (await fetch('/api/sunday-prep/item/' + id)).json();
-      return { thumb: await load(item.slides[0].img), full: await load('/api/sunday-prep/slide/' + id + '/0'), missing: await load('/api/sunday-prep/slide/' + id + '/99') };
+      return { thumb: await load(item.slides[0].img), full: await load('/api/sunday-prep/slide/' + id + '/0'), missing: await load('/api/sunday-prep/slide/' + id + '/99'),
+        small: await load('/api/sunday-prep/slide/' + id + '/0?w=200'), big: await load('/api/sunday-prep/slide/' + id + '/0?w=1920') };
     }, pictures.id);
     result.notes.slide_sizes = sizes;
     check('full_size_slide', !!sizes.full && !!sizes.thumb && sizes.full[1] > sizes.thumb[1] && sizes.missing === null || sizes);
+    // asked for a width: no wider than that (240 is the smallest size made), never bigger than the picture itself
+    check('sized_slide', !!sizes.small && sizes.small[0] === Math.min(240, sizes.full[0]) && !!sizes.big && sizes.big[0] === Math.min(1920, sizes.full[0]) || sizes);
+    check('preroll_tiles_sharp', await page.evaluate(() => Array.from(document.querySelectorAll('#preroll-grid .tile img')).every((i) => i.src.includes('w=480'))));
     await page.screenshot({ path: path.join(shotDir, 'live-song.png') });
 
     // Blank to black and back
@@ -113,6 +125,14 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('#preroll-grid .tile').nth(1).click();
     check('preroll_live', await waitFor(async () => { const l = await liveSlide(); return (l.title.includes('Announcements') && l.index === 1) || l; }, 'preroll'));
     check('preroll_marked', await waitFor(async () => (await page.locator('#preroll-grid .tile.live').count()) === 1, 'preroll mark'));
+    // the Projector box catches up with what is on screen (the purple Youth camp picture), not the song before it
+    check('projector_preview_current', await waitFor(async () => page.locator('#proj-image').evaluate((i) => {
+      if (!i.complete || !i.naturalWidth) return false;
+      const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+      const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+      const [r, gr, b] = g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+      return r > gr + 30 && b > gr + 30;
+    }), 'preview current', 8000));
     await page.screenshot({ path: path.join(shotDir, 'live-preroll.png') });
 
     // no pre-roll in the service: the section stays, showing the Sunday folder's announcement pictures;
@@ -124,7 +144,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('preroll_stays', await waitFor(async () => await page.locator('#preroll').isVisible()
       && (await page.locator('#preroll-chip').innerText()) === 'Not in the service'
       && (await page.locator('#preroll-grid .tile').count()) === 4, 'folder preroll'));
-    check('preroll_folder_pictures', await waitFor(async () => await page.locator('#preroll-grid .tile img').nth(0).evaluate((i) => i.complete && i.naturalWidth > 0), 'folder picture'));
+    check('preroll_folder_pictures', await waitFor(async () => await page.locator('#preroll-grid .tile img').nth(0).evaluate((i) => i.complete && i.naturalWidth > 0 && i.src.includes('w=480')), 'folder picture'));
     await page.screenshot({ path: path.join(shotDir, 'live-preroll-folder.png') });
     await page.locator('#preroll-grid .tile').nth(2).click();
     check('preroll_started_from_folder', await waitFor(async () => {
