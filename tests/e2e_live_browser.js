@@ -33,6 +33,18 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.goto(url);
     check('flow_loaded', await waitFor(async () => (await page.locator('#flow .flow-item').count()) >= 8, 'flow items'));
     result.notes.flow = await page.locator('#flow').innerText();
+    // ready to be its own app (Safari: File → Add to Dock; Chrome/Edge: Install): name, icon and start page
+    result.notes.app = await page.evaluate(async () => {
+      const link = document.querySelector('link[rel="manifest"]');
+      const manifest = await (await fetch(link.href)).json();
+      const icons = await Promise.all([...manifest.icons.map((i) => new URL(i.src, link.href).href),
+        new URL(document.querySelector('link[rel="apple-touch-icon"]').getAttribute('href'), location.href).href]
+        .map(async (src) => { const r = await fetch(src); return r.ok && (r.headers.get('content-type') || '').startsWith('image/png'); }));
+      return { name: manifest.name, display: manifest.display, start: new URL(manifest.start_url, link.href).pathname,
+        here: location.pathname, icons };
+    });
+    check('installable_app', result.notes.app.name === 'Abundant Life Live' && result.notes.app.display === 'standalone'
+      && result.notes.app.start === result.notes.app.here && result.notes.app.icons.every(Boolean) || result.notes.app);
     check('connected', await waitFor(async () => (await page.locator('#conn').getAttribute('class')).includes('ok') && (await page.locator('#conn').innerText()).startsWith('Projector'), 'conn'));
     const heads = await page.locator('#flow .flow-head').allInnerTexts();
     check('sections', ['PRE-SERVICE', 'WORSHIP', 'GIVING & COMMUNION', 'MESSAGE'].every((h) => heads.includes(h)) || heads);
