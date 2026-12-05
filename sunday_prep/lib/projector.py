@@ -334,9 +334,13 @@ def tick():
         _update_video(position=int(getattr(info, 'timer', 0) or 0), at=time.time())
 
 
-def poll_answer(after):
-    """What the Chrome projector page gets each time it asks."""
-    note_poll()
+def poll_answer(after, watching=False):
+    """
+    What the Chrome projector page gets each time it asks. ``watching``: a copy on the Live screen that only shows
+    what the projector shows; it never counts as a projector, so OpenLP keeps its own window.
+    """
+    if not watching:
+        note_poll()
     if after <= 0:
         seq, scripts = snapshot()
         reset = True
@@ -575,6 +579,18 @@ def is_enabled():
     return _state['enabled']
 
 
+def projector_size():
+    """(width, height) the projector draws at, so a copy can lay the words out exactly the same."""
+    try:
+        from openlp.core.display.screens import ScreenList
+        geometry = ScreenList().current.display_geometry
+        if geometry.width() > 0 and geometry.height() > 0:
+            return geometry.width(), geometry.height()
+    except Exception:
+        pass
+    return 1920, 1080
+
+
 def status():
     live = _state['live']
     display = {}
@@ -584,7 +600,7 @@ def status():
         except Exception:
             display[key] = False
     return {'enabled': _state['enabled'], 'chrome_connected': chrome_alive(), 'in_charge': chrome_in_charge(),
-            'external': _state['external'], 'display': display}
+            'external': _state['external'], 'display': display, 'size': list(projector_size())}
 
 
 # ----- web endpoints (added to the Live screen's blueprint) --------------------------------------------------------
@@ -613,7 +629,7 @@ def add_routes(views, active):
             # the Abundant Life Live desktop app draws the projector on this computer: hand it over (OpenLP takes
             # its own window back by itself 3 seconds after the app stops asking)
             _state['enabled'] = True
-        return jsonify(poll_answer(after))
+        return jsonify(poll_answer(after, watching=request.args.get('watch') == '1'))
 
     @views.route('/projector/status')
     def projector_status():

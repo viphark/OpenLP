@@ -93,6 +93,22 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('back_button', await waitFor(async () => (await liveSlide()).index === 1, 'back'));
     await page.locator('#strip .tile').nth(3).click();
     check('strip_click', await waitFor(async () => (await liveSlide()).index === 3, 'strip click'));
+    // the big Live screen is a copy of the projector itself (OpenLP's own drawing, theme fonts and all)
+    const mirrorText = async () => {
+      const f = page.frames().find((fr) => /projector-display\.html/.test(fr.url()));
+      if (!f) return '(no mirror frame)';
+      return f.evaluate(() => { const s = document.querySelector('.slides section.present section.present, .slides section.present'); return s ? s.innerText : '(none)'; });
+    };
+    const slideWords = await (async () => { const l = await api('/api/v2/controller/live-items'); const sl = (l.slides || []).find((x) => x.selected); return sl ? (sl.text || '').split('\n')[0] : ''; })();
+    check('live_mirror_shown', await waitFor(async () => await page.locator('#live-screen').evaluate((b) => b.classList.contains('mirrored')), 'mirrored', 15000));
+    check('live_mirror_matches', await waitFor(async () => {
+      const t = (await mirrorText()).toLowerCase().replace(/\s+/g, ' ');
+      const want = slideWords.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 12);
+      return (!!want && t.includes(want)) || { t, want };
+    }, 'mirror text'));
+    check('mirror_not_a_projector', (await api('/api/sunday-prep/projector/status')).chrome_connected === false
+      || 'mirror counted as projector');
+    await page.screenshot({ path: path.join(shotDir, 'live-mirror.png') });
     check('up_next_text', ((await page.locator('#next-text').innerText()) + (await page.locator('#next-label').innerText())).length > 0);
     // the slide strip runs down to BACK / NEXT
     const gap = await page.evaluate(() => document.querySelector('.nav-buttons').getBoundingClientRect().top - document.getElementById('strip').getBoundingClientRect().bottom);

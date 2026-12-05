@@ -1385,6 +1385,45 @@
     window.addEventListener('resize', sync);
     sync();
   }
+  // The big Live screen shows the projector itself: a silent copy of the projector page (projector.html?watch=1),
+  // which replays exactly what OpenLP draws, with the real theme, fonts, wrapping and video. Laid out at the
+  // projector's own size and scaled down, so lines break where they break on the wall. Until it is ready (or if it
+  // stops answering), the screen falls back to the slide's own words and pictures underneath.
+  function startMirror() {
+    const box = $('live-screen');
+    const frame = $('live-mirror');
+    if (!box || !frame) return;
+    let size = [1920, 1080];
+    const fit = () => {
+      const w = box.clientWidth, h = box.clientHeight;
+      if (!w || !h) return;
+      const k = Math.min(w / size[0], h / size[1]);
+      frame.style.width = size[0] + 'px';
+      frame.style.height = size[1] + 'px';
+      frame.style.transform = 'translate(' + ((w - size[0] * k) / 2) + 'px,' + ((h - size[1] * k) / 2) + 'px) scale(' + k + ')';
+    };
+    const ready = () => {
+      try {
+        const p = frame.contentWindow && frame.contentWindow.sundayPrepProjector;
+        return !!(p && p.ok && p.seq > 0);
+      } catch (e) { return false; }
+    };
+    const check = async () => {
+      try {
+        const st = await api('/api/sunday-prep/projector/status');
+        if (st && Array.isArray(st.size) && st.size[0] > 0 && (st.size[0] !== size[0] || st.size[1] !== size[1])) { size = st.size; fit(); }
+      } catch (e) { /* older plugin: keep 1920x1080 */ }
+      box.classList.toggle('mirrored', ready());
+    };
+    frame.src = 'projector.html?watch=1';
+    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(box);
+    window.addEventListener('resize', fit);
+    fit();
+    setInterval(() => box.classList.toggle('mirrored', ready()), 1000);
+    setInterval(check, 15000);
+    check();
+  }
+  startMirror();
   startConfidence();
   $('live-edit').addEventListener('click', () => { if (state.live && window.AbundantBible) window.AbundantBible.editItem(state.live.id); });
   $('media-play').addEventListener('click', toggleMedia);

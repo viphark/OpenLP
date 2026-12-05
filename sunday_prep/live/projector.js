@@ -10,7 +10,11 @@
 
   // ?claim=1: the Abundant Life Live desktop app's projector window. OpenLP hides its own projector while this page
   // keeps asking (from the same computer), and shows it again if the page stops.
-  const CLAIM = new URLSearchParams(location.search).get('claim') === '1' ? '&claim=1' : '';
+  const params = new URLSearchParams(location.search);
+  const CLAIM = params.get('claim') === '1' ? '&claim=1' : '';
+  // ?watch=1: a silent copy inside the Live screen. It never takes the projector over and never plays sound.
+  const WATCH = params.get('watch') === '1';
+  if (WATCH) document.documentElement.classList.add('watch');
   const fileUrl = (url) => '/api/sunday-prep/file?u=' + encodeURIComponent(url);
 
   function loadFrame() {
@@ -50,7 +54,7 @@
       video.hidden = false;
     }
     video.loop = !!v.loop;
-    video.muted = !!v.background;
+    video.muted = WATCH || !!v.background;
     video.volume = Math.max(0, Math.min(1, (v.volume == null ? 100 : v.volume) / 100));
     if (v.playing) {
       if (video.paused) video.play().catch((e) => console.warn('Projector: video', e));
@@ -69,7 +73,7 @@
     if (busy) return;
     busy = true;
     try {
-      const response = await fetch('/api/sunday-prep/projector/poll?after=' + seq + CLAIM, { cache: 'no-store' });
+      const response = await fetch('/api/sunday-prep/projector/poll?after=' + seq + CLAIM + (WATCH ? '&watch=1' : ''), { cache: 'no-store' });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json();
       if (data.reset) await loadFrame();
@@ -84,7 +88,7 @@
     }
   }
 
-  window.sundayPrepProjector = { get seq() { return seq; }, get videoId() { return videoId; } };
-  setInterval(poll, POLL_MS);
+  window.sundayPrepProjector = { get seq() { return seq; }, get videoId() { return videoId; }, get ok() { return document.body.dataset.state === 'ok'; } };
+  setInterval(poll, WATCH ? 200 : POLL_MS);  // the copy can be a moment behind; the projector can't
   poll();
 })();
