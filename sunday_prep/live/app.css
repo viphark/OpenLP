@@ -197,6 +197,7 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .h3 { font-size: 15px; font-weight: 700; }
 .preroll-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; max-width: 100%; }
 .preroll-grid.many { grid-auto-columns: 150px; overflow-x: auto; }
+.preroll-empty { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.5; }
 .tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; }
 .tile .thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--border); border-radius: var(--tile); overflow: hidden; display: flex; align-items: center; justify-content: center; color: #FFF; font-size: 8px; font-weight: 700; text-transform: uppercase; text-align: center; line-height: 1.3; padding: 4px; }
 .tile .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -210,7 +211,7 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .live-head { display: flex; align-items: baseline; gap: 10px; }
 .live-head h1 { margin: 0; font-size: 12px; font-weight: 700; }
 .live-head span { font-size: 12px; }
-.live-row { flex: 1 1 auto; min-height: 120px; max-height: calc((var(--cw, 100vw) - 202px) * 9 / 16 + 6px); max-height: calc((100cqw - 202px) * 9 / 16 + 6px); display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; }
+.live-row { flex: 100 1 auto; min-height: 120px; max-height: calc((var(--cw, 100vw) - 202px) * 9 / 16 + 6px); max-height: calc((100cqw - 202px) * 9 / 16 + 6px); display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; }
 .app.hide-upnext .live-row { max-height: calc(var(--cw, 100vw) * 9 / 16 + 6px); max-height: calc(100cqw * 9 / 16 + 6px); }
 .live-frame { min-height: 0; container-type: size; display: flex; justify-content: center; align-items: flex-start; }
 .screen { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--border); border-radius: var(--tile); overflow: hidden; display: flex; align-items: center; justify-content: center; }
@@ -226,7 +227,8 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .label { font-size: 11px; font-weight: 700; letter-spacing: .08em; }
 .next-label { font-size: 12px; color: var(--item); }
 .tip { margin-top: auto; font-size: 11px; line-height: 1.4; }
-.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; max-height: 168px; overflow-y: auto; padding: 2px 0; flex: none; }
+/* the slide strip takes all the room left above BACK / NEXT (at least one row), so every slide is in view */
+.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: min-content; align-content: start; gap: 8px; overflow-y: auto; padding: 2px 0; flex: 1 1 0; min-height: 84px; }
 .strip .tile .thumb { font-size: 7px; padding: 3px 5px; }
 .strip .tile .cap { font-size: 11px; }
 .nav-buttons { display: flex; gap: 10px; }
@@ -408,8 +410,8 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
   .upnext { display: none; }
   .live-frame { container-type: inline-size; }
   .screen.live { width: 100%; }
-  .strip { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: none; }
-  .live-row { max-height: none; }
+  .strip { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: none; flex: none; }
+  .live-row { max-height: none; flex: none; }
   .nav-buttons { position: sticky; bottom: 0; z-index: 3; background: var(--panel); padding: 8px 0 2px; }
   .nav { font-size: 16px; }
   .layout-pop, .theme-pop { width: calc(100vw - 16px); left: 8px !important; }

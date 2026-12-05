@@ -86,6 +86,19 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('#strip .tile').nth(3).click();
     check('strip_click', await waitFor(async () => (await liveSlide()).index === 3, 'strip click'));
     check('up_next_text', ((await page.locator('#next-text').innerText()) + (await page.locator('#next-label').innerText())).length > 0);
+    // the slide strip runs down to BACK / NEXT
+    const gap = await page.evaluate(() => document.querySelector('.nav-buttons').getBoundingClientRect().top - document.getElementById('strip').getBoundingClientRect().bottom);
+    result.notes.strip_gap = gap;
+    check('strip_fills_space', gap >= 0 && gap <= 24 || gap);
+    // big screens use the full-size picture, not OpenLP's 88px-tall thumbnail
+    const pictures = (await api('/api/sunday-prep/service')).find((i) => i.kind === 'images');
+    const sizes = await page.evaluate(async (id) => {
+      const load = (src) => new Promise((done) => { const i = new Image(); i.onload = () => done([i.naturalWidth, i.naturalHeight]); i.onerror = () => done(null); i.src = src; });
+      const item = await (await fetch('/api/sunday-prep/item/' + id)).json();
+      return { thumb: await load(item.slides[0].img), full: await load('/api/sunday-prep/slide/' + id + '/0'), missing: await load('/api/sunday-prep/slide/' + id + '/99') };
+    }, pictures.id);
+    result.notes.slide_sizes = sizes;
+    check('full_size_slide', !!sizes.full && !!sizes.thumb && sizes.full[1] > sizes.thumb[1] && sizes.missing === null || sizes);
     await page.screenshot({ path: path.join(shotDir, 'live-song.png') });
 
     // Blank to black and back
@@ -101,6 +114,26 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('preroll_live', await waitFor(async () => { const l = await liveSlide(); return (l.title.includes('Announcements') && l.index === 1) || l; }, 'preroll'));
     check('preroll_marked', await waitFor(async () => (await page.locator('#preroll-grid .tile.live').count()) === 1, 'preroll mark'));
     await page.screenshot({ path: path.join(shotDir, 'live-preroll.png') });
+
+    // no pre-roll in the service: the section stays, showing the Sunday folder's announcement pictures;
+    // clicking one puts the loop back at the top of the service and starts it from that picture
+    // take out every pre-service picture item (the announcements and the template's first Welcome slide)
+    const preService = await api('/api/sunday-prep/service');
+    const firstOther = preService.findIndex((i) => !/announce|welcome/i.test(i.title));
+    for (const item of preService.slice(0, firstOther)) await post('/api/sunday-prep/remove', { id: item.id });
+    check('preroll_stays', await waitFor(async () => await page.locator('#preroll').isVisible()
+      && (await page.locator('#preroll-chip').innerText()) === 'Not in the service'
+      && (await page.locator('#preroll-grid .tile').count()) === 4, 'folder preroll'));
+    check('preroll_folder_pictures', await waitFor(async () => await page.locator('#preroll-grid .tile img').nth(0).evaluate((i) => i.complete && i.naturalWidth > 0), 'folder picture'));
+    await page.screenshot({ path: path.join(shotDir, 'live-preroll-folder.png') });
+    await page.locator('#preroll-grid .tile').nth(2).click();
+    check('preroll_started_from_folder', await waitFor(async () => {
+      const service = await api('/api/sunday-prep/service');
+      const l = await liveSlide();
+      return service[0].title.includes('Announcements') && l.title.includes('Announcements') && l.index === 2;
+    }, 'folder preroll started'));
+    check('preroll_back_in_service', await waitFor(async () => (await page.locator('#preroll-chip').innerText()).includes('Loop')
+      && (await page.locator('#preroll-grid .tile.live').count()) === 1, 'preroll back'));
 
     // Back to the song, then ⌘F quick find: add "Goodness" after it... it's already there, so use the library song
     await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).click();
@@ -198,6 +231,10 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('pdf_confidence_place', await waitFor(async () => (await page.locator('#conf-now').innerText()) === 'Slide 1 of 2' && (await page.locator('#conf-next').innerText()) === 'Next · Slide 2 of 2', 'conf'));
     const ratio = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return b ? b.width / b.height : 0; };
     result.notes.drawn_shape = { live: await ratio('#live-image'), strip: await ratio('#strip .tile img') };
+    check('live_uses_full_slide', await waitFor(async () => {
+      const img = page.locator('#live-image');
+      return ((await img.getAttribute('src')) || '').includes('/api/sunday-prep/slide/') && await img.evaluate((i) => i.complete && i.naturalWidth > 0);
+    }, 'sharp live'));
     check('pptx_shape_kept', Math.abs(result.notes.drawn_shape.live - 2) < 0.05 && Math.abs(result.notes.drawn_shape.strip - 2) < 0.08);
     await page.unroute('**/api/sunday-prep/item/**');
     await page.screenshot({ path: path.join(shotDir, 'live-presentation.png') });

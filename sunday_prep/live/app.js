@@ -342,9 +342,9 @@
   async function renderPreroll() {
     const candidates = state.service.filter((i) => i.section === 'PRE-SERVICE' && (i.kind === 'images' || i.kind === 'video'));
     const item = candidates.find((i) => /announce|pre.?roll|welcome/i.test(i.title)) || candidates[0];
-    $('preroll').hidden = !item;
     state.prerollId = item ? item.id : null;
-    if (!item) return;
+    if (!item) return renderFolderPreroll();
+    state.prerollFolder = null;
     const data = await detail(item.id);
     if (!data || state.prerollId !== item.id) return;
     const seconds = item.loop_seconds || state.status.loop_delay || 8;
@@ -359,12 +359,52 @@
     });
     markPreroll();
   }
+  // No pre-roll in this service: keep the section and show this week's pictures from the Sunday folder's
+  // Announcements folder. Clicking one puts the announcement loop at the top of the service and starts it there.
+  async function renderFolderPreroll() {
+    let data = null;
+    try { data = await api('/api/sunday-prep/preroll'); } catch (e) { /* keep the last list */ }
+    if (state.prerollId) return;  // the service gained a pre-roll while we were asking
+    if (!data) data = state.prerollFolder || { files: [] };
+    const key = JSON.stringify(data.files);
+    const grid = $('preroll-grid');
+    $('preroll-chip').textContent = 'Not in the service';
+    $('preroll-next').textContent = data.files.length ? 'Click a picture to start the loop' : '';
+    if (state.prerollFolder && state.prerollFolderKey === key && grid.childElementCount) return;
+    state.prerollFolder = data;
+    state.prerollFolderKey = key;
+    grid.replaceChildren();
+    grid.classList.toggle('many', data.files.length > 6);
+    if (!data.files.length) {
+      grid.append(el('p', { class: 'muted preroll-empty', text: data.folder
+        ? 'No announcement pictures this week. Put them in the Sunday folder’s Announcements folder (1 Welcome.png, 2 …).'
+        : 'Choose the Sunday folder in OpenLP (Tools → Sunday Prep → Choose Sunday folder) to show its announcements here.' }));
+      return;
+    }
+    data.files.forEach((file, index) => {
+      grid.append(el('button', { class: 'tile', 'data-index': index, title: 'Add the announcement loop to the top of the service and start it here',
+        onclick: () => startFolderPreroll(index) },
+      el('div', { class: 'thumb' }, el('img', { src: API + '/api/sunday-prep/preroll/' + index + '?v=' + file.version, alt: '', loading: 'lazy' })),
+      el('span', { class: 'cap', text: /^\d+[\s._-]/.test(file.name) ? file.name : (index + 1) + ' ' + file.name })));
+    });
+  }
+
+  async function startFolderPreroll(index) {
+    try {
+      await api('/api/sunday-prep/preroll/start', { method: 'POST', body: { slide: index } });
+      toast('Announcements added to the top of the service and started');
+    } catch (e) {
+      toast('Couldn’t start the announcements. Check the Announcements folder, then try again.');
+    }
+  }
+
   // "1 Welcome.png": the file's own number when it has one, otherwise its place in the loop
   function prerollName(slide, index, item) {
     const name = String(slide.text || slide.title || cleanTitle(item.title)).split(/[\\/]/).pop();
     return /^\d+[\s._-]/.test(name) ? name : (index + 1) + ' ' + name;
   }
   function markPreroll() {
+    if (!state.prerollId) return;  // the Sunday folder's pictures, not in the service yet
     const live = state.liveId && state.liveId === state.prerollId;
     const tiles = $('preroll-grid').querySelectorAll('.tile');
     tiles.forEach((tile, index) => {
@@ -481,11 +521,13 @@
     // big live slide: the slide's own words or picture (the small Projector preview shows the real output)
     const text = slideText(current);
     const picture = current && current.img;
-    setScreen('live', picture, picture ? '' : (live.kind === 'video' ? '▶ ' + cleanTitle(live.title) : text), live.aspect);
+    setScreen('live', picture, picture ? '' : (live.kind === 'video' ? '▶ ' + cleanTitle(live.title) : text), live.aspect,
+      fullSlide(live, index));
 
     // up next: next slide, or the first slide of the next item
     let nextSlide = slides[index + 1];
     let nextAspect = live.aspect;
+    let nextFull = fullSlide(live, index + 1);
     let nextLabel = nextSlide ? (tagInfo(live.kind === 'song' ? nextSlide.tag : '').name || 'Slide ' + (index + 2)) : '';
     const following = nextItem();
     const atEnd = !nextSlide;
@@ -502,8 +544,10 @@
       if (state.live !== live) return;
       nextSlide = data && data.slides && data.slides[0];
       nextAspect = data && data.aspect;
+      nextFull = fullSlide(data, 0);
     }
-    setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''), nextAspect);
+    setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''), nextAspect,
+      nextFull);
     $('next-label').textContent = nextLabel;
     $('conf-tag').textContent = live.kind === 'song' && tag ? tag.toUpperCase() : '';
     // Words for songs, Bible and custom slides; for pictures, PDFs and videos say where we are instead of a file name
@@ -531,9 +575,25 @@
     return slide.img ? fitAspect(el('img', { src: slide.img, alt: '' }), aspect) : null;
   }
 
-  function setScreen(which, image, text, aspect) {
+  // OpenLP's API only gives thumbnails (88px tall for pictures and PDF pages): fetch the slide's full-size picture
+  // for the big screens, showing the thumbnail until it has arrived
+  function fullSlide(item, index) {
+    return item && item.id != null && index >= 0 && (item.kind === 'images' || item.kind === 'presentation')
+      ? API + '/api/sunday-prep/slide/' + encodeURIComponent(item.id) + '/' + index : '';
+  }
+
+  function setScreen(which, image, text, aspect, full) {
     const img = $(which + '-image');
-    if (image) img.src = image; else img.removeAttribute('src');
+    img.dataset.full = full && image ? full : '';
+    if (image) {
+      // keep the sharp picture if it's already the one showing; otherwise show the thumbnail first
+      if (!(full && img.src === full)) img.src = image;
+      if (full && img.src !== full) {
+        const sharp = new Image();
+        sharp.onload = () => { if (img.dataset.full === full) img.src = full; };
+        sharp.src = full;
+      }
+    } else img.removeAttribute('src');
     fitAspect(img, image ? aspect : null);
     $(which + '-text').textContent = image ? '' : (text || '');
   }

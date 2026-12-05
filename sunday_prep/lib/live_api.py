@@ -664,6 +664,82 @@ def slide_aspect(path):
     return None
 
 
+SLIDE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+               '.bmp': 'image/bmp', '.webp': 'image/webp', '.tif': 'image/tiff', '.tiff': 'image/tiff'}
+
+
+def slide_file(item_id, index):
+    """The full-size picture of one slide, or None.
+
+    OpenLP's web API only sends thumbnails (88 pixels tall for pictures and PDF pages), which look blurred on the
+    big Live screen. Pictures and PDF pages have the full-size file on disk; PowerPoint and Keynote only have
+    OpenLP's own slide picture, so that is the best there is for them.
+    """
+    service_item = _find(item_id)[1]
+    if service_item is None:
+        live = _registry().get('live_controller').service_item
+        if live is None or str(live.unique_identifier) != str(item_id):
+            return None
+        service_item = live
+    if index < 0 or index >= len(service_item.slides):
+        return None
+    try:
+        if service_item.is_image():
+            path = Path(str(service_item.get_frame_path(index)))
+        else:
+            image = service_item.slides[index].get('image')
+            path = Path(str(image)) if image else None
+    except Exception:
+        log.debug('Sunday Prep Live: no slide file', exc_info=True)
+        return None
+    if path is None or path.suffix.lower() not in SLIDE_TYPES or not path.is_file():
+        return None
+    return path
+
+
+# ----- pre-roll from the Sunday folder, when the service has none ----------------------------------------------
+
+def preroll_images():
+    """This week's announcement pictures in the Sunday folder (the same ones Prepare this Sunday would use)."""
+    folder = _state['folder']()
+    if folder is None or not Path(str(folder)).is_dir():
+        return None, []
+    from .autorun import service_name
+    from .builder import ANNOUNCEMENTS
+    from .folders import find_images
+    try:
+        current = _registry().get('service_manager').file_name()
+        service = service_name(Path(str(current))) if current else None
+    except Exception:
+        service = None
+    root = Path(str(folder))
+    images = find_images(root / ANNOUNCEMENTS.folder, None, service)
+    if not images and ANNOUNCEMENTS.old_folder:
+        images = find_images(root / ANNOUNCEMENTS.old_folder, None, service)
+    return root / ANNOUNCEMENTS.folder, images
+
+
+def start_preroll(slide=0):
+    """Put the announcement loop at the top of the service (or use the one already there) and start it."""
+    from .builder import ANNOUNCEMENTS, find_existing
+    manager = _registry().get('service_manager')
+    existing = find_existing(manager.service_items, ANNOUNCEMENTS)
+    if existing < 0:
+        _, images = preroll_images()
+        if not images:
+            return None
+        from .openlp_items import make_image_item
+        delay = int(_registry().get('settings').value('sunday_prep/loop delay') or 8)
+        manager.add_service_item(make_image_item(images, ANNOUNCEMENTS.title, True, delay), position=0)
+        existing = find_existing(manager.service_items, ANNOUNCEMENTS)
+    if existing < 0:
+        return None
+    item = manager.service_items[existing]['service_item']
+    item_id = str(item.unique_identifier)
+    go_live(item_id, max(0, min(int(slide), len(item.slides) - 1)))
+    return item_id
+
+
 def _capability(name):
     from openlp.core.lib.serviceitem import ItemCapabilities
     return getattr(ItemCapabilities, name)
@@ -710,6 +786,48 @@ def _blueprint():
         from openlp.core.common.json import OpenLPJSONEncoder
         import json
         return Response(json.dumps(data, cls=OpenLPJSONEncoder), mimetype='application/json')
+
+    @views.route('/slide/<item_id>/<int:index>')
+    def slide(item_id, index):
+        # a plain picture (like OpenLP's own /api/v2/core/live-image), so <img> can load it without a token
+        active()
+        path = on_main(lambda: slide_file(item_id, index))
+        if path is None:
+            abort(404)
+        from flask import send_file
+        response = send_file(str(path), mimetype=SLIDE_TYPES[path.suffix.lower()], max_age=300)
+        return response
+
+    @views.route('/preroll')
+    def preroll():
+        active()
+        folder, images = on_main(preroll_images)
+        return jsonify({'folder': str(folder) if folder else None,
+                        'files': [{'name': p.name, 'version': int(p.stat().st_mtime)} for p in images]})
+
+    @views.route('/preroll/<int:index>')
+    def preroll_picture(index):
+        # a plain picture like /slide, so the tiles' <img> can load it
+        active()
+        _, images = on_main(preroll_images)
+        if index < 0 or index >= len(images) or images[index].suffix.lower() not in SLIDE_TYPES:
+            abort(404)
+        from flask import send_file
+        return send_file(str(images[index]), mimetype=SLIDE_TYPES[images[index].suffix.lower()], max_age=300)
+
+    @views.route('/preroll/start', methods=['POST'])
+    @login_required
+    def preroll_start():
+        active()
+        data = request.get_json(silent=True) or {}
+        try:
+            slide = int(data.get('slide', 0))
+        except (TypeError, ValueError):
+            abort(400)
+        item_id = on_main(lambda: start_preroll(slide))
+        if item_id is None:
+            return jsonify({'result': 'none'}), 404
+        return jsonify({'result': 'started', 'id': item_id})
 
     @views.route('/go', methods=['POST'])
     @login_required

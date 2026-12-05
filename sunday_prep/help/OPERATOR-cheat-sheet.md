@@ -36,7 +36,8 @@ Open Abundant Life Live**. No browser and no password needed; it closes when Ope
 | Theme name above **Output preview** (right) | Choose the projector theme from OpenLP's themes; the words on screen change straight away |
 | **Morning ▾** (top left) | Switch to the other service (Afternoon). Save in OpenLP first if you've changed anything |
 | Time next to it | The service start time; click to change it |
-| Click a **Pre-roll** tile | Starts the announcement loop at that slide |
+| Click a **Pre-roll** tile | Starts the announcement loop at that slide. If the service has no announcements yet ("Not in the service"), the tiles are this week's pictures from the Sunday folder's Announcements folder: clicking one adds the loop to the top of the service and starts it there |
+| Slide strip under the live slide | Every slide of the live item, down to BACK / NEXT. The big slide and Up Next show the full-size picture |
 | **NEXT** / **BACK**, or → / ← / Space | Next / previous slide; at the end of an item, NEXT goes to the next item |
 | Click a slide in the strip | Jumps to that slide |
 | Display buttons (top) | Show slides · Black screen · Show desktop. `.` or `B` blanks too |
