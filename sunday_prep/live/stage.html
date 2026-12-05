@@ -115,6 +115,23 @@
           <span class="muted tip">Click any slide below to jump to it</span>
         </div>
       </div>
+      <div id="media-bar" class="media-bar" role="group" aria-label="Video playback" hidden>
+        <button id="media-play" class="media-btn play" type="button" title="Play the video" aria-label="Play">
+          <svg class="i-play" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
+          <svg class="i-pause" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>
+        </button>
+        <button id="media-stop" class="media-btn" type="button" title="Stop the video and go back to the start" aria-label="Stop">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><rect x="5" y="5" width="14" height="14" fill="currentColor"/></svg>
+        </button>
+        <span id="media-time" class="media-time">00:00</span>
+        <input id="media-seek" class="media-seek" type="range" min="0" max="0" step="100" value="0" aria-label="Position in the video">
+        <span id="media-length" class="media-time">00:00</span>
+        <button id="media-loop" class="media-btn small" type="button" title="Play the video again when it ends" aria-pressed="false" aria-label="Loop">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
+        </button>
+        <label class="media-vol" title="Volume"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5L6 9H2v6h4l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+          <input id="media-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume"></label>
+      </div>
       <div id="strip" class="strip" role="list" aria-label="Slides"></div>
       <div class="nav-buttons">
         <button id="back" class="nav back" type="button">BACK</button>

@@ -75,7 +75,7 @@ png(sunday / 'Giving' / '1 Tithes and offerings.png', 'green')
     'Goodness Of God\n\nVerse 1\nI love You Lord\nFor Your mercy never fails me\n\n'
     'Chorus\nAll my life You have been faithful\n\nBridge\nYour goodness is running after me\n', encoding='utf-8')
 (sunday / 'Worship videos').mkdir()
-subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=3:size=320x180:rate=10',
+subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=12:size=320x180:rate=10',
                 '-pix_fmt', 'yuv420p', str(sunday / 'Worship videos' / '1 Karaoke.mp4')], check=True)
 for name in ('Welcome to Sunday', 'Tithes & Offerings', 'Communion'):
     png(template_images / f'{name}.png', 'navy')

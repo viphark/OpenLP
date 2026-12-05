@@ -232,6 +232,20 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .strip .tile .thumb { font-size: 7px; padding: 3px 5px; }
 .strip .tile .cap { font-size: 11px; }
 .nav-buttons { display: flex; gap: 10px; }
+/* video playback under the live screen (karaoke worship videos, clips) */
+.media-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); background: var(--raised); border-radius: 6px; flex: none; }
+.media-bar[hidden] { display: none; }
+.media-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--text); display: grid; place-items: center; padding: 0; }
+.media-btn.play { width: 44px; height: 44px; background: var(--accent); border-color: var(--accent); color: #FFF; }
+.media-btn.small { width: 30px; height: 30px; color: var(--muted); }
+.media-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.media-btn[disabled] { opacity: .4; cursor: default; }
+.media-btn .i-pause, .media-bar.playing .media-btn .i-play { display: none; }
+.media-bar.playing .media-btn .i-pause { display: block; }
+.media-time { flex: none; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); min-width: 38px; text-align: center; }
+.media-seek { flex: 1; min-width: 60px; accent-color: var(--accent); }
+.media-vol { flex: none; display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.media-vol input { width: 80px; accent-color: var(--accent); }
 .nav { flex: 1; min-width: 0; height: 48px; padding: 0 12px; border-radius: 0; font-size: 20px; font-weight: 800; letter-spacing: .04em; display: block; line-height: 46px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav.back { border: 1px solid var(--border); background: var(--raised); }
 .nav.next { background: var(--accent); color: #FFF; }

@@ -490,6 +490,7 @@
       $('back').textContent = 'BACK';
       $('next').textContent = 'NEXT';
       $('live-edit').hidden = true;
+      showMedia(null);
       $('next').disabled = !first;
       $('back').disabled = true;
       return;
@@ -533,6 +534,7 @@
     setScreen('live', picture, picture ? '' : (live.kind === 'video' ? '▶ ' + cleanTitle(live.title) : text), live.aspect,
       fullSlide(live, index), bibleHtml(live, current));
     $('live-edit').hidden = !isOurBible(live);
+    showMedia(live);
 
     // up next: next slide, or the first slide of the next item
     let nextSlide = slides[index + 1];
@@ -572,6 +574,59 @@
       : [live.kind === 'song' ? shortTag(nextSlide && nextSlide.tag) : '', nextSlide ? (words ? slideText(nextSlide).split('\n')[0] : place(index + 1)) : ''];
     $('conf-next').textContent = nextSlide || following ? 'Next · ' + nextBits.filter(Boolean).join(' · ') : '';
   }
+
+  // ----- video playback (OpenLP's web API has no media control, so Sunday Prep adds /media) ----------------------
+  // Shown under the live screen whenever a video is live. Polls OpenLP twice a second while it is shown.
+  const media = { id: null, timer: null, seeking: false, length: 0, busy: false };
+  function showMedia(live) {
+    const isVideo = !!(live && live.kind === 'video');
+    $('media-bar').hidden = !isVideo;
+    if (!isVideo) {
+      media.id = null;
+      clearInterval(media.timer); media.timer = null;
+      return;
+    }
+    if (media.id !== live.id) {
+      media.id = live.id;
+      media.length = 0;
+      paintMedia({ playing: false, position: 0, length: 0 });
+    }
+    if (!media.timer) media.timer = setInterval(pollMedia, 500);
+    pollMedia();
+  }
+  async function pollMedia() {
+    if (media.busy || !media.id) return;
+    media.busy = true;
+    try { paintMedia(await api('/api/sunday-prep/media')); } catch (e) { /* the next poll tries again */ } finally { media.busy = false; }
+  }
+  function paintMedia(m) {
+    if (!m || m.video === false) return;
+    const bar = $('media-bar');
+    bar.classList.toggle('playing', !!m.playing);
+    const play = $('media-play');
+    play.title = m.playing ? 'Pause the video' : 'Play the video';
+    play.setAttribute('aria-label', m.playing ? 'Pause' : 'Play');
+    media.length = m.length || 0;
+    const seek = $('media-seek');
+    seek.max = String(media.length);
+    seek.disabled = !media.length;
+    if (!media.seeking) {
+      seek.value = String(m.position || 0);
+      $('media-time').textContent = duration(m.position || 0);
+    }
+    $('media-length').textContent = duration(media.length);
+    if (m.loop !== undefined) $('media-loop').setAttribute('aria-pressed', String(!!m.loop));
+    const volume = $('media-volume');
+    if (m.volume != null && document.activeElement !== volume) volume.value = String(m.volume);
+  }
+  async function mediaDo(action, value) {
+    try {
+      paintMedia(await post('/api/sunday-prep/media', value === undefined ? { action } : { action, value }));
+    } catch (e) {
+      if (e.message !== 'login') toast(e.message.endsWith('409') ? 'No video is live' : 'OpenLP did not respond');
+    }
+  }
+  function toggleMedia() { mediaDo($('media-bar').classList.contains('playing') ? 'pause' : 'play'); }
 
   // OpenLP saves PowerPoint slide pictures at 4:3 whatever the deck's shape; draw them back at the deck's real
   // shape inside the 16:9 boxes (aspect comes from the server; null leaves the picture as it is)
@@ -1332,6 +1387,12 @@
   }
   startConfidence();
   $('live-edit').addEventListener('click', () => { if (state.live && window.AbundantBible) window.AbundantBible.editItem(state.live.id); });
+  $('media-play').addEventListener('click', toggleMedia);
+  $('media-stop').addEventListener('click', () => mediaDo('stop'));
+  $('media-loop').addEventListener('click', () => mediaDo('loop', $('media-loop').getAttribute('aria-pressed') !== 'true'));
+  $('media-seek').addEventListener('input', (e) => { media.seeking = true; $('media-time').textContent = duration(+e.target.value); });
+  $('media-seek').addEventListener('change', async (e) => { await mediaDo('seek', +e.target.value); media.seeking = false; });
+  $('media-volume').addEventListener('change', (e) => mediaDo('volume', +e.target.value));
   window.AbundantLife = { api, post, toast, state, el, store, refreshService: () => refreshService(), detail: (id) => detail(id),
     hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary() };
   start();

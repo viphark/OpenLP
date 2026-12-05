@@ -1136,6 +1136,70 @@ def start_preroll(slide=0):
     return item_id
 
 
+# ----- live video (OpenLP 3.1's web API has no media control) ----------------------------------------------------
+
+def _live_video():
+    """(media_controller, live_controller) when the live item is a video/audio file, else (None, None)."""
+    registry = _registry()
+    live = registry.get('live_controller')
+    item = getattr(live, 'service_item', None) if live is not None else None
+    if item is None or not item.is_media():
+        return None, None
+    return registry.get('media_controller'), live
+
+
+def media_state():
+    """Where the live video is: playing or not, position and length in milliseconds, volume, loop."""
+    media, live = _live_video()
+    if live is None:
+        return {'video': False}
+    info = live.media_info
+    position = int(getattr(info, 'timer', 0) or 0)
+    player = getattr(live, 'vlc_media_player', None)
+    try:
+        if player is not None and player.get_time() >= 0:
+            position = int(player.get_time())
+    except Exception:
+        pass
+    length = int(getattr(info, 'end_time', 0) or getattr(info, 'length', 0) or 0)
+    start = int(getattr(info, 'start_time', 0) or 0)
+    try:
+        from openlp.core.ui.media import get_volume, is_looping_playback
+        volume, loop = int(get_volume(live) or 0), bool(is_looping_playback(live))
+    except Exception:
+        volume, loop = None, False
+    return {'video': True, 'playing': bool(getattr(info, 'is_playing', False)),
+            'position': max(0, min(position, length) if length else position), 'start': start, 'length': length,
+            'volume': volume, 'loop': loop, 'id': str(live.service_item.unique_identifier)}
+
+
+def media_action(action, value=None):
+    """play | pause | stop | seek (ms) | volume (0-100) | loop on the live video. False when nothing to control."""
+    media, live = _live_video()
+    if live is None or media is None:
+        return False
+    if action == 'play':
+        return media.media_play(live) is not False
+    if action == 'pause':
+        return bool(media.media_pause(live))
+    if action == 'stop':
+        return bool(media.media_stop(live))
+    if action == 'seek':
+        length = int(getattr(live.media_info, 'end_time', 0) or 0)
+        target = max(0, int(value))
+        media.media_seek(live, min(target, length) if length else target)
+        return True
+    if action == 'volume':
+        media.media_volume(live, max(0, min(100, int(value))))
+        return True
+    if action == 'loop':
+        from openlp.core.ui.media import is_looping_playback
+        if value is None or bool(value) != bool(is_looping_playback(live)):
+            media.media_loop(live)
+        return True
+    return False
+
+
 def _capability(name):
     from openlp.core.lib.serviceitem import ItemCapabilities
     return getattr(ItemCapabilities, name)
@@ -1331,6 +1395,29 @@ def _blueprint():
         if item_id is None:
             return jsonify({'result': 'none'}), 404
         return jsonify({'result': 'started', 'id': item_id})
+
+    @views.route('/media')
+    def media():
+        active()
+        return jsonify(on_main(media_state))
+
+    @views.route('/media', methods=['POST'])
+    @login_required
+    def media_control():
+        active()
+        data = request.get_json(silent=True) or {}
+        action = str(data.get('action', ''))
+        if action not in ('play', 'pause', 'stop', 'seek', 'volume', 'loop'):
+            abort(400)
+        value = data.get('value')
+        if action in ('seek', 'volume'):
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                abort(400)
+        if not on_main(lambda: media_action(action, value)):
+            return jsonify({'result': 'nothing to control'}), 409
+        return jsonify(on_main(media_state))
 
     @views.route('/go', methods=['POST'])
     @login_required

@@ -92,9 +92,38 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       const videoSrc = await page.evaluate(() => document.getElementById('video').getAttribute('src'));
       check('video_range', (await fetchStatus(videoSrc, { Range: 'bytes=0-99' })) === 206);
       result.notes.video_poll = (await api('/api/sunday-prep/projector/poll?after=999999999')).video;
+      // Playback controls: OpenLP's API has none, Sunday Prep's /media does; Chrome's video follows OpenLP
+      const m0 = await api('/api/sunday-prep/media');
+      check('media_state_video', (m0.video === true && m0.length > 5000) || m0);
+      const stage = await context.newPage();
+      watch(stage);
+      await stage.goto(base);
+      check('media_bar_shown', await waitFor(async () => await stage.evaluate(() => !document.getElementById('media-bar').hidden), 'media bar'));
+      await api('/api/sunday-prep/media', { action: 'stop' });
+      await page.waitForTimeout(500);
+      await stage.click('#media-play');  // the big play button on the Live screen
+      check('media_playing', await waitFor(async () => (await api('/api/sunday-prep/media')).playing === true || await api('/api/sunday-prep/media'), 'playing'));
+      check('media_bar_playing', await waitFor(async () => await stage.evaluate(() => document.getElementById('media-bar').classList.contains('playing')), 'bar playing'));
+      check('media_chrome_playing', await waitFor(async () => await page.evaluate(() => !document.getElementById('video').paused), 'chrome playing'));
+      check('media_moves', await waitFor(async () => (await api('/api/sunday-prep/media')).position > 300 || await api('/api/sunday-prep/media'), 'position'));
+      await stage.screenshot({ path: path.join(shotDir, 'stage-video.png') });
+      const sought = await api('/api/sunday-prep/media', { action: 'seek', value: 8000 });
+      check('media_seek', (sought.position >= 7500) || sought);
+      await stage.click('#media-play');  // now pause
+      check('media_paused', await waitFor(async () => (await api('/api/sunday-prep/media')).playing === false, 'paused'));
+      check('media_chrome_paused', await waitFor(async () => await page.evaluate(() => document.getElementById('video').paused), 'chrome paused'));
+      const loopBefore = (await api('/api/sunday-prep/media')).loop;
+      await stage.click('#media-loop');
+      check('media_loop_toggles', await waitFor(async () => (await api('/api/sunday-prep/media')).loop === !loopBefore, 'loop'));
+      await stage.click('#media-loop');
+      await stage.click('#media-stop');
+      check('media_stopped', await waitFor(async () => { const m = await api('/api/sunday-prep/media'); return (m.playing === false && m.position < 1000) || m; }, 'stopped'));
+      check('media_bad_action', (await api('/api/sunday-prep/media', { action: 'explode' })).status === 400);
+      await stage.close();
       // Then a song again: the video goes away
       await api('/api/sunday-prep/go', { id: await itemId('Goodness'), slide: 0 });
       check('video_cleared', await waitFor(async () => await page.evaluate(() => document.getElementById('video').hidden), 'video cleared'));
+      check('media_none_for_song', (await api('/api/sunday-prep/media')).video === false);
     } else {
       check('video_item_in_service', 'no video item');
     }
