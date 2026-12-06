@@ -17,6 +17,7 @@ Requests that change anything need OpenLP's remote login if that is switched on 
 import logging
 import re
 import shutil
+import tempfile
 import sys
 import uuid
 from pathlib import Path
@@ -1561,6 +1562,112 @@ def _blueprint():
             target.unlink(missing_ok=True)
             return jsonify({'result': result, 'types': on_main(presentation_types)}), 415
         return jsonify({'result': result, 'id': str(target), 'name': target.name})
+
+    # ----- libraries: folders inside folders, and many files at once (library.py) -----
+    from . import library
+
+    def _json():
+        return request.get_json(silent=True) or {}
+
+    @views.route('/library/<plugin_name>')
+    def library_browse(plugin_name):
+        active()
+        if plugin_name not in library.FOLDER_PLUGINS:
+            abort(404)
+        data = on_main(lambda: library.browse(plugin_name))
+        if data is None:
+            return jsonify({'available': False, 'folders': [], 'items': []})
+        data['available'] = True
+        return jsonify(data)
+
+    @views.route('/library/<plugin_name>/folder', methods=['POST'])
+    @login_required
+    def library_folder(plugin_name):
+        active()
+        data = _json()
+        name, parent = data.get('name', ''), data.get('parent')
+        if plugin_name == 'songs':
+            path = library.song_folder_path(parent, name)
+            made = on_main(lambda: create_folder(path)) if path else None
+            return (jsonify({'id': made, 'name': made}), 200) if made else ('', 400)
+        folder_id = on_main(lambda: library.make_folder(plugin_name, name, parent))
+        if folder_id is None:
+            abort(400)
+        return jsonify({'id': folder_id, 'name': library.clean_name(name)})
+
+    @views.route('/library/<plugin_name>/rename', methods=['POST'])
+    @login_required
+    def library_rename(plugin_name):
+        active()
+        data = _json()
+        if plugin_name == 'songs':
+            new = on_main(lambda: library.rename_song_folder(data.get('id'), data.get('name')))
+            return jsonify({'id': new}) if new else ('', 400)
+        if not on_main(lambda: library.rename_folder(plugin_name, data.get('id'), data.get('name'))):
+            abort(400)
+        return '', 204
+
+    @views.route('/library/<plugin_name>/delete-folder', methods=['POST'])
+    @login_required
+    def library_delete_folder(plugin_name):
+        active()
+        folder_id = _json().get('id')
+        if plugin_name == 'songs':
+            done = on_main(lambda: library.delete_song_folder(folder_id))
+        else:
+            done = on_main(lambda: library.delete_folder(plugin_name, folder_id))
+        if not done:
+            abort(404)
+        return '', 204
+
+    @views.route('/library/<plugin_name>/move', methods=['POST'])
+    @login_required
+    def library_move(plugin_name):
+        active()
+        data = _json()
+        items = [str(i) for i in (data.get('items') or [])][:500]
+        folders = list(data.get('folders') or [])[:500]
+        moved = on_main(lambda: library.move(plugin_name, items, folders, data.get('to')))
+        return jsonify({'moved': moved})
+
+    @views.route('/library/upload', methods=['POST'])
+    @login_required
+    def library_upload():
+        """One file (the Live screen sends several one after another), into the library and folder asked for."""
+        active()
+        upload = request.files.get('file')
+        if upload is None or not upload.filename:
+            abort(400)
+        if (request.content_length or 0) > UPLOAD_LIMIT:
+            return jsonify({'result': 'too-big'}), 413
+        wanted = request.form.get('plugin') or None
+        folder = request.form.get('folder') or None
+        name = Path(upload.filename.replace('\\', '/')).name.strip()
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', name).lstrip('.') or 'File'
+        plugin_name = on_main(lambda: library.plugin_for_file(name, wanted))
+        if plugin_name is None:
+            return jsonify({'result': 'unsupported', 'name': name}), 415
+        if plugin_name == 'songs':
+            target = Path(tempfile.mkdtemp(prefix='sunday-prep-song-')) / name
+            upload.save(str(target))
+            try:
+                saved = on_main(lambda: library.import_song_file(target, folder if wanted == 'songs' else ''))
+            except ValueError as error:
+                return jsonify({'result': 'not-a-song', 'name': name, 'message': str(error)}), 422
+            finally:
+                shutil.rmtree(target.parent, ignore_errors=True)
+            return jsonify({'result': 'added', 'plugin': 'songs', 'id': saved['id'], 'name': saved['title'],
+                            'duplicates': len(saved.get('duplicates') or [])})
+        store = library.storage_folder(plugin_name)
+        store.mkdir(parents=True, exist_ok=True)
+        target = _upload_target(store, name)
+        upload.save(str(target))
+        folder_for = folder if plugin_name == wanted else None  # a picture sent to Videos goes to Images' top
+        result = on_main(lambda: library.add_file(plugin_name, target, folder_for))
+        if result in ('off', 'unsupported'):
+            target.unlink(missing_ok=True)
+            return jsonify({'result': result, 'name': name}), 415
+        return jsonify({'result': result, 'plugin': plugin_name, 'id': str(target), 'name': target.name})
 
     @views.route('/services')
     def services():

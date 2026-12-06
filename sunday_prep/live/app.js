@@ -227,7 +227,8 @@
       }
       const live = item.id === state.liveId;
       const row = el('div', {
-        class: 'flow-item' + (live ? ' live' : '') + (item.valid ? '' : ' invalid'), role: 'listitem',
+        class: 'flow-item' + (live ? ' live' : '') + (item.id === state.previewId ? ' selected' : '') + (item.valid ? '' : ' invalid'), role: 'listitem',
+        ondblclick: (e) => { if (!e.target.closest('.del')) { e.preventDefault(); showItem(item.id, 0); } },
         'aria-current': live ? 'true' : null, draggable: 'true', 'data-id': item.id,
         oncontextmenu: (e) => { e.preventDefault(); showMenu(null, flowMenu(item, row), { x: e.clientX, y: e.clientY }); },
         ondragstart: (e) => { state.dragId = item.id; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.id); },
@@ -255,10 +256,13 @@
       },
       el('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to move' }),
       el('button', {
-        class: 'go', type: 'button', title: 'Show ' + cleanTitle(item.title) + ' · Alt+↑/↓ moves it · Delete removes it',
-        onclick: () => goLive(item.id, 0),
+        class: 'go', type: 'button', title: 'Click to preview · double-click (or Enter) to show ' + cleanTitle(item.title) + ' on the projector · Alt+↑/↓ moves it · Delete removes it',
+        onclick: () => previewItem(item.id),
         onkeydown: (e) => {
-          if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          if (e.key === 'Enter') {
+            e.preventDefault(); e.stopPropagation();
+            showItem(item.id, 0);
+          } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
             e.preventDefault(); e.stopPropagation();
             moveBy(item.id, e.key === 'ArrowUp' ? -1 : 1);
           } else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -441,12 +445,6 @@
     const resume = resumeIndex();
     return resume >= 0 ? state.service[resume] : undefined;
   }
-  function previousItem() {
-    const index = state.service.findIndex((i) => i.id === state.liveId);
-    if (index >= 0) return index > 0 ? state.service[index - 1] : undefined;
-    const resume = resumeIndex();
-    return resume > 0 ? state.service[resume - 1] : undefined;
-  }
 
   // What to do when nothing is live: open a service, prepare one, or start it
   function renderGuide() {
@@ -470,6 +468,8 @@
   }
 
   async function renderLive() {
+    // the previewed item went live (or left the service): the preview has done its job
+    if (state.previewId && (state.previewId === state.liveId || !state.service.some((i) => i.id === state.previewId))) closePreview(false);
     const live = state.live;
     markPreroll();
     renderTimers();
@@ -482,8 +482,10 @@
       $('live-pos').textContent = '';
       $('strip').replaceChildren();
       setScreen('live', null, '');
-      setScreen('next', null, '');
-      $('next-label').textContent = '';
+      if (!state.previewId) {
+        setScreen('next', null, '');
+        $('next-label').textContent = '';
+      }
       $('conf-now').textContent = '';
       $('conf-tag').textContent = '';
       $('conf-next').textContent = '';
@@ -544,13 +546,16 @@
     let nextLabel = nextSlide ? (tagInfo(live.kind === 'song' ? nextSlide.tag : '').name || 'Slide ' + (index + 2)) : '';
     const following = nextItem();
     const atEnd = !nextSlide;
-    const serviceOver = atEnd && !following && !live.loop_seconds;
-    // plain BACK and NEXT: they move one slide (or on to the next item at the end), as they always have
+    // BACK and NEXT stay inside the live item: at its last (or first) slide they stop. Another item goes live by
+    // double-clicking it in the service flow, so a song can't run on into the next one by accident.
+    const lastSlide = atEnd && !live.loop_seconds;
+    const firstSlide = index === 0 && !live.loop_seconds;
     $('next').textContent = 'NEXT';
-    $('next').disabled = serviceOver;
+    $('next').disabled = lastSlide;
     $('back').textContent = 'BACK';
-    $('back').title = 'Back one slide';
-    $('next').title = serviceOver ? 'End of the service' : 'Next slide';
+    $('back').disabled = firstSlide;
+    $('back').title = firstSlide ? 'First slide of this item' : 'Back one slide';
+    $('next').title = lastSlide ? 'Last slide of this item · double-click the next item in the service flow to show it' : 'Next slide';
     // the slide after next, ready before it is needed
     if (slides[index + 2] && fullSlide(live, index + 2)) new Image().src = fullSlide(live, index + 2);
     if (atEnd && following) {
@@ -562,9 +567,11 @@
       nextFull = fullSlide(data, 0);
       nextItemData = data;
     }
-    setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''), nextAspect,
-      nextFull, bibleHtml(nextItemData, nextSlide));
-    $('next-label').textContent = nextLabel;
+    if (!state.previewId) {
+      setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''), nextAspect,
+        nextFull, bibleHtml(nextItemData, nextSlide));
+      $('next-label').textContent = nextLabel;
+    }
     $('conf-tag').textContent = live.kind === 'song' && tag ? tag.toUpperCase() : '';
     // Words for songs, Bible and custom slides; for pictures, PDFs and videos say where we are instead of a file name
     const words = ['song', 'bible', 'custom'].includes(live.kind);
@@ -716,19 +723,72 @@
   }
 
   // ----- actions -------------------------------------------------------------------------------------------------
+  // PREVIEW: one click on a service flow item shows it in the Up Next box only; a double-click (or Enter, or
+  // Show on projector) puts it on the projector. Nothing reaches the projector by accident.
+  function previewItem(id) {
+    if (id === state.liveId) { closePreview(); return; }  // it's already showing: the Live screen is its preview
+    if (state.previewId !== id) state.previewSlide = 0;
+    state.previewId = id;
+    document.querySelectorAll('#flow .flow-item').forEach((r) => r.classList.toggle('selected', r.dataset.id === id));
+    renderPreview();
+  }
+  function closePreview(rerender = true) {
+    if (!state.previewId) return;
+    state.previewId = null;
+    $('app').classList.remove('previewing');
+    $('upnext-label').textContent = 'UP NEXT';
+    $('upnext-tip').textContent = 'Click any slide below to jump to it';
+    $('preview-tools').hidden = true;
+    document.querySelectorAll('#flow .flow-item.selected').forEach((r) => r.classList.remove('selected'));
+    if (rerender) renderLive();
+  }
+  function showItem(id, slide) {
+    goLive(id, slide);
+    if (state.previewId) closePreview();
+  }
+  async function renderPreview() {
+    const id = state.previewId;
+    if (!id) return;
+    $('app').classList.add('previewing');
+    $('upnext-label').textContent = 'PREVIEW';
+    $('upnext-tip').textContent = 'Not on the projector yet · double-click the item, or press Show on projector';
+    $('preview-tools').hidden = false;
+    const data = await detail(id);
+    if (state.previewId !== id) return;
+    if (!data) { setScreen('next', null, 'Could not load this item'); $('next-label').textContent = ''; return; }
+    const slides = data.slides || [];
+    const index = Math.max(0, Math.min(state.previewSlide || 0, slides.length - 1));
+    const slide = slides[index];
+    setScreen('next', slide && slide.img, slide ? (data.kind === 'video' ? '▶ ' + cleanTitle(data.title) : slideText(slide)) : '', data.aspect,
+      fullSlide(data, index), bibleHtml(data, slide));
+    $('next-label').textContent = cleanTitle(data.title) + (slides.length > 1 ? ' · slide ' + (index + 1) + ' of ' + slides.length : '');
+    const words = ['song', 'bible', 'custom'].includes(data.kind);
+    const list = $('preview-slides');
+    list.replaceChildren(...slides.map((sl, i) => {
+      const tag = tagInfo(data.kind === 'song' ? sl.tag : '').name;
+      const text = words ? slideText(sl).split('\n')[0] : (data.kind === 'video' ? 'Video' : (data.kind === 'images' ? 'Picture ' : 'Slide ') + (i + 1));
+      return el('button', { class: 'preview-slide', type: 'button', role: 'listitem', 'aria-current': i === index ? 'true' : 'false',
+        title: 'Click to preview this slide · double-click to show it on the projector',
+        onclick: () => { state.previewSlide = i; renderPreview(); },
+        ondblclick: () => showItem(id, i) },
+      el('span', { class: 'n', text: tag || String(i + 1) }), el('span', { class: 'w', text: text }));
+    }));
+    const current = list.children[index];
+    if (current) current.scrollIntoView({ block: 'nearest' });
+  }
+
   function goLive(id, slide) { act(post('/api/sunday-prep/go', { id, slide })); }
 
   function next() {
     const slides = (state.live && state.live.slides) || [];
     const following = nextItem();
     if (!state.live) { if (following) goLive(following.id, 0); return; }
-    if (state.live && state.slide >= slides.length - 1 && following && !state.live.loop_seconds) goLive(following.id, 0);
-    else act(post('/api/v2/controller/progress', { action: 'next' }));
+    if (state.slide >= slides.length - 1 && !state.live.loop_seconds) return;  // stays on this item's last slide
+    act(post('/api/v2/controller/progress', { action: 'next' }));
   }
   function back() {
-    const preceding = previousItem();
-    if (state.live && state.slide === 0 && preceding && !state.live.loop_seconds) goLive(preceding.id, 0);
-    else act(post('/api/v2/controller/progress', { action: 'previous' }));
+    if (!state.live || (state.slide <= 0 && !state.live.loop_seconds)) return;  // stays on this item's first slide
+    act(post('/api/v2/controller/progress', { action: 'previous' }));
   }
 
   function renderDisplay() {
@@ -921,10 +981,16 @@
     return (song.folders || []).includes(folder);
   }
   function crumb(parts) {
-    $('lib-crumb').replaceChildren(...parts.map((part, i) => [
-      i ? el('span', { class: 'sep', text: '›' }) : el('span', { class: 'sep', text: '‹' }),
-      part.action ? el('button', { class: 'crumb-link', type: 'button', onclick: part.action, text: part.text }) : el('b', { text: part.text }),
-    ]).flat());
+    $('lib-crumb').replaceChildren(...parts.map((part, i) => {
+      const link = part.action ? el('button', { class: 'crumb-link', type: 'button', onclick: part.action, text: part.text }) : el('b', { text: part.text });
+      if (part.drop) dropTarget(link, part.drop.accepts, part.drop.onDrop);  // drag a file or folder onto a level above
+      return [i ? el('span', { class: 'sep', text: '›' }) : el('span', { class: 'sep', text: '‹' }), link];
+    }).flat());
+  }
+  function dropTarget(node, accepts, onDrop) {
+    node.addEventListener('dragover', (e) => { if (accepts()) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = state.libDrag ? 'copy' : 'move'; node.classList.add('drop'); } });
+    node.addEventListener('dragleave', () => node.classList.remove('drop'));
+    node.addEventListener('drop', (e) => { if (!accepts()) return; e.preventDefault(); e.stopPropagation(); node.classList.remove('drop'); onDrop(); });
   }
 
   async function loadLibrary() {
@@ -932,8 +998,13 @@
     const list = $('lib-list');
     const text = $('lib-search').value.trim();
     const seq = ++state.library.seq;
-    $('lib-new').hidden = $('lib-new-folder').hidden = tab !== 'songs';
-    $('lib-upload').hidden = tab !== 'presentations';
+    const filing = ['songs', 'media', 'presentations'].includes(tab);
+    $('lib-new').hidden = tab !== 'songs';
+    $('lib-new-folder').hidden = !filing;
+    $('lib-upload').hidden = !filing;
+    $('lib-upload').textContent = ADD_LABEL[tab] || '+ Add files';
+    $('lib-file').accept = ACCEPT[tab] || '';
+    $('lib-drop').textContent = 'Drop files to add them ' + (filing ? 'here' : 'to OpenLP');
     list.classList.toggle('grid', false);
     if (tab === 'songs') return loadSongs(text, seq);
     let rows = [];
@@ -947,6 +1018,8 @@
         list.replaceChildren(window.AbundantBible.libraryPanel());
         return;
       }
+    } else if ((tab === 'presentations' || tab === 'media') && !text) {
+      return loadFolders(tab, seq);
     } else if (tab === 'presentations') {
       crumb([{ text: 'Presentations' }, { text: text ? 'Search' : 'PDFs and PowerPoints' }]);
       rows = hasPlugin('presentations') ? (await search('presentations', text)).map((r) => rowFor('presentations', r)).sort((a, b) => a.title.localeCompare(b.title)) : [];
@@ -979,13 +1052,152 @@
       list.append(el('div', { class: 'empty', text: message }));
       return;
     }
-    rows.slice(0, 400).forEach((row) => {
-      list.append(el('div', { class: 'lib-row' + (row.id === state.library.justAdded ? ' sel' : ''), role: 'listitem', tabindex: '0', draggable: 'true', title: 'Double-click to show now · + adds after the live item · drag into Service flow',
-        ondblclick: () => showNow(row), onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); (e.shiftKey ? showNow : addNext)(row); } },
-        ondragstart: (e) => startLibraryDrag(e, row), ondragend: endLibraryDrag,
-        oncontextmenu: (e) => { e.preventDefault(); showMenu(null, rowMenu(row), { x: e.clientX, y: e.clientY }); } },
-      icon(row.plugin), el('div', { class: 't' }, el('b', { text: row.title }), el('span', { text: row.sub })),
-      el('button', { class: 'add', type: 'button', 'aria-label': 'Add ' + row.title + ' after the live item', title: 'Add after the live item', onclick: (e) => { e.stopPropagation(); addNext(row); } }, '+')));
+    rows.slice(0, 400).forEach((row) => list.append(libRow(row)));
+  }
+
+  function libRow(row) {
+    return el('div', { class: 'lib-row' + (row.id === state.library.justAdded ? ' sel' : ''), role: 'listitem', tabindex: '0', draggable: 'true',
+      title: 'Double-click to show now · + adds after the live item · drag into Service flow' + (FOLDER_PLUGINS.includes(row.plugin) ? ' or onto a folder' : ''),
+      ondblclick: () => showNow(row), onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); (e.shiftKey ? showNow : addNext)(row); } },
+      ondragstart: (e) => startLibraryDrag(e, row), ondragend: endLibraryDrag,
+      oncontextmenu: (e) => { e.preventDefault(); showMenu(null, rowMenu(row), { x: e.clientX, y: e.clientY }); } },
+    icon(row.plugin), el('div', { class: 't' }, el('b', { text: row.title }), el('span', { text: row.sub })),
+    el('button', { class: 'add', type: 'button', 'aria-label': 'Add ' + row.title + ' after the live item', title: 'Add after the live item', onclick: (e) => { e.stopPropagation(); addNext(row); } }, '+'));
+  }
+
+  // ----- folders inside folders: Media (and its Pictures), Presentations: OpenLP's own library folders -----------
+  const FOLDER_PLUGINS = ['media', 'presentations', 'images'];
+  const TAB_NAME = { media: 'Media', presentations: 'Presentations' };
+  const ADD_LABEL = { songs: '+ Add lyric files', media: '+ Add videos or pictures', presentations: '+ Add PDFs or PowerPoints' };
+  const ACCEPT = { songs: '.txt,text/plain', media: 'video/*,audio/*,image/*', presentations: '.pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf' };
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const baseOf = (tab) => (tab === 'media' ? 'media' : 'presentations');
+  function place(tab) {
+    const lib = state.library;
+    lib.place = lib.place || {};
+    return lib.place[tab] || (lib.place[tab] = { plugin: baseOf(tab), folder: null });
+  }
+  async function libraryTree(plugin, force) {
+    const lib = state.library;
+    lib.trees = lib.trees || {};
+    if (force || !lib.trees[plugin]) {
+      try { lib.trees[plugin] = await api('/api/sunday-prep/library/' + plugin); } catch (e) { lib.trees[plugin] = lib.trees[plugin] || { available: false, folders: [], items: [] }; }
+    }
+    return lib.trees[plugin];
+  }
+  function folderChain(tree, id) {
+    const chain = [];
+    const byId = new Map(tree.folders.map((f) => [f.id, f]));
+    for (let f = byId.get(id); f && chain.length < 50; f = byId.get(f.parent)) chain.unshift(f);
+    return chain;
+  }
+  function insideOf(tree, id) {  // every folder id inside folder id (and itself)
+    const ids = new Set([id]);
+    let grew = true;
+    while (grew) { grew = false; for (const f of tree.folders) if (ids.has(f.parent) && !ids.has(f.id)) { ids.add(f.id); grew = true; } }
+    return ids;
+  }
+  function fileKind(plugin, name) {
+    if (plugin === 'images') return 'Picture';
+    if (plugin === 'presentations') return /\.pdf$/i.test(name) ? 'PDF' : 'Presentation';
+    return /\.(mp3|wav|m4a|aac|flac|ogg|wma|aiff?)$/i.test(name) ? 'Audio' : 'Video';
+  }
+  const canDropOn = (plugin, folderId) => () => (state.libDrag && state.libDrag.plugin === plugin)
+    || (state.folderDrag && state.folderDrag.plugin === plugin && state.folderDrag.id !== folderId);
+  async function moveInto(plugin, folderId, label) {
+    const items = state.libDrag && state.libDrag.plugin === plugin ? [state.libDrag.id] : [];
+    const folders = state.folderDrag && state.folderDrag.plugin === plugin ? [state.folderDrag.id] : [];
+    const what = items.length ? '“' + state.libDrag.title + '”' : 'the folder';
+    endLibraryDrag();
+    state.folderDrag = null;
+    await fileInFolder(plugin, items, folders, folderId, what, label);
+  }
+  async function fileInFolder(plugin, items, folders, folderId, what, label) {
+    try {
+      const done = await post('/api/sunday-prep/library/' + plugin + '/move', { items, folders, to: folderId });
+      toast(done && done.moved ? 'Moved ' + what + ' to ' + label : 'Couldn’t move ' + what + ' there (a folder can’t go inside itself)');
+      loadLibrary();
+    } catch (e) { if (e.message !== 'login') toast('OpenLP could not move it'); }
+  }
+
+  async function loadFolders(tab, seq) {
+    const list = $('lib-list');
+    const at = place(tab);
+    const base = baseOf(tab);
+    if (!hasPlugin(at.plugin)) { at.plugin = base; at.folder = null; }
+    const [tree, pictures] = await Promise.all([libraryTree(at.plugin, true),
+      tab === 'media' && at.plugin === 'media' && at.folder === null && hasPlugin('images') ? libraryTree('images', true) : null]);
+    if (seq !== state.library.seq) return;
+    if (!tree.available) {
+      crumb([{ text: TAB_NAME[tab] }]);
+      $('lib-count').textContent = '';
+      list.replaceChildren(el('div', { class: 'empty', text: !hasPlugin(at.plugin) ? 'The ' + TAB_NAME[tab] + ' plugin is switched off. In OpenLP: Settings → Manage Plugins.' : 'OpenLP’s ' + TAB_NAME[tab] + ' library didn’t answer.' }));
+      return;
+    }
+    if (at.folder !== null && !tree.folders.some((f) => f.id === at.folder)) at.folder = null;
+    const go = (plugin, folder) => () => { at.plugin = plugin; at.folder = folder; $('lib-search').value = ''; loadLibrary(); };
+    const levelName = at.plugin === 'images' ? 'Pictures' : TAB_NAME[tab];
+    const chain = folderChain(tree, at.folder);
+    const parts = [{ text: TAB_NAME[tab], action: at.plugin === base && at.folder === null ? null : go(base, null),
+      drop: at.plugin === base ? { accepts: canDropOn(base, null), onDrop: () => moveInto(base, null, TAB_NAME[tab]) } : null }];
+    if (at.plugin === 'images') parts.push({ text: 'Pictures', action: at.folder === null ? null : go('images', null), drop: { accepts: canDropOn('images', null), onDrop: () => moveInto('images', null, 'Pictures') } });
+    chain.forEach((f, i) => parts.push({ text: f.name, action: i === chain.length - 1 ? null : go(at.plugin, f.id),
+      drop: i === chain.length - 1 ? null : { accepts: canDropOn(at.plugin, f.id), onDrop: () => moveInto(at.plugin, f.id, f.name) } }));
+    crumb(parts);
+    const folders = tree.folders.filter((f) => (f.parent ?? null) === at.folder).sort(byName);
+    const items = tree.items.filter((i) => (i.folder ?? null) === at.folder).sort(byName);
+    const nodes = [];
+    if (pictures && pictures.available) {
+      nodes.push(el('button', { class: 'folder-row', type: 'button', role: 'listitem', title: 'Pictures (OpenLP’s Images library)', onclick: go('images', null) },
+        el('span', { class: 'folder-ic', 'aria-hidden': 'true' }), el('span', { class: 't', text: 'Pictures' }), el('span', { class: 'n', text: String(pictures.items.length) })));
+    }
+    for (const f of folders) {
+      const inside = insideOf(tree, f.id);
+      const count = tree.items.filter((i) => inside.has(i.folder)).length;
+      const row = el('button', { class: 'folder-row', type: 'button', role: 'listitem', draggable: 'true', 'data-folder': String(f.id),
+        title: 'Open · drag files or folders onto it to file them · right-click to rename or add a folder inside',
+        onclick: go(at.plugin, f.id),
+        ondragstart: (e) => { state.folderDrag = { plugin: at.plugin, id: f.id, name: f.name }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.name); row.classList.add('dragging'); },
+        ondragend: () => { state.folderDrag = null; row.classList.remove('dragging'); },
+        oncontextmenu: (e) => { e.preventDefault(); showMenu(null, folderMenu(at.plugin, f, go(at.plugin, f.id)), { x: e.clientX, y: e.clientY }); } },
+      el('span', { class: 'folder-ic', 'aria-hidden': 'true' }), el('span', { class: 't', text: f.name }), el('span', { class: 'n', text: String(count) }));
+      dropTarget(row, canDropOn(at.plugin, f.id), () => moveInto(at.plugin, f.id, f.name));
+      nodes.push(row);
+    }
+    state.library.rows = items.map((i) => ({ plugin: at.plugin, id: i.id, title: i.name, sub: fileKind(at.plugin, i.name), folder: i.folder ?? null }));
+    nodes.push(...state.library.rows.slice(0, 600).map(libRow));
+    $('lib-count').textContent = (folders.length ? folders.length + ' folder' + (folders.length === 1 ? '' : 's') + ' · ' : '') + items.length + ' file' + (items.length === 1 ? '' : 's');
+    if (!nodes.length) {
+      nodes.push(el('div', { class: 'empty', text: at.folder === null
+        ? 'Nothing in ' + levelName + ' yet. Click ' + ADD_LABEL[tab] + ' below (you can pick several), or drop files here.'
+        : 'This folder is empty. Drop files here, use ' + ADD_LABEL[tab] + ', or drag files onto it from another folder.' }));
+    }
+    list.replaceChildren(...nodes);
+  }
+
+  function folderMenu(plugin, folder, open) {
+    return [{ heading: folder.name },
+      { label: 'Open', action: open },
+      { label: 'New folder inside…', action: () => newLibraryFolder(plugin, folder.id) },
+      { label: 'Rename…', action: () => askText($('lib-crumb'), { label: 'Rename folder', value: folder.name, okText: 'Rename' }, async (name) => {
+        try { await post('/api/sunday-prep/library/' + plugin + '/rename', { id: folder.id, name }); loadLibrary(); } catch (e) { if (e.message !== 'login') toast('OpenLP could not rename it'); }
+      }) },
+      { label: 'Remove folder (its files stay)', action: async () => {
+        try {
+          await post('/api/sunday-prep/library/' + plugin + '/delete-folder', { id: folder.id });
+          toast('Removed the folder “' + folder.name + '”. What was in it moved up a level.');
+          loadLibrary();
+        } catch (e) { if (e.message !== 'login') toast('OpenLP could not remove it'); }
+      } }];
+  }
+  function newLibraryFolder(plugin, parent, thenMove) {
+    askText($('lib-crumb'), { label: 'New folder', placeholder: 'e.g. Christmas 2026', okText: 'Create' }, async (name) => {
+      try {
+        const made = await post('/api/sunday-prep/library/' + plugin + '/folder', { name, parent });
+        if (thenMove) await post('/api/sunday-prep/library/' + plugin + '/move', { items: [thenMove.id], folders: [], to: made.id });
+        toast('Folder “' + made.name + '” made' + (thenMove ? ' with “' + thenMove.title + '” in it' : ''));
+        loadLibrary();
+      } catch (e) { if (e.message !== 'login') toast('OpenLP could not make the folder'); }
     });
   }
 
@@ -995,21 +1207,33 @@
     if (seq !== state.library.seq) return;
     const lib = state.library;
     $('lib-count').textContent = catalog.length + ' song' + (catalog.length === 1 ? '' : 's');
+    const folderRow = (name, label, opts = {}) => {
+      const count = catalog.filter((s) => inFolder(s, name) || (opts.real && inSongFolderDeep(s, name))).length;
+      const row = el('button', { class: 'folder-row', type: 'button', role: 'listitem', onclick: () => { lib.folder = name; loadLibrary(); },
+        oncontextmenu: opts.real ? (e) => { e.preventDefault(); showMenu(null, songFolderMenu(name), { x: e.clientX, y: e.clientY }); } : null },
+      el('span', { class: 'folder-ic', 'aria-hidden': 'true' }), el('span', { class: 't', text: label || name }), el('span', { class: 'n', text: String(count) }));
+      if (opts.real) dropTarget(row, () => state.libDrag && state.libDrag.plugin === 'songs', () => { const id = state.libDrag.id; endLibraryDrag(); fileSong(id, name, true); });
+      return row;
+    };
     if (lib.folder === null && !text) {  // the list of folders
       crumb([{ text: 'Songs' }]);
-      const folders = ['All songs', ...Object.values(LANG).filter((name) => catalog.some((s) => inFolder(s, name))), ...lib.folders];
-      list.replaceChildren(...folders.map((name) => {
-        const count = catalog.filter((s) => inFolder(s, name)).length;
-        return el('button', { class: 'folder-row', type: 'button', role: 'listitem', onclick: () => { lib.folder = name; loadLibrary(); },
-          ondragover: (e) => { if (state.libDrag && state.libDrag.plugin === 'songs' && !/^(All songs|English|Khmer)$/.test(name)) { e.preventDefault(); e.currentTarget.classList.add('drop'); } },
-          ondragleave: (e) => e.currentTarget.classList.remove('drop'),
-          ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('drop'); if (state.libDrag) fileSong(state.libDrag.id, name, true); } },
-        el('span', { class: 'folder-ic', 'aria-hidden': 'true' }), el('span', { class: 't', text: name }), el('span', { class: 'n', text: String(count) }));
-      }));
+      const special = ['All songs', ...Object.values(LANG).filter((name) => catalog.some((s) => inFolder(s, name)))];
+      list.replaceChildren(...special.map((name) => folderRow(name)), ...childSongFolders('').map((path) => folderRow(path, leafOf(path), { real: true })));
       return;
     }
     const folder = lib.folder || 'All songs';
-    crumb([{ text: 'Songs', action: () => { lib.folder = null; $('lib-search').value = ''; loadLibrary(); } }, { text: text ? 'Search' : folder }]);
+    const real = allSongFolders().includes(folder);
+    const up = () => { lib.folder = null; $('lib-search').value = ''; loadLibrary(); };
+    const parts = [{ text: 'Songs', action: up }];
+    if (real && !text) {
+      const pieces = folder.split(SONG_SEP);
+      pieces.forEach((piece, i) => {
+        const path = pieces.slice(0, i + 1).join(SONG_SEP);
+        parts.push({ text: piece, action: i === pieces.length - 1 ? null : () => { lib.folder = path; loadLibrary(); } });
+      });
+    } else parts.push({ text: text ? 'Search' : folder });
+    crumb(parts);
+    const subfolders = real && !text ? childSongFolders(folder) : [];
     let songs = catalog.filter((s) => (text ? true : inFolder(s, folder)));
     if (lib.lang !== 'all') songs = songs.filter((s) => s.language === lib.lang);
     if (text) {  // OpenLP's own search also matches words inside the lyrics
@@ -1019,13 +1243,56 @@
       songs = songs.filter((s) => ids.has(s.id) || s.title.toLowerCase().includes(needle) || (s.authors || []).join(' ').toLowerCase().includes(needle));
     }
     if (lib.sort === 'new') songs = songs.slice().sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')));
-    list.classList.add('grid');
+    const folderNodes = subfolders.map((path) => folderRow(path, leafOf(path), { real: true }));
     if (!songs.length) {
       list.classList.remove('grid');
-      list.replaceChildren(el('div', { class: 'empty', text: text ? 'No songs match “' + text + '”.' : (catalog.length ? 'No songs in this folder yet. Right-click a song (or drag it onto a folder) to file it here.' : 'The song library is empty. Use + New, or Ask Claude → Photo → song.') }));
+      list.replaceChildren(...folderNodes, el('div', { class: 'empty', text: text ? 'No songs match “' + text + '”.' : (catalog.length ? (folderNodes.length ? 'No songs directly in this folder.' : 'No songs in this folder yet.') + ' Right-click a song (or drag it onto a folder) to file it here, or use + Add lyric files.' : 'The song library is empty. Use + New, + Add lyric files, or Ask Claude → Photo → song.') }));
       return;
     }
-    list.replaceChildren(...songs.slice(0, 400).map((song) => songCard(song)));
+    const cards = songs.slice(0, 400).map((song) => songCard(song));
+    if (folderNodes.length) {  // folders first, then this folder's own songs
+      list.classList.remove('grid');
+      list.replaceChildren(...folderNodes, el('div', { class: 'song-grid', role: 'list' }, ...cards));
+    } else {
+      list.classList.add('grid');
+      list.replaceChildren(...cards);
+    }
+  }
+
+  // Song folders are OpenLP topics; a folder inside a folder is a topic named "Christmas / Khmer"
+  const SONG_SEP = ' / ';
+  const parentOf = (path) => (path.includes(SONG_SEP) ? path.slice(0, path.lastIndexOf(SONG_SEP)) : '');
+  const leafOf = (path) => (path.includes(SONG_SEP) ? path.slice(path.lastIndexOf(SONG_SEP) + SONG_SEP.length) : path);
+  function allSongFolders() {  // every folder, including a parent that only exists through its children
+    const all = new Set();
+    for (const name of state.library.folders || []) {
+      const pieces = name.split(SONG_SEP);
+      for (let i = 1; i <= pieces.length; i++) all.add(pieces.slice(0, i).join(SONG_SEP));
+    }
+    return [...all].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  }
+  const childSongFolders = (parent) => allSongFolders().filter((path) => parentOf(path) === parent);
+  const inSongFolderDeep = (song, path) => (song.folders || []).some((f) => f === path || f.startsWith(path + SONG_SEP));
+  function songFolderMenu(path) {
+    const lib = state.library;
+    return [{ heading: leafOf(path) },
+      { label: 'Open', action: () => { lib.folder = path; loadLibrary(); } },
+      { label: 'New folder inside…', action: () => newFolder(null, path) },
+      { label: 'Rename…', action: () => askText($('lib-crumb'), { label: 'Rename folder', value: leafOf(path), okText: 'Rename' }, async (name) => {
+        try {
+          const done = await post('/api/sunday-prep/library/songs/rename', { id: path, name });
+          if (lib.folder === path || (lib.folder || '').startsWith(path + SONG_SEP)) lib.folder = done.id + (lib.folder || '').slice(path.length);
+          await loadCatalog(true); loadLibrary();
+        } catch (e) { if (e.message !== 'login') toast('OpenLP could not rename it'); }
+      }) },
+      { label: 'Remove folder (songs stay in the library)', action: async () => {
+        try {
+          await post('/api/sunday-prep/library/songs/delete-folder', { id: path });
+          toast('Removed the folder “' + leafOf(path) + '”. Its songs are still in All songs.');
+          if ((lib.folder || '') === path || (lib.folder || '').startsWith(path + SONG_SEP)) lib.folder = parentOf(path) || null;
+          await loadCatalog(true); loadLibrary();
+        } catch (e) { if (e.message !== 'login') toast('OpenLP could not remove it'); }
+      } }];
   }
 
   function songCard(song) {
@@ -1059,11 +1326,21 @@
       { label: 'Add at the end', action: () => addAt(row, state.service.length) }];
     if (row.plugin === 'songs' && row.song) {
       items.push('sep', { heading: 'Folders' });
-      for (const folder of state.library.folders) {
+      for (const folder of allSongFolders()) {
         const has = (row.song.folders || []).includes(folder);
-        items.push({ label: folder, checked: has, action: () => fileSong(row.id, folder, !has) });
+        const depth = folder.split(SONG_SEP).length - 1;
+        items.push({ label: '\u2003'.repeat(depth) + leafOf(folder), checked: has, action: () => fileSong(row.id, folder, !has) });
       }
       items.push({ label: 'New folder…', action: () => newFolder(row) });
+    }
+    if (FOLDER_PLUGINS.includes(row.plugin) && state.library.trees && state.library.trees[row.plugin]) {
+      const tree = state.library.trees[row.plugin];
+      const label = (f) => folderChain(tree, f.id).map((x) => x.name).join(' › ');
+      const top = row.plugin === 'images' ? 'Pictures' : TAB_NAME[row.plugin] || 'Top level';
+      items.push('sep', { heading: 'Move to folder' }, { label: top + ' (top level)', checked: row.folder === null, action: () => fileInFolder(row.plugin, [row.id], [], null, '“' + row.title + '”', top) });
+      tree.folders.map((f) => ({ f, path: label(f) })).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))
+        .forEach(({ f, path }) => items.push({ label: '\u2003'.repeat(path.split(' › ').length - 1) + f.name, checked: row.folder === f.id, action: () => fileInFolder(row.plugin, [row.id], [], f.id, '“' + row.title + '”', f.name) }));
+      items.push({ label: 'New folder…', action: () => newLibraryFolder(row.plugin, place(state.library.tab).plugin === row.plugin ? place(state.library.tab).folder : null, row) });
     }
     return items;
   }
@@ -1077,12 +1354,14 @@
       loadLibrary();
     } catch (e) { if (e.message !== 'login') toast('OpenLP could not change the folder'); }
   }
-  function newFolder(row) {
-    askText(row ? $('lib-crumb') : $('lib-new-folder'), { label: 'New song folder', placeholder: 'e.g. Christmas, Khmer worship', okText: 'Create' }, async (name) => {
+  function newFolder(row, parentPath) {
+    const lib = state.library;
+    const parent = parentPath !== undefined ? parentPath : (allSongFolders().includes(lib.folder) ? lib.folder : '');
+    askText(row || parentPath !== undefined ? $('lib-crumb') : $('lib-new-folder'), { label: parent ? 'New folder inside ' + leafOf(parent) : 'New song folder', placeholder: 'e.g. Christmas, Khmer worship', okText: 'Create' }, async (name) => {
       try {
-        const made = await post('/api/sunday-prep/folder', { name });
+        const made = await post('/api/sunday-prep/library/songs/folder', { name, parent });
         if (row) await post('/api/sunday-prep/file-song', { id: row.id, folder: made.name, add: true });
-        toast('Folder “' + made.name + '” made' + (row ? ' with “' + row.title + '” in it' : '. Right-click songs to file them there.'));
+        toast('Folder “' + leafOf(made.name) + '” made' + (row ? ' with “' + row.title + '” in it' : '. Right-click songs (or drag them onto it) to file them there.'));
         await loadCatalog(true);
         state.library.folder = row ? state.library.folder : made.name;
         loadLibrary();
@@ -1102,37 +1381,66 @@
       { label: 'Khmer only', checked: lib.lang === 'khmer', action: set('lang', 'khmer') }]);
   }
 
-  // ----- presentations: send a PDF or PowerPoint from this computer (or phone) to OpenLP's Presentations library -----
-  const SHOW_TYPES = /\.(pdf|pptx?|ppsx?|key|odp)$/i;
-  function uploadPresentation(file) {
-    if (!file) return;
-    if (!SHOW_TYPES.test(file.name)) { toast('“' + file.name + '” isn’t a PDF or PowerPoint.'); return; }
-    if (file.size > 500 * 1024 * 1024) { toast('“' + file.name + '” is too big (over 500 MB).'); return; }
-    if (state.library.tab !== 'presentations') document.querySelector('.tab[data-tab="presentations"]').click();
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', API + '/api/sunday-prep/upload-presentation');
-    if (state.token) xhr.setRequestHeader('Authorization', state.token);
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) toast('Sending “' + file.name + '”… ' + Math.round(e.loaded * 100 / e.total) + '%'); };
-    xhr.onload = () => {
-      let data = {};
-      try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { /* not JSON */ }
-      if (xhr.status === 401) { showLogin(); return; }
-      if (xhr.status === 200) {
+  // ----- adding files: pick (or drop) several at once; each goes into the library and folder being looked at -----
+  function uploadTarget() {
+    const tab = state.library.tab;
+    if (tab === 'songs') return { plugin: 'songs', folder: allSongFolders().includes(state.library.folder) ? state.library.folder : '' };
+    if (TAB_NAME[tab]) { const at = place(tab); return { plugin: at.plugin, folder: at.folder === null ? '' : String(at.folder) }; }
+    return { plugin: '', folder: '' };  // Bible or custom tab: OpenLP picks the library from the file type
+  }
+  function sendFile(file, target, n, of) {
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', API + '/api/sunday-prep/library/upload');
+      if (state.token) xhr.setRequestHeader('Authorization', state.token);
+      const counter = of > 1 ? ' (' + n + ' of ' + of + ')' : '';
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) toast('Sending “' + file.name + '”' + counter + '… ' + Math.round(e.loaded * 100 / e.total) + '%'); };
+      xhr.onload = () => { let data = {}; try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { /* not JSON */ } resolve({ status: xhr.status, data }); };
+      xhr.onerror = () => resolve({ status: 0, data: {} });
+      const form = new FormData();
+      form.append('file', file);
+      form.append('plugin', target.plugin);
+      form.append('folder', target.folder);
+      xhr.send(form);
+    });
+  }
+  const PLACE_NAME = { songs: 'Songs', media: 'Media', images: 'Pictures', presentations: 'Presentations' };
+  function whyNot(file, data) {
+    if (data.result === 'too-big') return 'over 500 MB';
+    if (data.result === 'not-a-song') return 'needs the title on the first line, then the lyrics';
+    if (data.result === 'off') return 'that OpenLP library is switched off';
+    if (/\.pdf$/i.test(file.name)) return 'OpenLP here can’t show PDFs (Settings → Configure OpenLP → Presentations → tick PDF)';
+    if (/\.(pptx?|ppsx?|key|odp)$/i.test(file.name)) return 'needs PowerPoint or Keynote on this computer; save it as a PDF instead';
+    return 'OpenLP can’t use this kind of file';
+  }
+  async function uploadFiles(fileList) {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    const target = uploadTarget();
+    const added = [];
+    const already = [];
+    const failed = [];
+    const places = new Set();
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (file.size > 500 * 1024 * 1024) { failed.push(file.name + ': over 500 MB'); continue; }
+      const { status, data } = await sendFile(file, target, i + 1, files.length);
+      if (status === 401) { showLogin(); return; }
+      if (status === 200) {
+        (data.result === 'exists' ? already : added).push(data.name || file.name);
+        places.add(data.plugin);
         state.library.justAdded = data.id;
-        toast((data.result === 'exists' ? '“' + data.name + '” is already in Presentations.' : 'Added “' + data.name + '” to Presentations.') + ' Click + to put it in the service.');
-        loadLibrary();
-        return;
-      }
-      const types = (data.types || []).map((t) => '.' + t).join(' ');
-      toast({ off: 'The Presentations plugin is switched off in OpenLP (Settings → Manage Plugins).',
-        unsupported: /\.pdf$/i.test(file.name) ? 'OpenLP on this computer can’t show PDFs: Settings → Configure OpenLP → Presentations → tick PDF.'
-          : 'OpenLP on this computer can’t show “' + file.name.split('.').pop() + '” files (it needs PowerPoint or Keynote installed). Save it as a PDF and add that instead.' + (types ? ' It can show: ' + types : ''),
-        'too-big': '“' + file.name + '” is too big (over 500 MB).' }[data.result] || 'OpenLP did not take the file');
-    };
-    xhr.onerror = () => toast('Couldn’t send “' + file.name + '” to OpenLP');
-    const form = new FormData();
-    form.append('file', file);
-    xhr.send(form);
+      } else failed.push(file.name + ': ' + (status ? whyNot(file, data) : 'couldn’t reach OpenLP'));
+    }
+    const where = [...places].map((p) => PLACE_NAME[p] || p).join(' and ');
+    const bits = [];
+    if (added.length) bits.push(added.length === 1 ? 'Added “' + added[0] + '” to ' + where : 'Added ' + added.length + ' files to ' + where);
+    if (already.length) bits.push(already.length === 1 ? '“' + already[0] + '” was already there' : already.length + ' were already there');
+    if (failed.length) bits.push((failed.length === 1 ? 'Couldn’t add ' : 'Couldn’t add ' + failed.length + ': ') + failed.join('; '));
+    if (added.length && !failed.length) bits.push('Click + to put one in the service');
+    toast(bits.join('. ') + '.');
+    if (places.has('songs')) await loadCatalog(true);
+    loadLibrary();
   }
   function bindFileDrop() {
     const panel = $('library');
@@ -1146,10 +1454,10 @@
       e.preventDefault();
       depth = 0;
       $('lib-drop').hidden = true;
-      [...e.dataTransfer.files].forEach(uploadPresentation);
+      uploadFiles(e.dataTransfer.files);
     });
     $('lib-upload').addEventListener('click', () => $('lib-file').click());
-    $('lib-file').addEventListener('change', () => { [...$('lib-file').files].forEach(uploadPresentation); $('lib-file').value = ''; });
+    $('lib-file').addEventListener('change', () => { const files = [...$('lib-file').files]; $('lib-file').value = ''; uploadFiles(files); });
   }
 
   // Drag from Libraries into Service flow
@@ -1294,7 +1602,12 @@
       askText($('timer-plan'), { label: 'Service length (minutes)', type: 'number', value: String(plan().service), okText: 'Save' }, (v) => { const n = Math.round(Number(v)); if (n > 0 && n < 600) setPlan('service', n); });
     });
     $('lib-filter').addEventListener('click', (e) => { e.stopPropagation(); filterMenu(); });
-    $('lib-new-folder').addEventListener('click', (e) => { e.stopPropagation(); newFolder(null); });
+    $('lib-new-folder').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const tab = state.library.tab;
+      if (tab === 'songs') newFolder(null);
+      else if (TAB_NAME[tab]) newLibraryFolder(place(tab).plugin, place(tab).folder);
+    });
     $('lib-new').addEventListener('click', () => act(post('/api/sunday-prep/new-song').then(() => {
       toast('OpenLP’s New Song window is open on the computer. Save it there and it appears here.');
       setTimeout(() => loadCatalog(true).then(() => state.library.tab === 'songs' && loadLibrary()), 20000);
@@ -1329,7 +1642,11 @@
     document.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); openFind(); return; }
       if (window.AbundantBible && window.AbundantBible.isOpen()) return;  // the Bible window handles its own keys
-      if (e.key === 'Escape') { if (!$('menu').hidden) { const from = state.menuFrom; closeMenu(); if (from) from.focus(); return; } closeFind(); return; }
+      if (e.key === 'Escape') {
+        if (!$('menu').hidden) { const from = state.menuFrom; closeMenu(); if (from) from.focus(); return; }
+        if (state.previewId && $('find').hidden) { closePreview(); return; }
+        closeFind(); return;
+      }
       if (!$('menu').hidden) return;  // typing in a small pop-up
       if (!$('claude-dialog').hidden) return;  // the Claude window handles its own keys
       if (!$('layout').hidden) return;  // so is the Layout menu
@@ -1437,6 +1754,8 @@
   startConfidence();
   $('live-edit').addEventListener('click', () => { if (state.live && window.AbundantBible) window.AbundantBible.editItem(state.live.id); });
   $('media-play').addEventListener('click', toggleMedia);
+  $('preview-go').addEventListener('click', () => { if (state.previewId) showItem(state.previewId, state.previewSlide || 0); });
+  $('preview-close').addEventListener('click', closePreview);
   $('media-stop').addEventListener('click', () => mediaDo('stop'));
   $('media-loop').addEventListener('click', () => mediaDo('loop', $('media-loop').getAttribute('aria-pressed') !== 'true'));
   $('media-seek').addEventListener('input', (e) => { media.seeking = true; $('media-time').textContent = duration(+e.target.value); });

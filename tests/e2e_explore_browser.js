@@ -43,7 +43,7 @@ const check = (k, ok) => { found.checks[k] = ok === true; };
       note('login_closes', !(await page.locator('#login').isVisible()));
     }
     const live0 = await json('/api/v2/controller/live-items');
-    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).first().locator('.go').click();
+    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).first().locator('.go').dblclick();
     await wait(1200);
     note('go_live_after_login', (await json('/api/v2/controller/live-items')).title);
     // token kept after reload?
@@ -81,7 +81,7 @@ const check = (k, ok) => { found.checks[k] = ok === true; };
     note('next_at_end_of_service', { item: endLive.title, next_label: await page.locator('#next').innerText(), disabled: await page.locator('#next').isDisabled(), toast: await page.locator('#toast').isVisible() ? await page.locator('#toast').innerText() : null });
 
     // ----- 4. remove the item that is live -----
-    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).first().locator('.go').click();
+    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).first().locator('.go').dblclick();
     await wait(1200);
     const svc = await json('/api/sunday-prep/service');
     const wmAt = svc.findIndex((i) => i.title === 'Way Maker');
@@ -92,11 +92,11 @@ const check = (k, ok) => { found.checks[k] = ok === true; };
     note('after_removing_live_item', { live_in_openlp: (await json('/api/v2/controller/live-items')).title, live_title_on_screen: await page.locator('#live-title').innerText(), next_label: await page.locator('#next').innerText(), flow_has_live: await page.locator('#flow .flow-item.live').count() });
     check('removed_live_still_shown', found.notes.after_removing_live_item.live_title_on_screen === 'Way Maker');
     check('removed_live_next_continues', found.notes.after_removing_live_item.next_label === 'NEXT');
-    // go to the last slide, then NEXT should carry on with the item that followed the removed one
+    // NEXT runs to the last slide and stops there: it never moves on to another item by itself
     const wm = await json('/api/v2/controller/live-items');
-    for (let i = 0; i < (wm.slides || []).length; i++) { await page.click('#next'); await wait(350); }
-    note('next_after_removing_live', (await json('/api/v2/controller/live-items')).title);
-    check('next_after_removing_live', found.notes.next_after_removing_live === after.title);
+    for (let i = 0; i < (wm.slides || []).length && !(await page.locator('#next').isDisabled()); i++) { await page.click('#next'); await wait(350); }
+    note('next_after_removing_live', { live: (await json('/api/v2/controller/live-items')).title, next_disabled: await page.locator('#next').isDisabled(), following: after && after.title });
+    check('next_after_removing_live', (found.notes.next_after_removing_live.live === 'Way Maker' && found.notes.next_after_removing_live.next_disabled) || found.notes.next_after_removing_live);
     await page.screenshot({ path: path.join(shotDir, 'x-removed-live.png') });
 
     // ----- 5. odd input -----
@@ -157,7 +157,7 @@ const check = (k, ok) => { found.checks[k] = ok === true; };
     }
     const cc = await browser.newContext(devices['iPad (gen 7) landscape']);
     const cp = await cc.newPage();
-    await page.locator('#flow .flow-item', { hasText: 'Announcements' }).first().locator('.go').click();
+    await page.locator('#flow .flow-item', { hasText: 'Announcements' }).first().locator('.go').dblclick();
     await wait(1200);
     await cp.goto(base + 'confidence.html'); await cp.waitForTimeout(2500);
     check('confidence_picture_shown', (await cp.locator('#current .media img').count()) === 1);

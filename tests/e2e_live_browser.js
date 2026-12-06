@@ -66,7 +66,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('.tab[data-tab="songs"]').click();
 
     // Click a song in the service flow
-    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).click();
+    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).dblclick();
     check('song_live_in_openlp', await waitFor(async () => (await liveSlide()).title === 'Way Maker' || await liveSlide(), 'openlp live'));
     check('song_live_on_screen', await waitFor(async () => (await page.locator('#live-title').innerText()) === 'Way Maker', 'title'));
     check('flow_highlight', await waitFor(async () => (await page.locator('#flow .flow-item.live').innerText()).includes('Way Maker'), 'highlight'));
@@ -172,7 +172,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       && (await page.locator('#preroll-grid .tile.live').count()) === 1, 'preroll back'));
 
     // Back to the song, then ⌘F quick find: add "Goodness" after it... it's already there, so use the library song
-    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).click();
+    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).dblclick();
     await waitFor(async () => (await liveSlide()).title === 'Way Maker', 'back to song');
     const before = (await api('/api/sunday-prep/service')).map((i) => i.title);
     await page.keyboard.press('Meta+f');
@@ -215,7 +215,24 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('#lib-crumb .crumb-link').click();
     await page.locator('.folder-row', { hasText: 'Christmas' }).click();
     check('folder_shows_song', await waitFor(async () => (await page.locator('#lib-list .song-card .name').allInnerTexts()).join('|') === 'Way Maker' || (await page.locator('#lib-list .song-card .name').allInnerTexts()).join('|'), 'folder songs'));
-    await page.locator('#lib-crumb .crumb-link').click();
+    // a folder inside a folder, and a lyrics file added straight into it
+    await page.click('#lib-new-folder');
+    await page.fill('#menu .menu-input', 'Carols');
+    await page.keyboard.press('Enter');
+    check('song_subfolder_made', await waitFor(async () => (await api('/api/sunday-prep/songs')).folders.includes('Christmas / Carols'), 'subfolder'));
+    check('song_subfolder_crumb', await waitFor(async () => /Christmas\s*›\s*Carols/.test(await page.locator('#lib-crumb').innerText()), 'sub crumb'));
+    await page.setInputFiles('#lib-file', path.join(shotDir, 'Holy Holy Holy.txt'));
+    check('lyric_file_into_subfolder', await waitFor(async () => {
+      const song = (await api('/api/sunday-prep/songs')).songs.find((x) => x.title === 'Holy Holy Holy');
+      return (song && song.folders.includes('Christmas / Carols')) || song || 'not yet';
+    }, 'lyric file', 15000));
+    check('subfolder_shows_song', await waitFor(async () => (await page.locator('#lib-list .song-card .name').allInnerTexts()).includes('Holy Holy Holy'), 'sub song'));
+    await page.locator('#lib-crumb .crumb-link', { hasText: 'Christmas' }).click();
+    check('parent_lists_subfolder', await waitFor(async () => (await page.locator('#lib-list .folder-row', { hasText: 'Carols' }).count()) === 1
+      && (await page.locator('#lib-list .song-card .name').allInnerTexts()).includes('Way Maker'), 'parent'));
+    await page.locator('#lib-crumb .crumb-link', { hasText: 'Songs' }).click();
+    check('top_hides_subfolder', await waitFor(async () => (await page.locator('#lib-list .folder-row', { hasText: 'Christmas' }).count()) === 1
+      && (await page.locator('#lib-list .folder-row', { hasText: 'Carols' }).count()) === 0, 'top'));
     await page.locator('.folder-row', { hasText: 'All songs' }).click();
 
     // Drag a song from Libraries into a place in Service flow
@@ -262,7 +279,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('#lib-list .lib-row', { hasText: 'Guest speaker.pdf' }).locator('.add').click();
     check('pdf_added_to_service', await waitFor(async () => (await api('/api/sunday-prep/service')).some((i) => i.kind === 'presentation' && i.title.includes('Guest speaker')), 'pdf in service'));
     const pdfItem = (await api('/api/sunday-prep/service')).find((i) => i.title.includes('Guest speaker'));
-    await page.locator('#flow .flow-item', { hasText: 'Guest speaker' }).locator('.go').click();
+    await page.locator('#flow .flow-item', { hasText: 'Guest speaker' }).locator('.go').dblclick();
     check('pdf_live', await waitFor(async () => (await page.locator('#live-title').innerText()).includes('Guest speaker') && (await page.locator('#strip .tile').count()) === 2, 'pdf live', 15000));
     check('pdf_confidence_place', await waitFor(async () => (await page.locator('#conf-now').innerText()) === 'Slide 1 of 2' && (await page.locator('#conf-next').innerText()) === 'Next · Slide 2 of 2', 'conf'));
     const ratio = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return b ? b.width / b.height : 0; };
@@ -275,21 +292,87 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.unroute('**/api/sunday-prep/item/**');
     await page.screenshot({ path: path.join(shotDir, 'live-presentation.png') });
     await page.setInputFiles('#lib-file', path.join(shotDir, 'Old slides.pptx'));
-    check('pptx_explained', await waitFor(async () => /can’t show “pptx”|Presentations/.test(await page.locator('#toast').innerText()) && !(await api('/api/sunday-prep/search/presentations?text=Old')).length, 'pptx'));
+    check('pptx_explained', await waitFor(async () => /can’t show “pptx”|PowerPoint|Presentations/.test(await page.locator('#toast').innerText()) && !(await api('/api/sunday-prep/search/presentations?text=Old')).length, 'pptx'));
     result.notes.pptx_toast = await page.locator('#toast').innerText();
+    // Presentations: folders inside folders (OpenLP's own library folders); drag a file onto a folder
+    const tree = (p) => api('/api/sunday-prep/library/' + p);
+    await page.click('#lib-new-folder');
+    await page.fill('#menu .menu-input', 'Guest speakers');
+    await page.keyboard.press('Enter');
+    check('pres_folder_made', await waitFor(async () => (await tree('presentations')).folders.some((f) => f.name === 'Guest speakers' && f.parent === null), 'pres folder'));
+    await page.locator('#lib-list .folder-row', { hasText: 'Guest speakers' }).waitFor();
+    await page.locator('#lib-list .lib-row', { hasText: 'Guest speaker.pdf' }).dragTo(page.locator('#lib-list .folder-row', { hasText: 'Guest speakers' }));
+    check('pres_file_moved', await waitFor(async () => {
+      const t = await tree('presentations');
+      const folder = t.folders.find((f) => f.name === 'Guest speakers');
+      const item = t.items.find((i) => i.name === 'Guest speaker.pdf');
+      return (folder && item && item.folder === folder.id) || t;
+    }, 'moved'));
+    await page.locator('#lib-list .folder-row', { hasText: 'Guest speakers' }).click();
+    check('pres_folder_opens', await waitFor(async () => (await page.locator('#lib-list .lib-row', { hasText: 'Guest speaker.pdf' }).count()) === 1
+      && (await page.locator('#lib-crumb').innerText()).includes('Guest speakers'), 'opened'));
+    await page.click('#lib-new-folder');
+    await page.fill('#menu .menu-input', '2026');
+    await page.keyboard.press('Enter');
+    check('pres_nested_folder', await waitFor(async () => {
+      const t = await tree('presentations');
+      const parent = t.folders.find((f) => f.name === 'Guest speakers');
+      return t.folders.some((f) => f.name === '2026' && parent && f.parent === parent.id) || t;
+    }, 'nested'));
+    await page.locator('#lib-list .folder-row', { hasText: '2026' }).click();
+    check('pres_nested_crumb', await waitFor(async () => /Presentations\s*›\s*Guest speakers\s*›\s*2026/.test(await page.locator('#lib-crumb').innerText()), 'crumb'));
+    await page.locator('#lib-crumb .crumb-link', { hasText: 'Presentations' }).click();
+    // Media: several files at once (videos to Media, a picture to Pictures)
+    await page.locator('.tab[data-tab="media"]').click();
+    check('media_add_button', await waitFor(async () => (await page.locator('#lib-upload').innerText()).includes('videos') && await page.locator('#lib-file').evaluate((i) => i.multiple), 'media add'));
+    await page.setInputFiles('#lib-file', ['Clip A.mp4', 'Clip B.mp4', 'Baptism photo.png'].map((f) => path.join(shotDir, f)));
+    check('media_many_added', await waitFor(async () => {
+      const media = await tree('media');
+      const images = await tree('images');
+      const names = media.items.map((i) => i.name).concat(images.items.map((i) => i.name));
+      return ['Clip A.mp4', 'Clip B.mp4', 'Baptism photo.png'].every((n) => names.includes(n)) || names;
+    }, 'many files', 20000));
+    result.notes.media_toast = await page.locator('#toast').innerText();
+    check('media_rows_listed', await waitFor(async () => (await page.locator('#lib-list .lib-row', { hasText: 'Clip A.mp4' }).count()) === 1
+      && (await page.locator('#lib-list .folder-row', { hasText: 'Pictures' }).count()) === 1, 'media rows'));
+    await page.locator('.tab[data-tab="presentations"]').click();
     await post('/api/sunday-prep/remove', { id: pdfItem.id });
     await waitFor(async () => (await api('/api/sunday-prep/service')).length === serviceBefore, 'pdf removed');
-    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).click();
+    await page.locator('#flow .flow-item', { hasText: 'Way Maker' }).dblclick();
     await waitFor(async () => (await liveSlide()).title === 'Way Maker', 'back to song');
     await page.locator('.tab[data-tab="songs"]').click();
 
-    // NEXT at the end of a song goes to the next item
+    // NEXT at the end of a song stays on the song (another item goes live only by double-clicking it)
     const slides = await page.locator('#strip .tile').count();
     await page.locator('#strip .tile').nth(slides - 1).click();
     await waitFor(async () => (await liveSlide()).index === slides - 1, 'last slide');
     check('next_label_plain_at_end', (await page.locator('#next').innerText()) === 'NEXT' && (await page.locator('#back').innerText()) === 'BACK');
-    await page.locator('#next').click();
+    check('next_disabled_at_end_of_item', await waitFor(async () => await page.locator('#next').isDisabled(), 'next disabled'));
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(800);
+    check('next_stays_in_item', (await liveSlide()).title === 'Way Maker' || await liveSlide());
+    await page.locator('#strip .tile').nth(0).click();
+    await waitFor(async () => (await liveSlide()).index === 0, 'first slide');
+    check('back_disabled_at_start_of_item', await waitFor(async () => await page.locator('#back').isDisabled(), 'back disabled'));
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(800);
+    check('back_stays_in_item', (await liveSlide()).title === 'Way Maker' || await liveSlide());
+    // one click on another item: a preview only; the projector keeps the song
+    await page.locator('#flow .flow-item', { hasText: 'Goodness Of God' }).first().locator('.go').click();
+    check('preview_shown', await waitFor(async () => (await page.locator('#upnext-label').innerText()) === 'PREVIEW'
+      && (await page.locator('#next-label').innerText()).includes('Goodness Of God')
+      && (await page.locator('#preview-slides .preview-slide').count()) >= 2, 'preview'));
+    await page.waitForTimeout(800);
+    check('preview_not_live', (await liveSlide()).title === 'Way Maker' || await liveSlide());
+    await page.locator('#preview-slides .preview-slide').nth(1).click();
+    check('preview_slide_pick', await waitFor(async () => (await page.locator('#next-label').innerText()).includes('slide 2 of'), 'preview slide'));
+    await page.screenshot({ path: path.join(shotDir, 'live-preview.png') });
+    await page.keyboard.press('Escape');
+    check('preview_closes', await waitFor(async () => (await page.locator('#upnext-label').innerText()) === 'UP NEXT', 'preview closed'));
+    // double-click: live
+    await page.locator('#flow .flow-item', { hasText: 'Goodness Of God' }).first().locator('.go').dblclick();
     check('next_item', await waitFor(async () => (await liveSlide()).title === 'Goodness Of God' || await liveSlide(), 'next item'));
+    check('preview_gone_when_live', (await page.locator('#upnext-label').innerText()) === 'UP NEXT');
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(shotDir, 'live-final.png') });
     check('right_column_fills', await page.evaluate(() => Math.abs(document.querySelector('aside.right').getBoundingClientRect().left - document.querySelector('.gutter.r').getBoundingClientRect().right) < 2));
@@ -375,6 +458,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     const above = (await titles())[ci];  // the item Communion jumped over
     await page.locator('#flow .flow-item', { hasText: 'Communion' }).dragTo(page.locator('#flow .flow-item', { hasText: above }), { targetPosition: { x: 40, y: 20 } });
     check('move_by_drag', await waitFor(async () => JSON.stringify(await titles()) === JSON.stringify(order), 'dragged back'));
+    if (result.checks.move_by_drag !== true) result.notes.move_by_drag_detail = { wanted: order, got: await titles(), above };
     const count = order.length;
     // Remove a plain slide (not the live item, and not the video the projector phase needs)
     const lastTitle = 'Tithes & Offerings';

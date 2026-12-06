@@ -65,6 +65,11 @@ for n, (name, colour) in enumerate([('Welcome', 'navy'), ('Youth camp', 'purple'
 pdf(sunday / 'Sermon' / 'Hope.pdf', 3)
 pdf(work / 'Guest speaker.pdf', 2)  # sent from the Live screen's Presentations tab
 (work / 'Old slides.pptx').write_bytes(b'PK not really a slideshow')
+png(work / 'Baptism photo.png', 'red')  # several files at once from the Media tab
+# a lyrics file, added straight into a folder inside a folder
+(work / 'Holy Holy Holy.txt').write_text(
+    'Holy Holy Holy\n\nVerse 1\nHoly holy holy Lord God Almighty\nEarly in the morning our song shall rise to Thee\n',
+    encoding='utf-8')
 png(sunday / 'Giving' / '1 Tithes and offerings.png', 'green')
 (sunday / 'New songs' / 'way maker.txt').write_text(
     'Way Maker\n\nVerse 1\nYou are here moving in our midst\nI worship You I worship You\n\n'
@@ -77,6 +82,8 @@ png(sunday / 'Giving' / '1 Tithes and offerings.png', 'green')
 (sunday / 'Worship videos').mkdir()
 subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=12:size=320x180:rate=10',
                 '-pix_fmt', 'yuv420p', str(sunday / 'Worship videos' / '1 Karaoke.mp4')], check=True)
+for clip in ('Clip A.mp4', 'Clip B.mp4'):
+    shutil.copy(sunday / 'Worship videos' / '1 Karaoke.mp4', work / clip)
 for name in ('Welcome to Sunday', 'Tithes & Offerings', 'Communion'):
     png(template_images / f'{name}.png', 'navy')
 
