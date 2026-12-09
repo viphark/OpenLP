@@ -115,7 +115,7 @@
           <span id="next-label" class="next-label"></span>
           <!-- PREVIEW: an item clicked in the service flow, shown here only (not on the projector) -->
           <div id="preview-tools" class="preview-tools" hidden>
-            <div id="preview-slides" class="preview-slides" role="list" aria-label="Slides in this item"></div>
+            <div id="preview-meta" class="preview-meta"></div>
             <div class="preview-actions">
               <button id="preview-go" class="chip go-live" type="button" title="Show this slide on the projector (or double-click the item)">Show on projector</button>
               <button id="preview-close" class="chip small" type="button" title="Back to Up Next (Esc)">Close</button>
@@ -140,6 +140,10 @@
         </button>
         <label class="media-vol" title="Volume"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5L6 9H2v6h4l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
           <input id="media-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume"></label>
+      </div>
+      <div id="preview-wrap" class="preview-wrap" hidden>
+        <span id="preview-strip-label" class="label muted"></span>
+        <div id="preview-strip" class="strip" role="list" aria-label="Slides in the previewed item"></div>
       </div>
       <div id="strip" class="strip" role="list" aria-label="Slides"></div>
       <div class="nav-buttons">

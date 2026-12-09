@@ -361,14 +361,17 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('#flow .flow-item', { hasText: 'Goodness Of God' }).first().locator('.go').click();
     check('preview_shown', await waitFor(async () => (await page.locator('#upnext-label').innerText()) === 'PREVIEW'
       && (await page.locator('#next-label').innerText()).includes('Goodness Of God')
-      && (await page.locator('#preview-slides .preview-slide').count()) >= 2, 'preview'));
+      && (await page.locator('#preview-strip .tile').count()) >= 2, 'preview'));
+    check('preview_strip_replaces_live_strip', await page.locator('#strip').isHidden() && await page.locator('#preview-strip').isVisible());
     await page.waitForTimeout(800);
     check('preview_not_live', (await liveSlide()).title === 'Way Maker' || await liveSlide());
-    await page.locator('#preview-slides .preview-slide').nth(1).click();
-    check('preview_slide_pick', await waitFor(async () => (await page.locator('#next-label').innerText()).includes('slide 2 of'), 'preview slide'));
+    await page.locator('#preview-strip .tile').nth(1).click();
+    check('preview_slide_pick', await waitFor(async () => (await page.locator('#next-label').innerText()).includes('slide 2 of')
+      && (await page.locator('#preview-strip .tile.previewed').count()) === 1, 'preview slide'));
     await page.screenshot({ path: path.join(shotDir, 'live-preview.png') });
     await page.keyboard.press('Escape');
-    check('preview_closes', await waitFor(async () => (await page.locator('#upnext-label').innerText()) === 'UP NEXT', 'preview closed'));
+    check('preview_closes', await waitFor(async () => (await page.locator('#upnext-label').innerText()) === 'UP NEXT'
+      && await page.locator('#strip').isVisible() && await page.locator('#preview-wrap').isHidden(), 'preview closed'));
     // double-click: live
     await page.locator('#flow .flow-item', { hasText: 'Goodness Of God' }).first().locator('.go').dblclick();
     check('next_item', await waitFor(async () => (await liveSlide()).title === 'Goodness Of God' || await liveSlide(), 'next item'));

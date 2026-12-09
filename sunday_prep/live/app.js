@@ -739,6 +739,8 @@
     $('upnext-label').textContent = 'UP NEXT';
     $('upnext-tip').textContent = 'Click any slide below to jump to it';
     $('preview-tools').hidden = true;
+    $('preview-wrap').hidden = true;
+    state.previewStripFor = null;
     document.querySelectorAll('#flow .flow-item.selected').forEach((r) => r.classList.remove('selected'));
     if (rerender) renderLive();
   }
@@ -762,19 +764,32 @@
     setScreen('next', slide && slide.img, slide ? (data.kind === 'video' ? '▶ ' + cleanTitle(data.title) : slideText(slide)) : '', data.aspect,
       fullSlide(data, index), bibleHtml(data, slide));
     $('next-label').textContent = cleanTitle(data.title) + (slides.length > 1 ? ' · slide ' + (index + 1) + ' of ' + slides.length : '');
-    const words = ['song', 'bible', 'custom'].includes(data.kind);
-    const list = $('preview-slides');
-    list.replaceChildren(...slides.map((sl, i) => {
-      const tag = tagInfo(data.kind === 'song' ? sl.tag : '').name;
-      const text = words ? slideText(sl).split('\n')[0] : (data.kind === 'video' ? 'Video' : (data.kind === 'images' ? 'Picture ' : 'Slide ') + (i + 1));
-      return el('button', { class: 'preview-slide', type: 'button', role: 'listitem', 'aria-current': i === index ? 'true' : 'false',
-        title: 'Click to preview this slide · double-click to show it on the projector',
-        onclick: () => { state.previewSlide = i; renderPreview(); },
-        ondblclick: () => showItem(id, i) },
-      el('span', { class: 'n', text: tag || String(i + 1) }), el('span', { class: 'w', text: text }));
-    }));
-    const current = list.children[index];
-    if (current) current.scrollIntoView({ block: 'nearest' });
+    const kindName = { song: 'Song', bible: 'Bible', custom: 'Custom slide', images: 'Images', video: 'Video', presentation: 'Presentation' }[data.kind] || '';
+    $('preview-meta').replaceChildren(el('strong', { text: cleanTitle(data.title) }),
+      document.createTextNode([kindName, slides.length > 1 ? slides.length + ' slides' : ''].filter(Boolean).join(' · ')));
+    $('preview-strip-label').textContent = cleanTitle(data.title) + ': click a slide to preview it, double-click to show it on the projector';
+    $('preview-wrap').hidden = false;
+    // one tile per slide, built once per previewed item; a click only moves the highlight
+    const strip = $('preview-strip');
+    if (state.previewStripFor !== id || strip.childElementCount !== slides.length) {
+      state.previewStripFor = id;
+      strip.replaceChildren();
+      slides.forEach((sl, i) => {
+        const info = tagInfo(data.kind === 'song' ? sl.tag : '');
+        strip.append(el('button', { class: 'tile', type: 'button', role: 'listitem',
+          title: 'Click to preview this slide · double-click to show it on the projector',
+          onclick: () => { state.previewSlide = i; renderPreview(); },
+          ondblclick: () => showItem(id, i) },
+        el('div', { class: 'thumb' }, sizedImg(data, i, 480, data.aspect) || slideImg(sl, data.aspect) || bibleStage(data, sl) || slideText(sl).slice(0, 80)),
+        el('span', { class: 'cap' }, info.name ? el('i', { style: 'background:' + info.colour }) : null, info.name || String(i + 1))));
+      });
+    }
+    Array.from(strip.children).forEach((tile, i) => {
+      tile.classList.toggle('previewed', i === index);
+      tile.setAttribute('aria-current', i === index ? 'true' : 'false');
+    });
+    const current = strip.children[index];
+    if (current) current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   function goLive(id, slide) { act(post('/api/sunday-prep/go', { id, slide })); }
