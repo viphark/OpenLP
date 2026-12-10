@@ -1688,6 +1688,7 @@ def _blueprint():
     _claude_routes(views, active)
     _setlist_routes(views, active)
     _band_routes(views, active)
+    _recovery_routes(views, active)
     return views
 
 
@@ -1813,6 +1814,36 @@ def _band_routes(views, active):
         name = f'Band pack {sunday:%Y-%m-%d}.html'
         return Response(page, mimetype='text/html',
                         headers={'Content-Disposition': f'attachment; filename="{name}"'})
+
+
+def _recovery_routes(views, active):
+    """After a crash: what can be put back, and putting it back."""
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import recovery
+
+    @views.route('/recovery')
+    def recovery_offer():
+        active()
+        return jsonify({'offer': on_main(recovery.offer)})
+
+    @views.route('/recovery/restore', methods=['POST'])
+    @login_required
+    def recovery_restore():
+        active()
+        go = bool((request.get_json(silent=True) or {}).get('go_live', True))
+        try:
+            return jsonify(on_main(lambda: recovery.restore(go)))
+        except Exception as error:
+            log.exception('Sunday Prep recovery')
+            return jsonify({'restored': False, 'error': str(error)}), 500
+
+    @views.route('/recovery/dismiss', methods=['POST'])
+    @login_required
+    def recovery_dismiss():
+        active()
+        on_main(recovery.dismiss)
+        return jsonify({'ok': True})
 
 
 def _claude_routes(views, active):

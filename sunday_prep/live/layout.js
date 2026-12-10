@@ -6,8 +6,10 @@
 (() => {
   'use strict';
   const KEY = 'al-layout';
-  const DEFAULTS = { theme: 'dark', lw: 290, rw: 320, flow: 59, hide: [] };
-  const RIGHT = ['outputs', 'timers', 'claude'];
+  const DEFAULTS = { theme: 'dark', lw: 290, rw: 320, flow: 59, hide: [], simple: false };
+  const RIGHT = ['outputs', 'ready', 'timers', 'claude'];
+  // Simple mode: the service flow, the live screen and big buttons; everything else out of the way
+  const SIMPLE_HIDES = ['library', 'preroll', 'strip', 'outputs', 'ready', 'timers', 'claude'];
   const LIMITS = { lw: [200, 520], rw: [220, 560], flow: [25, 85] };
 
   function load() {
@@ -33,9 +35,13 @@
     root.setProperty('--flow-h', clamp(prefs.flow, LIMITS.flow) + '%');
     const app = document.getElementById('app');
     if (!app) return;
+    const hide = prefs.simple ? [...new Set(prefs.hide.concat(SIMPLE_HIDES))] : prefs.hide;
     for (const cls of [...app.classList]) if (cls.startsWith('hide-')) app.classList.remove(cls);
-    for (const name of prefs.hide) app.classList.add('hide-' + name);
-    app.classList.toggle('no-right', RIGHT.every((name) => prefs.hide.includes(name)));
+    for (const name of hide) app.classList.add('hide-' + name);
+    app.classList.toggle('no-right', RIGHT.every((name) => hide.includes(name)));
+    app.classList.toggle('simple', !!prefs.simple);
+    const simpleBox = document.getElementById('simple-mode');
+    if (simpleBox) simpleBox.checked = !!prefs.simple;
     document.querySelectorAll('[data-theme-choice]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.themeChoice === prefs.theme)));
     document.querySelectorAll('[data-panel]').forEach((box) => { box.checked = !prefs.hide.includes(box.dataset.panel); });
   }
@@ -99,6 +105,8 @@
       if (!box.checked) prefs.hide.push(name);
       apply(); save();
     }));
+    document.getElementById('simple-mode').addEventListener('change', (e) => { prefs.simple = e.target.checked; apply(); save(); });
+    document.getElementById('simple-exit').addEventListener('click', () => { prefs.simple = false; apply(); save(); });
     document.getElementById('layout-reset').addEventListener('click', () => {
       Object.assign(prefs, DEFAULTS, { hide: [] }); apply(); save();
     });

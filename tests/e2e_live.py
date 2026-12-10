@@ -539,11 +539,53 @@ def window_phase():
         finish(1)
 
 
+def recovery_phase():
+    """OpenLP 'crashes' mid-service: the copy Sunday Prep kept brings back the service and the slide on screen."""
+    result['recovery_failed'] = []
+    try:
+        from openlp.core.common.registry import Registry
+        from contrib.plugins.sunday_prep.lib import recovery
+        sm, live = Registry().get('service_manager'), Registry().get('live_controller')
+        app = QtWidgets.QApplication.instance()
+        # put a song on screen, on its second slide
+        song = next(i for i, e in enumerate(sm.service_items) if e['service_item'].name == 'songs')
+        from contrib.plugins.sunday_prep.lib.live_api import go_live
+        go_live(str(sm.service_items[song]['service_item'].unique_identifier), 1)
+        app.processEvents()
+        before = [e['service_item'].title for e in sm.service_items]
+        on_screen = [live.service_item.title if live.service_item else None, live.selected_row]
+        checks = {'running_mark': (recovery.folder() / 'running').exists(), 'saved': recovery.save_now()}
+        # the crash: the running mark stays; OpenLP starts again with an empty service
+        recovery._state['offer'] = recovery.read_offer()
+        (recovery.folder() / 'crashed.osz').write_bytes((recovery.folder() / 'service.osz').read_bytes())
+        checks['offered'] = bool(recovery.offer()) and recovery.offer()['live_index'] == song
+        sm.new_file()
+        app.processEvents()
+        checks['emptied'] = not sm.service_items
+        done = recovery.restore(True)
+        for _ in range(20):
+            app.processEvents()
+        after = [e['service_item'].title for e in sm.service_items]
+        checks['restored'] = bool(done.get('restored')) and after == before
+        checks['slide_back'] = [live.service_item.title if live.service_item else None, live.selected_row] == on_screen
+        checks['offer_cleared'] = recovery.offer() is None
+        checks['save_not_lite'] = sm._save_lite is False
+        recovery.stop()
+        checks['clean_close'] = not (recovery.folder() / 'running').exists() and recovery.read_offer() is None
+        result['recovery'] = {'checks': checks, 'before': before, 'after': after, 'on_screen': on_screen,
+                              'now': [live.service_item.title if live.service_item else None, live.selected_row]}
+        result['recovery_failed'] = [k for k, v in checks.items() if v is not True]
+    except Exception:
+        result['recovery_failed'] = ['error']
+        result['recovery_error'] = traceback.format_exc()
+
+
 def desktop_phase():
     """The desktop app (desktop/, Electron): its own Live window, projector and stage screen windows."""
     if not (REPO / 'desktop' / 'node_modules' / 'electron').exists():
         result['desktop'] = 'skipped: run npm install in desktop/'
-        finish(0)
+        recovery_phase()
+        finish(2 if result['recovery_failed'] else 0)
         return
     from openlp.core.common.registry import Registry
     from contrib.plugins.sunday_prep.lib import projector
@@ -566,7 +608,8 @@ def desktop_done():
         if result['desktop_opacity_after'] != 1.0:
             result['desktop_failed'].append('openlp_projector_back_after_quit')
         bad = result['desktop'].get('error') or result['desktop'].get('page_errors') or result['desktop_failed']
-        finish(2 if bad else 0)
+        recovery_phase()
+        finish(2 if bad or result['recovery_failed'] else 0)
 
     QtCore.QTimer.singleShot(4500, later)
 

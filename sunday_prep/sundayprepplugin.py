@@ -212,6 +212,7 @@ class SundayPrepPlugin(Plugin):
         self._apply_black_setting()
         self._install_live_screen()
         self._install_projector()
+        self._start_recovery()
         try:
             from .lib import bible_look
             bible_look.initialise()
@@ -225,6 +226,11 @@ class SundayPrepPlugin(Plugin):
     def finalise(self):
         if self.menu:
             self.menu.menuAction().setVisible(False)
+        try:
+            from .lib import recovery
+            recovery.stop()  # a normal close: nothing to recover next time
+        except Exception:
+            log.debug('Sunday Prep: recovery not stopped', exc_info=True)
         from .lib import quiet_loops
         quiet_loops.set_enabled(False)  # back to OpenLP's normal behaviour while the plugin is switched off
         from .lib import video_backdrop
@@ -298,6 +304,14 @@ class SundayPrepPlugin(Plugin):
             checked = self.black_action.isChecked()
         self.settings.setValue(BLACK_KEY, bool(checked))
         self._apply_black_setting()
+
+    def _start_recovery(self):
+        """Keep a copy of the service and the slide on screen, to put back if OpenLP crashes mid-service."""
+        try:
+            from .lib import recovery
+            recovery.start(self.service_manager, self.live_controller)
+        except Exception:
+            log.exception('Sunday Prep: crash recovery not available')
 
     def _install_live_screen(self):
         try:

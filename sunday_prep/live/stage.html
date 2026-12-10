@@ -60,8 +60,17 @@
   <div class="gutter col" data-drag="left" role="separator" aria-orientation="vertical" aria-label="Drag to resize the left column" title="Drag to resize · double-click to reset"></div>
 
   <main class="middle">
+    <div id="recover" class="recover" role="alert" hidden>
+      <div class="recover-text"><strong>OpenLP closed unexpectedly.</strong> <span id="recover-detail"></span></div>
+      <div class="recover-actions">
+        <button id="recover-show" class="nav next recover-main" type="button">Put it back on screen</button>
+        <button id="recover-only" class="chip" type="button">Restore the service only</button>
+        <button id="recover-no" class="chip" type="button">No thanks</button>
+      </div>
+    </div>
     <div class="panel toolbar">
       <span class="present">Present</span>
+      <button id="simple-exit" class="chip simple-only" type="button" title="Back to the full Live screen">Exit simple mode</button>
       <button id="find-open" class="find-field" type="button" aria-label="Find a song, verse or file (Command F)">
         <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
         <span>Find a song, verse or file</span><kbd>⌘F</kbd>
@@ -421,6 +430,9 @@
     </div>
   </div>
   <div class="lp-section">
+    <label class="lp-check"><input type="checkbox" id="simple-mode"> Simple mode: big buttons, fewer panels (for new volunteers)</label>
+  </div>
+  <div class="lp-section">
     <span class="label muted">Show</span>
     <label class="lp-check"><input type="checkbox" data-panel="library"> Libraries</label>
     <label class="lp-check"><input type="checkbox" data-panel="preroll"> Pre-roll</label>
@@ -442,6 +454,7 @@
 <script src="claude.js"></script>
 <script src="ready.js"></script>
 <script src="setlist.js"></script>
+<script src="safety.js"></script>
 <script src="themes.js"></script>
 <script src="bible-fit.js"></script>
 <script src="bible.js"></script>

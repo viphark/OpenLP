@@ -373,6 +373,21 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.keyboard.press('Escape');
     check('preview_closes', await waitFor(async () => (await page.locator('#upnext-label').innerText()) === 'UP NEXT'
       && await page.locator('#strip').isVisible() && await page.locator('#preview-wrap').isHidden(), 'preview closed'));
+    // Crash recovery banner (nothing crashed here, so nothing is offered) and Simple mode
+    check('recovery_nothing_offered', (await api('/api/sunday-prep/recovery')).offer === null && await page.locator('#recover').isHidden());
+    await page.evaluate(() => window.AbundantLife.recovery.show({ items: 9, saved_at: Date.now() / 1000, live_title: 'Way Maker', live_slide: 2 }));
+    check('recovery_banner', (await page.locator('#recover').isVisible()) && (await page.locator('#recover-detail').innerText()).includes('“Way Maker”, slide 3'));
+    await page.evaluate(() => window.AbundantLife.recovery.show(null));
+    await page.locator('#layout-open').click();
+    await page.locator('#simple-mode').check();
+    await page.keyboard.press('Escape');
+    check('simple_mode', await waitFor(async () => (await page.locator('#app').getAttribute('class')).includes('simple')
+      && await page.locator('#library').isHidden() && await page.locator('#simple-exit').isVisible()
+      && (await page.locator('#next').boundingBox()).height >= 100, 'simple mode'));
+    await page.screenshot({ path: path.join(shotDir, 'live-simple.png') });
+    await page.locator('#simple-exit').click();
+    check('simple_mode_off', await waitFor(async () => !(await page.locator('#app').getAttribute('class')).includes('simple')
+      && await page.locator('#library').isVisible(), 'simple off'));
     // Sunday check panel: problems from the service, and the sound desk's tick-off list
     check('ready_panel', await page.locator('#ready').isVisible() && (await page.locator('#ready-list li').count()) >= 3);
     const found = await page.evaluate(() => ({
@@ -457,7 +472,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('light_theme', await page.evaluate(() => document.documentElement.dataset.theme) === 'light');
     check('light_panels', await page.evaluate(() => getComputedStyle(document.querySelector('.panel')).backgroundColor) === 'rgb(255, 255, 255)');
     check('slides_stay_black', await page.evaluate(() => getComputedStyle(document.getElementById('live-screen')).backgroundColor) === 'rgb(0, 0, 0)');
-    for (const name of ['library', 'timers', 'claude']) await page.click(`[data-panel="${name}"]`);
+    for (const name of ['library', 'ready', 'timers', 'claude']) await page.click(`[data-panel="${name}"]`);
     check('library_hidden', !(await shown('#library')));
     check('flow_fills_column', Math.abs((await page.locator('.flow-panel').boundingBox()).height - (await page.locator('.left').boundingBox()).height) < 2);
     check('timers_hidden', !(await shown('#timers')) && !(await shown('#claude')) && await shown('#outputs'));
