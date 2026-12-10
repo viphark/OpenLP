@@ -1686,7 +1686,56 @@ def _blueprint():
     from . import projector
     projector.add_routes(views, active)
     _claude_routes(views, active)
+    _setlist_routes(views, active)
     return views
+
+
+def _history():
+    from openlp.core.common.applocation import AppLocation
+    from .setlist import SongHistory
+    return SongHistory(AppLocation.get_directory(AppLocation.DataDir) / 'sunday_prep' / 'song_history.json')
+
+
+def _setlist_routes(views, active):
+    """The set list builder: songs with when they were last played, matching a pasted list, adding to the service."""
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import setlist
+
+    @views.route('/setlist/songs')
+    def setlist_songs():
+        active()
+        library = on_main(song_library)
+        played = _history().summary()
+        songs = []
+        for song_id, title, alternate in library:
+            seen = played.get(setlist.norm(title)) or (played.get(setlist.norm(alternate)) if alternate else None) or {}
+            songs.append({'id': song_id, 'title': title, 'last': seen.get('last'), 'days': seen.get('days'),
+                          'year': seen.get('year', 0), 'total': seen.get('total', 0)})
+        return jsonify({'songs': songs})
+
+    @views.route('/setlist/played', methods=['POST'])
+    @login_required
+    def setlist_played():
+        active()
+        title = str((request.get_json(silent=True) or {}).get('title', ''))
+        return jsonify({'recorded': _history().record(title)})
+
+    @views.route('/setlist/match', methods=['POST'])
+    @login_required
+    def setlist_match():
+        active()
+        text = str((request.get_json(silent=True) or {}).get('text', ''))[:20000]
+        return jsonify({'lines': setlist.match_lines(text, on_main(song_library))})
+
+    @views.route('/setlist/add', methods=['POST'])
+    @login_required
+    def setlist_add():
+        active()
+        data = request.get_json(silent=True) or {}
+        ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
+        where = 'end' if data.get('where') == 'end' else 'next'
+        return jsonify({'added': on_main(lambda: add_songs(ids, where))})
 
 
 def _claude_routes(views, active):

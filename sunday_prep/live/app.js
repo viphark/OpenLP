@@ -163,6 +163,7 @@
     if (itemId !== state.liveId) {
       state.liveId = itemId;
       state.slide = slide;
+      window.dispatchEvent(new Event('al-live'));
       loadLive();
     } else if (slide !== state.slide) {
       state.slide = slide;

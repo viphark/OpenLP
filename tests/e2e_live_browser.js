@@ -389,6 +389,32 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('ready_untick_all', (await page.locator('#ready-list input:checked').count()) === 0);
     await page.locator('#ready-list li', { hasText: 'Lapel mic batteries' }).locator('button').click();
     check('ready_remove', await page.locator('#ready-list li', { hasText: 'Lapel mic batteries' }).count() === 0);
+    // Set list builder: history, picking, pasting a chat list, ordering, adding to the service
+    await page.evaluate(() => window.AbundantLife.post('/api/sunday-prep/setlist/played', { title: 'Holy Holy Holy' }));
+    const flowCount = async () => page.locator('#flow .flow-item').count();
+    const beforeFlow = await flowCount();
+    await page.locator('#setlist-open').click();
+    check('setlist_opens', await waitFor(async () => (await page.locator('#sl-songs .sl-song').count()) >= 2, 'setlist songs'));
+    check('setlist_history', (await page.locator('#sl-songs .sl-song', { hasText: 'Holy Holy Holy' }).innerText()).includes('Played today')
+      && (await page.locator('#sl-songs .sl-song', { hasText: 'Holy Holy Holy' }).first().getAttribute('class')).includes('recent'));
+    await page.locator('#sl-songs .sl-song', { hasText: 'Holy Holy Holy' }).first().click();
+    await page.locator('details.sl-paste-box summary').click();
+    await page.locator('#sl-paste').fill('1. goodnes of god (G)\n2. Mystery Song\n3. holy holy holy');
+    await page.locator('#sl-paste-go').click();
+    check('setlist_paste', await waitFor(async () => (await page.locator('#sl-picked .sl-pick').count()) === 2
+      && (await page.locator('#sl-misses').innerText()).includes('Mystery Song'), 'setlist paste'));
+    await page.locator('#sl-picked .sl-pick').nth(1).locator('button[aria-label="Move up"]').click();
+    check('setlist_order', (await page.locator('#sl-picked .sl-pick .sl-title').first().innerText()) === 'Goodness Of God');
+    await page.screenshot({ path: path.join(shotDir, 'live-setlist.png') });
+    await page.locator('#sl-add-end').click();
+    check('setlist_added', await waitFor(async () => (await flowCount()) === beforeFlow + 2, 'setlist added'));
+    check('setlist_closed', await page.locator('#setlist').isHidden());
+    await page.evaluate(async () => {
+      const AL = window.AbundantLife;
+      const items = AL.state.service.slice(-2);
+      for (const item of items) await AL.post('/api/sunday-prep/remove', { id: item.id });
+    });
+    check('setlist_cleanup', await waitFor(async () => (await flowCount()) === beforeFlow, 'setlist cleanup'));
     // double-click: live
     await page.locator('#flow .flow-item', { hasText: 'Goodness Of God' }).first().locator('.go').dblclick();
     check('next_item', await waitFor(async () => (await liveSlide()).title === 'Goodness Of God' || await liveSlide(), 'next item'));
