@@ -190,6 +190,7 @@
     let items = preloaded;
     try { if (!items) items = await api('/api/sunday-prep/service'); } catch (e) { return; }
     state.service = items || [];
+    window.dispatchEvent(new Event('al-service'));
     state.details.clear();
     state.sections = {};
     let previous = null;

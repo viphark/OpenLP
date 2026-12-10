@@ -178,6 +178,12 @@
       </div>
       <span class="out-name">Confidence Monitor</span>
     </section>
+    <section class="panel ready" id="ready">
+      <div class="out-head"><span class="label muted">Sunday check</span><span id="ready-pill" class="ready-pill ok" aria-live="polite">All good</span></div>
+      <ul id="ready-problems" class="ready-problems" hidden></ul>
+      <ul id="ready-list" class="ready-list"></ul>
+      <form id="ready-form" class="ready-form"><input id="ready-new" class="ready-new" autocomplete="off" placeholder="Add a check…" aria-label="Add a check to the list"><button class="link-btn small" id="ready-reset" type="button" title="Untick everything">Untick all</button></form>
+    </section>
     <section class="panel timers" id="timers">
       <div class="out-head"><span class="label muted">Timers</span><button id="timer-reset" class="link-btn small" type="button" title="Start both timers again">Reset</button></div>
       <span id="timer-name" class="muted">Worship set</span>
@@ -374,6 +380,7 @@
     <label class="lp-check"><input type="checkbox" data-panel="upnext"> Up next</label>
     <label class="lp-check"><input type="checkbox" data-panel="strip"> Slide strip</label>
     <label class="lp-check"><input type="checkbox" data-panel="outputs"> Output preview</label>
+    <label class="lp-check"><input type="checkbox" data-panel="ready"> Sunday check</label>
     <label class="lp-check"><input type="checkbox" data-panel="timers"> Timers</label>
     <label class="lp-check"><input type="checkbox" data-panel="claude"> Ask Claude</label>
   </div>
@@ -386,6 +393,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
 <script src="claude.js"></script>
+<script src="ready.js"></script>
 <script src="themes.js"></script>
 <script src="bible-fit.js"></script>
 <script src="bible.js"></script>

@@ -386,7 +386,7 @@ body.resizing.col { cursor: col-resize; }
 body.resizing.row { cursor: row-resize; }
 body.resizing iframe, body.resizing img { pointer-events: none; }
 .app.hide-preroll #preroll, .app.hide-strip #strip, .app.hide-upnext #upnext,
-.app.hide-outputs #outputs, .app.hide-timers #timers, .app.hide-claude #claude { display: none !important; }
+.app.hide-outputs #outputs, .app.hide-ready #ready, .app.hide-timers #timers, .app.hide-claude #claude { display: none !important; }
 .app.hide-upnext .live-row { grid-template-columns: minmax(0, 1fr); }
 .layout-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--muted); }
 .layout-btn:hover, .layout-btn[aria-expanded="true"] { background: var(--raised); color: var(--text); }
@@ -624,3 +624,18 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
   .look-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .look-controls { overflow: visible; }
 }
+
+/* Sunday check: problems with the service, and the sound desk's tick-off list */
+.ready-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--raised); color: var(--text); }
+.ready-pill.bad { background: var(--live); border-color: var(--live); color: #FFF; }
+.ready-pill.ok { border-color: #16A34A; color: #86EFAC; }
+:root[data-theme="light"] .ready-pill.ok { color: #166534; }
+.ready-problems, .ready-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ready-problems[hidden] { display: none; }
+.ready-problems li.bad { font-size: 12px; line-height: 1.35; color: var(--bad-text); padding: 4px 6px; border: 1px solid var(--missing); border-radius: 4px; }
+.ready-list li { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.35; color: var(--item); }
+.ready-list li label { flex: 1; min-width: 0; }
+.ready-list input[type="checkbox"] { flex: none; width: 16px; height: 16px; accent-color: var(--accent); }
+.ready-list input:checked + label { color: var(--muted); text-decoration: line-through; }
+.ready-form { display: flex; gap: 6px; align-items: center; }
+.ready-new { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 5px 8px; font-size: 12px; }

@@ -372,6 +372,23 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.keyboard.press('Escape');
     check('preview_closes', await waitFor(async () => (await page.locator('#upnext-label').innerText()) === 'UP NEXT'
       && await page.locator('#strip').isVisible() && await page.locator('#preview-wrap').isHidden(), 'preview closed'));
+    // Sunday check panel: problems from the service, and the sound desk's tick-off list
+    check('ready_panel', await page.locator('#ready').isVisible() && (await page.locator('#ready-list li').count()) >= 3);
+    const found = await page.evaluate(() => ({
+      empty: window.AbundantLife.ready.problems([]).map((p) => p.text),
+      missing: window.AbundantLife.ready.problems([{ title: 'Clip A.mp4', valid: false, slides: 1 }, { title: 'Blank', valid: true, slides: 0 }]).map((p) => p.text),
+      fine: window.AbundantLife.ready.problems([{ title: 'Song', valid: true, slides: 3 }]).length,
+    }));
+    check('ready_problems', found.empty.length === 1 && found.missing.length === 2 && found.missing[0].includes('Clip A') && found.fine === 0);
+    await page.locator('#ready-new').fill('Lapel mic batteries');
+    await page.locator('#ready-new').press('Enter');
+    check('ready_add', await page.locator('#ready-list li', { hasText: 'Lapel mic batteries' }).count() === 1);
+    await page.locator('#ready-list li', { hasText: 'Lapel mic batteries' }).locator('input').check();
+    check('ready_tick', await waitFor(async () => (await page.locator('#ready-list li', { hasText: 'Lapel mic batteries' }).locator('input').isChecked()), 'ready tick'));
+    await page.locator('#ready-reset').click();
+    check('ready_untick_all', (await page.locator('#ready-list input:checked').count()) === 0);
+    await page.locator('#ready-list li', { hasText: 'Lapel mic batteries' }).locator('button').click();
+    check('ready_remove', await page.locator('#ready-list li', { hasText: 'Lapel mic batteries' }).count() === 0);
     // double-click: live
     await page.locator('#flow .flow-item', { hasText: 'Goodness Of God' }).first().locator('.go').dblclick();
     check('next_item', await waitFor(async () => (await liveSlide()).title === 'Goodness Of God' || await liveSlide(), 'next item'));
