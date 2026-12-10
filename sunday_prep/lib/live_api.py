@@ -161,7 +161,7 @@ def song_library():
 
 
 KHMER = re.compile('[ក-៿]')
-CHORD = re.compile(r'\[([A-G][#b]?)(m(?!aj))?[^\]]*\]')
+CHORD = re.compile(r'\[([A-G][#b]?)(m(?!aj))?[^\]\s\[<]*\]')  # not the "[CDATA[" in OpenLP's song XML
 TAGS = re.compile(r'\[[^\]]*\]|\{/?[a-z0-9]+\}', re.IGNORECASE)
 
 
@@ -1235,7 +1235,7 @@ def _blueprint():
         data = {'church': 'Abundant Life', 'stage': STAGE_NAME,
                 'api_port': settings.value('api/port'), 'ws_port': settings.value('api/websocket port'),
                 'login_required': bool(settings.value('api/authentication enabled')),
-                'bible_version': str(settings.value('bibles/primary bible') or '')}
+                'bible_version': str(settings.value('bibles/primary bible') or ''), 'lan': lan_address()}
         if _state['status'] is not None:
             try:
                 data.update(_state['status']())
@@ -1687,6 +1687,7 @@ def _blueprint():
     projector.add_routes(views, active)
     _claude_routes(views, active)
     _setlist_routes(views, active)
+    _band_routes(views, active)
     return views
 
 
@@ -1736,6 +1737,82 @@ def _setlist_routes(views, active):
         ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
         where = 'end' if data.get('where') == 'end' else 'next'
         return jsonify({'added': on_main(lambda: add_songs(ids, where))})
+
+
+def band_pack_html(items, when):
+    """band.html with its style, script and this Sunday's songs inside it: one file that works offline at home."""
+    import html as html_lib
+    import json
+    folder = FILES
+    page = (folder / 'band.html').read_text(encoding='utf-8')
+    css = (folder / 'band.css').read_text(encoding='utf-8')
+    script = (folder / 'band.js').read_text(encoding='utf-8')
+    data = json.dumps({'items': items, 'when': when}, ensure_ascii=False).replace('</', '<\\/')
+    page = page.replace('<link rel="stylesheet" href="band.css">', '<style>\n' + css + '\n</style>')
+    script = script.replace('</script', '<\\/script')
+    page = page.replace('<script src="band.js"></script>',
+                        '<script>window.BAND_PACK = ' + data + ';</script>\n<script>\n' + script + '\n</script>')
+    return page.replace('<title>Band</title>', '<title>Band pack · ' + html_lib.escape(when) + '</title>')
+
+
+def _band_routes(views, active):
+    """Band view: the service's songs with chords for musicians, a chart editor, and a take-home copy."""
+    from flask import Response, jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import band
+    from .folders import upcoming_sunday
+    from .lyrics import parse_lyrics
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep band')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    @views.route('/band/set')
+    def band_set():
+        active()
+        return jsonify({'items': on_main(band.service_set), 'now': on_main(band.now)})
+
+    @views.route('/band/now')
+    def band_now():
+        active()
+        return jsonify(on_main(band.now))
+
+    @views.route('/band/chart-preview', methods=['POST'])
+    def band_chart_preview():
+        def work(data):
+            parsed = parse_lyrics(str(data.get('text', ''))[:50000], keep_chords=True)
+            return {'sections': [{'tag': tag, 'name': band.tag_name(tag), 'lines': text.splitlines()}
+                                 for tag, text in parsed.verses],
+                    'order': parsed.order, 'notes': parsed.notes}
+        return answer(work)
+
+    @views.route('/band/chart', methods=['POST'])
+    @login_required
+    def band_chart():
+        return answer(lambda data: on_main(lambda: band.save_chart(int(data.get('song_id', 0)),
+                                                                   str(data.get('text', ''))[:50000])))
+
+    @views.route('/band/practice', methods=['POST'])
+    @login_required
+    def band_practice():
+        return answer(lambda data: on_main(lambda: band.set_practice_link(int(data.get('song_id', 0)),
+                                                                          str(data.get('url', ''))[:500])))
+
+    @views.route('/band/pack')
+    def band_pack():
+        active()
+        sunday = upcoming_sunday()
+        when = f'{sunday:%A} {sunday.day} {sunday:%B %Y}'
+        page = band_pack_html(on_main(band.service_set), when)
+        name = f'Band pack {sunday:%Y-%m-%d}.html'
+        return Response(page, mimetype='text/html',
+                        headers={'Content-Disposition': f'attachment; filename="{name}"'})
 
 
 def _claude_routes(views, active):
@@ -1837,6 +1914,18 @@ def deploy_files():
             shutil.copyfile(source, destination)
             copied += 1
     return copied
+
+
+def lan_address():
+    """This computer's address on the church Wi-Fi (e.g. 192.168.1.20), for phones and tablets, or None."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(('10.255.255.255', 1))  # no packet is sent; it only picks the network the Wi-Fi uses
+            address = probe.getsockname()[0]
+        return None if address.startswith('127.') else address
+    except OSError:
+        return None
 
 
 def url(host='localhost', page=''):

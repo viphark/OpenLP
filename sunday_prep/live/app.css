@@ -671,3 +671,12 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .sl-paste-box summary { cursor: pointer; padding: 4px 0; }
 .sl-paste-box textarea { width: 100%; box-sizing: border-box; margin: 6px 0; resize: vertical; }
 @media (max-width: 760px) { .sl-cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* Band popup */
+.band-pop { width: min(360px, 92vw); display: flex; flex-direction: column; gap: 8px; }
+.band-help { margin: 0; font-size: 12px; line-height: 1.4; color: var(--item); }
+.band-help.muted { color: var(--muted); }
+.band-link-row { display: flex; gap: 6px; align-items: center; }
+.band-link-row code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 5px 7px; color: var(--text); }
+.band-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.band-actions a { text-decoration: none; color: var(--text); }

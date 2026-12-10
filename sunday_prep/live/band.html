@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Band</title>
+<meta name="theme-color" content="#111111">
+<link rel="stylesheet" href="band.css">
+</head>
+<body>
+<header class="bar">
+  <div class="bar-title">
+    <strong>Abundant Life · Band</strong>
+    <span id="when" class="muted"></span>
+  </div>
+  <div class="bar-tools" role="toolbar" aria-label="View">
+    <button id="size-down" class="tool" type="button" aria-label="Smaller text" title="Smaller text">A−</button>
+    <button id="size-up" class="tool" type="button" aria-label="Bigger text" title="Bigger text">A+</button>
+    <button id="chords-toggle" class="tool" type="button" aria-pressed="true" title="Show or hide the chords (singers)">Chords</button>
+    <button id="theme-toggle" class="tool" type="button" title="Light or dark">Light</button>
+    <button id="follow-toggle" class="tool live-only" type="button" aria-pressed="true" title="Jump to the song and section on the screen">Follow live</button>
+    <a id="pack-link" class="tool live-only" href="/api/sunday-prep/band/pack" title="One file with this Sunday's songs, for practising at home (works offline)">Download for home</a>
+    <button id="print" class="tool" type="button" title="Print the charts (one song per page)">Print</button>
+  </div>
+  <nav id="jump" class="jump" aria-label="Songs in this service"></nav>
+</header>
+
+<main id="set" class="set" aria-live="polite">
+  <p class="muted empty">Loading the set…</p>
+</main>
+
+<div id="editor" class="editor" role="dialog" aria-labelledby="ed-title" hidden>
+  <div class="ed-box">
+    <div class="ed-head"><h2 id="ed-title">Chart</h2><button id="ed-close" class="tool" type="button">Close</button></div>
+    <p class="muted ed-help">Paste the chart: chords on the line above the words (as in Word or Ultimate Guitar), or ChordPro with [G] in the words. Keep "Verse 1", "Chorus" etc. headings. The projector never shows the chords.</p>
+    <div class="ed-cols">
+      <textarea id="ed-text" spellcheck="false" aria-label="Chord chart"></textarea>
+      <div id="ed-preview" class="ed-preview" aria-label="Preview"></div>
+    </div>
+    <label class="ed-practice">Practice link (YouTube, Spotify…) <input id="ed-practice" type="url" placeholder="https://"></label>
+    <form id="ed-login" class="ed-login" hidden>
+      <span>Saving needs OpenLP's web sign-in:</span>
+      <input id="ed-user" autocomplete="username" placeholder="Username" aria-label="Username">
+      <input id="ed-pass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+      <button class="tool" type="submit">Sign in</button>
+    </form>
+    <p id="ed-status" class="ed-status" aria-live="polite"></p>
+    <div class="ed-actions"><button id="ed-save" class="tool primary" type="button">Save chart</button></div>
+  </div>
+</div>
+
+<script src="band.js"></script>
+</body>
+</html>

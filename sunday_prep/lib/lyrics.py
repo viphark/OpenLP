@@ -4,7 +4,8 @@ Turning pasted lyrics (from Google Lens, a lyrics website, an email, a SongSelec
 No OpenLP or Qt imports, so it can be tested on its own. It:
 
 * finds section headings ("Verse 1", "[Chorus]", "Pre-Chorus:", "Bridge x2"...) and turns them into OpenLP verse tags
-* removes chord lines ("G   D/F#   Em   C") and inline chords ("[G]Amazing [D]grace")
+* removes chord lines ("G   D/F#   Em   C") and inline chords ("[G]Amazing [D]grace"), or, for a chord chart
+  (``keep_chords``), puts each chord line's chords into the lyric line under it as OpenLP inline chords
 * turns "x2", "Repeat chorus" and "(Chorus)" notes into the verse order instead of leaving them on screen
 * picks up the title, CCLI number, copyright and writers from SongSelect-style text
 * explains anything it had to guess, so the operator can check before saving
@@ -102,8 +103,75 @@ def _heading(line: str):
     return tag, (int(match.group('num')) if match.group('num') else None), repeat
 
 
-def _clean_line(line: str) -> str:
-    line = _INLINE_CHORD.sub('', line)
+_CHORDPRO_TITLE = re.compile(r'^\s*\{\s*(?:title|t)\s*:\s*(.+?)\s*\}\s*$', re.IGNORECASE)
+_CHORDPRO_HEADING = re.compile(r'^\s*\{\s*(?:comment|c|ci|start_of_|so)(?:\s*:\s*|_?)([^}]*)\}\s*$', re.IGNORECASE)
+_CHORDPRO_OTHER = re.compile(r'^\s*\{[^}]*\}\s*$')
+
+
+def _chordpro(lines: List[str], song: ParsedSong) -> List[str]:
+    """ChordPro files: {title: ...} becomes the title, {c: Chorus} / {start_of_chorus} headings, other {...} go."""
+    out = []
+    for line in lines:
+        title = _CHORDPRO_TITLE.match(line)
+        if title:
+            song.title = song.title or title.group(1)
+            continue
+        heading = _CHORDPRO_HEADING.match(line)
+        if heading:
+            text = heading.group(1).strip()
+            if text.lower() in ('c', 'oc', 'chorus'):
+                text = 'Chorus'
+            elif text.lower() in ('v', 'ov', 'verse'):
+                text = 'Verse'
+            elif text.lower() in ('b', 'ob', 'bridge'):
+                text = 'Bridge'
+            if _heading(text):
+                out.append(text)
+            continue
+        if _CHORDPRO_OTHER.match(line):
+            continue
+        out.append(line)
+    return out
+
+
+def _chord_tokens(line: str):
+    """[(column, chord)] for each real chord in a chord line."""
+    return [(m.start(), m.group(0).strip('()')) for m in re.finditer(r'\S+', line) if _CHORD.match(m.group(0))]
+
+
+def merge_chord_lines(lines: List[str]) -> Tuple[List[str], int]:
+    """
+    Chords written above the lyrics ("G       D/F#") go into the lyric line below at the same column, as OpenLP's
+    inline chords ("[G]Way maker, [D/F#]miracle worker"). Returns the lines and how many chord-only lines (intros,
+    instrumentals) were left out, as OpenLP can't show a line of chords without words.
+    """
+    out, dropped, i = [], 0, 0
+    while i < len(lines):
+        line = lines[i].expandtabs(4)
+        if line.strip() and is_chord_line(line):
+            below = lines[i + 1].expandtabs(4) if i + 1 < len(lines) else ''
+            if below.strip() and not is_chord_line(below) and not _heading(below.strip()):
+                merged = below.rstrip()
+                tokens = _chord_tokens(line)
+                past_end = [chord for column, chord in tokens if column >= len(merged)]
+                for column, chord in reversed([t for t in tokens if t[0] < len(merged)]):
+                    merged = merged[:column] + f'[{chord}]' + merged[column:]
+                if past_end:
+                    merged += ' ' + ' '.join(f'[{chord}]' for chord in past_end)
+                out.append(merged)
+                i += 2
+                continue
+            dropped += 1
+            i += 1
+            continue
+        out.append(lines[i])
+        i += 1
+    return out, dropped
+
+
+def _clean_line(line: str, keep_chords: bool = False) -> str:
+    if not keep_chords:
+        line = _INLINE_CHORD.sub('', line)
     line = re.sub(r'[ \t]{2,}', ' ', line)
     return line.strip()
 
@@ -153,11 +221,17 @@ def _split_authors(text: str) -> List[str]:
     return [p.strip() for p in parts if p.strip() and not p.strip().isdigit()]
 
 
-def parse_lyrics(text: str, title: str = '') -> ParsedSong:
+def parse_lyrics(text: str, title: str = '', keep_chords: bool = False) -> ParsedSong:
     song = ParsedSong(title=title.strip())
     text = text.replace('\r\n', '\n').replace('\r', '\n').replace('​', '').replace('﻿', '')
     lines = [line.rstrip() for line in text.split('\n')]
+    lines = _chordpro(lines, song)
     lines = _split_metadata(lines, song)
+    if keep_chords:
+        lines, dropped = merge_chord_lines(lines)
+        if dropped:
+            song.notes.append(f'Left out {dropped} line{"s" if dropped != 1 else ""} with chords but no words '
+                              '(intro or instrumental): the projector can\'t show those.')
 
     # Remove chord lines; remember if we did, for the notes
     removed_chords = sum(1 for line in lines if line.strip() and is_chord_line(line))
@@ -171,7 +245,7 @@ def parse_lyrics(text: str, title: str = '') -> ParsedSong:
         first = non_empty[0]
         next_is_gap = first + 1 >= len(lines) or not lines[first + 1].strip() or _heading(lines[first + 1])
         if not _heading(lines[first]) and next_is_gap and len(lines[first]) <= 60:
-            song.title = _clean_line(lines[first])
+            song.title = _clean_line(lines[first])  # never a chord in a title
             lines = lines[first + 1:]
     if not song.title:
         song.notes.append('No title found. Please type the title.')
@@ -204,7 +278,7 @@ def parse_lyrics(text: str, title: str = '') -> ParsedSong:
         if trailing and len(line) > trailing.end() - trailing.start():
             line = line[:trailing.start()].rstrip(' ,')
             song.notes.append(f'Removed a repeat mark from "{line}". If that line should show twice, edit the slide.')
-        cleaned = _clean_line(line)
+        cleaned = _clean_line(line, keep_chords)
         if cleaned:
             current[3].append(cleaned)
 

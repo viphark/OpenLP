@@ -185,7 +185,8 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('find_no_dimming', await page.evaluate(() => getComputedStyle(document.getElementById('find')).backgroundColor) === 'rgba(0, 0, 0, 0)');
     check('find_under_field', await page.evaluate(() => Math.abs(document.querySelector('#find .find-box').getBoundingClientRect().top - document.getElementById('find-open').getBoundingClientRect().bottom) < 12));
     check('find_ask_claude', await page.locator('#find-claude').isVisible());
-    check('live_meta_key', (await page.locator('#live-meta').innerText()).startsWith('Key ') || await page.locator('#live-meta').innerText());
+    // a song without chords has no key to show (it used to read "Key C" from OpenLP's XML by mistake)
+    check('live_meta_key', (await page.locator('#live-meta').innerText()).startsWith('Song') || await page.locator('#live-meta').innerText());
     check('confidence_section', (await page.locator('#conf-tag').innerText()).length > 0);
     check('status_fits', await page.evaluate(() => { const c = document.getElementById('conn'); return c.scrollWidth <= c.clientWidth + 1 && c.textContent.startsWith('Projector'); }));
     await page.screenshot({ path: path.join(shotDir, 'live-find.png') });
@@ -517,6 +518,78 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('removed_right_one', JSON.stringify((await titles())) === JSON.stringify(order.filter((t) => t !== lastTitle)) || [lastTitle, await titles()]);
     check('flow_updated', await waitFor(async () => (await page.locator('#flow .flow-item').count()) === count - 1, 'flow rows'));
     await page.screenshot({ path: path.join(shotDir, 'live-edit.png') });
+
+    // Band view: chord charts on any device, edited from there, and the take-home file
+    await page.locator('#band-open').click();
+    check('band_popup', (await page.locator('#band-link').innerText()).endsWith('band.html') && await page.locator('#band-pop').isVisible());
+    await page.keyboard.press('Escape');
+    const bandUrl = new URL('band.html', page.url()).href;
+    const band = await browser.newPage();
+    const bandErrors = [];
+    band.on('pageerror', (e) => bandErrors.push(String(e && e.stack || e)));
+    await band.setViewportSize({ width: 820, height: 1100 });
+    await band.goto(bandUrl);
+    const wayCard = band.locator('article.song', { hasText: 'Way Maker' }).first();
+    check('band_songs', await waitFor(async () => (await band.locator('article.song').count()) >= 1 && await wayCard.count() === 1, 'band songs'));
+    const original = await band.evaluate(() => {
+      const card = [...document.querySelectorAll('article.song')].find((c) => c.innerText.includes('Way Maker'));
+      return card ? card.querySelector('h2').firstChild.textContent : '';
+    });
+    await wayCard.locator('button', { hasText: 'Edit chart' }).click();
+    check('band_editor', await band.locator('#editor').isVisible());
+    const chartBefore = await band.locator('#ed-text').inputValue();
+    const chart = 'Verse 1\nE                    B\nYou are here moving in our midst\nC#m          A\nI worship You I worship You\n\n'
+      + 'Chorus\nE          B\nWay maker miracle worker\nC#m             A\nPromise keeper light in the darkness\n\nVerse 1\nChorus\n';
+    await band.locator('#ed-text').fill(chart);
+    check('band_preview', await waitFor(async () => (await band.locator('#ed-preview .ch', { hasText: 'C#m' }).count()) >= 1, 'band preview'));
+    await band.locator('#ed-practice').fill('https://www.youtube.com/watch?v=example');
+    await band.locator('#ed-save').click();
+    const signIn = await band.locator('#ed-login').isVisible();
+    check('band_saved', await waitFor(async () => await band.locator('#editor').isHidden(), 'band saved') || (signIn ? 'needs sign-in' : await band.locator('#ed-status').innerText()));
+    const card = band.locator('article.song', { hasText: 'Way Maker' }).first();
+    check('band_chords_shown', await waitFor(async () => (await card.locator('.ch', { hasText: 'C#m' }).count()) >= 2
+      && (await card.locator('.key').innerText()) === 'Key E', 'band chords'));
+    check('band_practice_link', (await card.locator('a', { hasText: 'Practice' }).getAttribute('href')) === 'https://www.youtube.com/watch?v=example');
+    check('band_order', (await card.locator('.order').innerText()) === 'Order: V1 C V1 C');
+    await card.locator('button[aria-label="Up a semitone"]').click();
+    await card.locator('button[aria-label="Up a semitone"]').click();
+    const up = band.locator('article.song', { hasText: 'Way Maker' }).first();
+    check('band_transpose', (await up.locator('.key').innerText()) === 'Key F#' && (await up.locator('.ch', { hasText: 'D#m' }).count()) >= 1);
+    await up.locator('select').selectOption('2');
+    const capo = band.locator('article.song', { hasText: 'Way Maker' }).first();
+    check('band_capo', (await capo.locator('.key').innerText()).includes('E shapes') && (await capo.locator('.ch', { hasText: 'C#m' }).count()) >= 1);
+    check('band_logic', await band.evaluate(() => {
+      const B = window.Band;
+      return B.transpose('D/F#', 2, false) === 'E/G#' && B.transpose('Bb', 2, false) === 'C' && B.keyAfter('G', -2) === 'F'
+        && B.transpose('Cmaj7', 1, true) === 'Dbmaj7' && B.keyAfter('Em', 1) === 'Fm';
+    }));
+    await band.locator('#chords-toggle').click();
+    check('band_lyrics_only', await band.evaluate(() => getComputedStyle(document.querySelector('.seg .ch')).display === 'none'));
+    await band.locator('#chords-toggle').click();
+    await band.screenshot({ path: path.join(shotDir, 'band-view.png') });
+    // the take-home file: everything inside one page that works without the church computer
+    const pack = await band.request.get(new URL('/api/sunday-prep/band/pack', bandUrl).href);
+    const packHtml = await pack.text();
+    check('band_pack_download', pack.ok() && (pack.headers()['content-disposition'] || '').includes('attachment')
+      && packHtml.includes('window.BAND_PACK') && packHtml.includes('C#m') && !packHtml.includes('src="band.js"'));
+    const home = await browser.newPage();
+    home.on('pageerror', (e) => bandErrors.push('pack: ' + String(e && e.stack || e)));
+    await home.route('**/*', (route) => (route.request().url().startsWith('data:') ? route.continue() : route.abort()));
+    await home.setContent(packHtml);
+    check('band_pack_offline', await waitFor(async () => (await home.locator('article.song', { hasText: 'Way Maker' }).count()) === 1, 'pack songs')
+      && (await home.locator('button', { hasText: 'Edit chart' }).count()) === 0
+      && (await home.locator('#when').innerText()).startsWith('Band pack'));
+    await home.screenshot({ path: path.join(shotDir, 'band-pack.png') });
+    await home.close();
+    // put Way Maker back as it was, for the later tests
+    const songId = await band.evaluate(async () => (await (await fetch('/api/sunday-prep/band/set')).json()).items.find((i) => i.title === 'Way Maker').id);
+    await page.evaluate(async ([id, text]) => {
+      await window.AbundantLife.post('/api/sunday-prep/band/chart', { song_id: id, text });
+      await window.AbundantLife.post('/api/sunday-prep/band/practice', { song_id: id, url: '' });
+    }, [songId, chartBefore]);
+    check('band_no_errors', bandErrors.length === 0 || bandErrors.slice(0, 3));
+    result.notes.band_title = original;
+    await band.close();
   } catch (e) {
     result.error = String(e && e.stack || e);
   }

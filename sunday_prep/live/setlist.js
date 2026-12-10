@@ -150,5 +150,31 @@
   $('sl-clear').addEventListener('click', () => { view.picked = []; view.misses = []; renderPicked(); });
   $('sl-add-next').addEventListener('click', () => addToService('next'));
   $('sl-add-end').addEventListener('click', () => addToService('end'));
-  AL.setlist = { ago, open };
+  // ----- Band popup: the address musicians type in, and the take-home file --------------------------------------
+  function bandAddress() {
+    const st = AL.state.status || {};
+    const host = st.lan || location.hostname;
+    const port = location.port || st.api_port || '4316';
+    return location.protocol + '//' + host + (port ? ':' + port : '') + location.pathname.replace(/[^/]*$/, '') + 'band.html';
+  }
+  function toggleBand(show) {
+    const pop = $('band-pop');
+    const open = show == null ? pop.hidden : show;
+    pop.hidden = !open;
+    $('band-open').setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    $('band-link').textContent = bandAddress();
+    const r = $('band-open').getBoundingClientRect();
+    pop.style.top = Math.round(r.bottom + 6) + 'px';
+    pop.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8))) + 'px';
+  }
+  $('band-open').addEventListener('click', (e) => { e.stopPropagation(); toggleBand(); });
+  $('band-pop').addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => { if (!$('band-pop').hidden) toggleBand(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('band-pop').hidden) toggleBand(false); });
+  $('band-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(bandAddress()); AL.toast('Band address copied'); } catch (e) { AL.toast(bandAddress()); }
+  });
+
+  AL.setlist = { ago, open, bandAddress };
 })();
