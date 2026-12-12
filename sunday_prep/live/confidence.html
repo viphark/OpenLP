@@ -290,11 +290,12 @@ var SETTINGS = {
     el('currentBox').className = 'current lyrics-mode';
 
     var nowHtml, isPicture = false;
-    var picSrc = imageSrc(s);
+    var thumbSrc = imageSrc(s);
+    var picSrc = sharpSrc(item, idx) || thumbSrc;
     var visualItem = /^(images|presentations|media)$/i.test(String(item.name || item.plugin || ''));
     if (picSrc || visualItem) {
       isPicture = true;
-      nowHtml = '<div class="now media"><img id="liveImg" alt="" src="' + escapeHtml(picSrc) + '">' +
+      nowHtml = '<div class="now media"><img id="liveImg" alt="" src="' + escapeHtml(picSrc) + '" data-thumb="' + escapeHtml(thumbSrc) + '">' +
         '<div class="cap">' + escapeHtml(s.title || s.text || item.title || '') + '</div></div>';
     }
     else if (SETTINGS.showChords && s.chords) nowHtml = '<div class="now chords">' + s.chords + '</div>';
@@ -331,6 +332,18 @@ var SETTINGS = {
     el('next').style.display = next ? '' : 'none';
     fit();
   }
+
+  /* pictures and sermon slides (PDF / PowerPoint pages): the full picture from Sunday Prep, sized for this screen,
+     not OpenLP's small thumbnail */
+  function sharpSrc(item, idx) {
+    if (!item || item.id == null || !/^(images|presentations)$/i.test(String(item.name || item.plugin || ''))) return '';
+    var w = Math.min(2560, Math.max(960, Math.round(window.innerWidth * (window.devicePixelRatio || 1))));
+    return '/api/sunday-prep/slide/' + encodeURIComponent(item.id) + '/' + idx + '?w=' + w;
+  }
+  document.addEventListener('error', function (e) {  /* the sharp picture isn't there: OpenLP's thumbnail will do */
+    var im = e.target;
+    if (im && im.id === 'liveImg' && im.dataset.thumb && im.getAttribute('src') !== im.dataset.thumb) im.src = im.dataset.thumb;
+  }, true);
 
   /* pictures: use OpenLP's thumbnail if it sends one, otherwise a snapshot of the live screen */
   function imageSrc(sl) {
