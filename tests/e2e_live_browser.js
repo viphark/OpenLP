@@ -188,6 +188,15 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     // a song without chords has no key to show (it used to read "Key C" from OpenLP's XML by mistake)
     check('live_meta_key', (await page.locator('#live-meta').innerText()).startsWith('Song') || await page.locator('#live-meta').innerText());
     check('confidence_section', (await page.locator('#conf-tag').innerText()).length > 0);
+    // the confidence monitor keeps each lyric line on one line, as the projector does
+    const conf = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    await conf.goto(new URL('confidence.html', page.url()).href);
+    check('confidence_lines_like_projector', await waitFor(async () => conf.evaluate(() => {
+      const lines = [...document.querySelectorAll('.lyrics .ln')].filter((l) => l.textContent.trim());
+      return lines.length >= 2 && lines.every((l) => l.getBoundingClientRect().height < parseFloat(getComputedStyle(l).fontSize) * 1.6);
+    }), 'confidence lines'));
+    await conf.screenshot({ path: path.join(shotDir, 'confidence-song.png') });
+    await conf.close();
     check('status_fits', await page.evaluate(() => { const c = document.getElementById('conn'); return c.scrollWidth <= c.clientWidth + 1 && c.textContent.startsWith('Projector'); }));
     await page.screenshot({ path: path.join(shotDir, 'live-find.png') });
     await page.keyboard.press('Enter');

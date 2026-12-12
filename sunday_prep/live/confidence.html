@@ -24,7 +24,7 @@
   --upcoming-opacity: 1;  /* 1 = solid, lower = fainter   */
   --lyric-size:   6.2vh;    /* current lyrics size (6.2vh = 6.2% of screen height) */
   --upcoming-size: 5.4vh;   /* upcoming lyrics size         */
-  --lyric-width:  68vw;     /* how wide lyrics can spread (68vw = 68% of screen width) */
+  --lyric-width:  94vw;     /* how wide lyrics can spread (94vw = 94% of screen width) */
   --max-lyric-size: 8vh;    /* largest countdown/waiting text */
   --next-size:    4.2vh;    /* "next item" text at the bottom */
   --font: "Helvetica Neue", Helvetica, Arial, "Content", "Khmer Sangam MN", "Khmer UI", sans-serif;
@@ -62,7 +62,8 @@ body { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding:
   line-height: 1.22; white-space: pre-line; margin-bottom: .5em; }
 .lyrics .chord strong { text-transform: none; }
 .lyrics > div:last-child { margin-bottom: 0; }
-.lyrics .ln { display: block; }
+.lyrics .ln { display: block; white-space: nowrap; }  /* each line as on the projector: never split in two */
+.lyrics .ln.wrap { white-space: normal; }            /* Bible verses are paragraphs: they wrap */
 .lyrics .km { line-height: 1.7; }  /* Khmer needs extra room for stacked letters */
 .lyrics .media { text-transform: none; margin-bottom: 0; }
 .lyrics .media img { display: block; margin: 0 auto; width: 100%; height: 75vh; object-fit: contain; }
@@ -297,7 +298,7 @@ var SETTINGS = {
         '<div class="cap">' + escapeHtml(s.title || s.text || item.title || '') + '</div></div>';
     }
     else if (SETTINGS.showChords && s.chords) nowHtml = '<div class="now chords">' + s.chords + '</div>';
-    else if (bibleText(s)) nowHtml = '<div class="now">' + lyricLines(bibleText(s)) + '</div>';
+    else if (bibleText(s)) nowHtml = '<div class="now">' + lyricLines(bibleText(s), true) + '</div>';
     else if (s.text) nowHtml = '<div class="now">' + lyricLines(s.text) + '</div>';
     else if (s.html) nowHtml = '<div class="now">' + s.html + '</div>';
     else nowHtml = '<div class="now">' + escapeHtml(s.title || item.title || '') + '</div>';
@@ -306,8 +307,9 @@ var SETTINGS = {
     if (SETTINGS.showNext && !isPicture) {
       for (var k = idx + 1; k < slides.length && k <= idx + SETTINGS.upcomingSlides; k++) {
         var u = slides[k];
-        var ut = bibleText(u) || u.text || String(u.html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '');
-        if (ut) upHtml += '<div class="up">' + lyricLines(ut) + '</div>';
+        var ub = bibleText(u);
+        var ut = ub || u.text || String(u.html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '');
+        if (ut) upHtml += '<div class="up">' + lyricLines(ut, !!ub) + '</div>';
       }
     }
     cur.innerHTML = nowHtml + upHtml;
@@ -351,16 +353,16 @@ var SETTINGS = {
     if (waiting) return;
     var box = el('currentBox'), cur = el('current');
     var ups = cur.querySelectorAll('.up');
-    var over = function () { return cur.scrollHeight > box.clientHeight; };
+    var over = function () { return cur.scrollHeight > box.clientHeight || cur.scrollWidth > cur.clientWidth + 1; };
     var shrink = function (min) {
       var f = 1; cur.style.setProperty('--fit', f);
       while (over() && f > min) { f -= 0.04; cur.style.setProperty('--fit', f.toFixed(2)); }
     };
     for (var i = 0; i < ups.length; i++) ups[i].style.display = '';
     shrink(SETTINGS.minTextSize);
-    if (over() && ups.length) {
+    if (over()) {
       for (var j = 0; j < ups.length; j++) ups[j].style.display = 'none';
-      shrink(0.5);
+      shrink(0.3);  // a long line gets smaller rather than breaking where the projector doesn't
     }
   }
   window.addEventListener('resize', fitLyrics);
@@ -387,9 +389,9 @@ var SETTINGS = {
 
   /* one line per row; Khmer lines get extra line spacing */
   var KHMER = /[\u1780-\u17FF\u19E0-\u19FF]/;
-  function lyricLines(text) {
+  function lyricLines(text, wrap) {
     return String(text).split(/\n/).map(function (line) {
-      return '<span class="ln' + (KHMER.test(line) ? ' km' : '') + '">' + (escapeHtml(line) || '&nbsp;') + '</span>';
+      return '<span class="ln' + (KHMER.test(line) ? ' km' : '') + (wrap ? ' wrap' : '') + '">' + (escapeHtml(line) || '&nbsp;') + '</span>';
     }).join('');
   }
 
