@@ -701,3 +701,13 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .app.simple .dbtn svg { width: 40px; height: 34px; }
 .app.simple .flow-item { font-size: 17px; padding-top: 9px; padding-bottom: 9px; }
 .app.simple #upnext-tip { display: none; }
+
+/* Scroll bars always showing and easy to grab (a Mac hides them until you scroll), so it's clear when there are
+   more slides, songs or items to scroll to */
+.app ::-webkit-scrollbar, .find ::-webkit-scrollbar { width: 14px; height: 14px; }
+.app ::-webkit-scrollbar-track, .find ::-webkit-scrollbar-track { background: var(--raised); border-radius: 7px; }
+.app ::-webkit-scrollbar-thumb, .find ::-webkit-scrollbar-thumb { background: #6B6B6B; border: 3px solid var(--raised); border-radius: 7px; min-height: 40px; }
+.app ::-webkit-scrollbar-thumb:hover, .find ::-webkit-scrollbar-thumb:hover { background: #9A9A9A; }
+.app ::-webkit-scrollbar-corner, .find ::-webkit-scrollbar-corner { background: transparent; }
+:root[data-theme="light"] .app ::-webkit-scrollbar-thumb, :root[data-theme="light"] .find ::-webkit-scrollbar-thumb { background: #A8A29E; }
+:root[data-theme="light"] .app ::-webkit-scrollbar-thumb:hover, :root[data-theme="light"] .find ::-webkit-scrollbar-thumb:hover { background: #78716C; }
