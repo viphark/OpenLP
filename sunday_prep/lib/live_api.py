@@ -1137,6 +1137,40 @@ def start_preroll(slide=0):
     return item_id
 
 
+def set_loop_seconds(item_id, seconds, every=False):
+    """
+    How long each slide of a looping item stays up (main thread). ``every``: all the loops in this service, and the
+    loops Sunday Prep makes from now on. A loop that is playing now carries on at the new speed.
+    """
+    seconds = max(2, min(int(seconds), 300))
+    registry = _registry()
+    manager = registry.get('service_manager')
+    changed = []
+    for entry in manager.service_items:
+        item = entry['service_item']
+        loops = bool(getattr(item, 'timed_slide_interval', 0)) or getattr(item, 'auto_play_slides_loop', False)
+        if str(item.unique_identifier) == str(item_id) or (every and loops):
+            item.timed_slide_interval = seconds
+            changed.append(item)
+    if not changed:
+        return 0
+    if every:
+        registry.get('settings').setValue('sunday_prep/loop delay', seconds)
+    manager.set_modified(True)
+    live = registry.get('live_controller')
+    on_screen = live.service_item
+    if on_screen is not None and any(i.unique_identifier == on_screen.unique_identifier for i in changed):
+        try:
+            live.service_item.timed_slide_interval = seconds
+            live.delay_spin_box.setValue(seconds)
+            if live.play_slides_loop.isChecked() or live.play_slides_once.isChecked():
+                live.on_stop_loop()
+                live.on_toggle_loop()  # restart the timer at the new speed
+        except Exception:
+            log.exception('Sunday Prep Live: loop speed not applied to the live loop')
+    return len(changed)
+
+
 # ----- live video (OpenLP 3.1's web API has no media control) ----------------------------------------------------
 
 def _live_video():
@@ -1433,6 +1467,20 @@ def _blueprint():
             abort(400)
         _state['bridge'].go.emit(item_id, slide)
         return '', 204
+
+    @views.route('/loop', methods=['POST'])
+    @login_required
+    def loop_speed():
+        active()
+        data = request.get_json(silent=True) or {}
+        try:
+            seconds = int(data.get('seconds', 0))
+        except (TypeError, ValueError):
+            abort(400)
+        if seconds < 2 or seconds > 300:
+            abort(400)
+        changed = on_main(lambda: set_loop_seconds(str(data.get('id', '')), seconds, bool(data.get('all'))))
+        return jsonify({'changed': changed, 'seconds': seconds})
 
     @views.route('/add', methods=['POST'])
     @login_required

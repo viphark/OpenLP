@@ -356,6 +356,8 @@
     if (!data || state.prerollId !== item.id) return;
     const seconds = item.loop_seconds || state.status.loop_delay || 8;
     $('preroll-chip').textContent = item.kind === 'video' ? 'Video' : 'Slide show · ' + seconds + 's · Loop';
+    $('preroll-chip').disabled = item.kind === 'video';
+    $('preroll-chip').onclick = (e) => { e.stopPropagation(); loopEditor($('preroll-chip'), item.id, seconds); };
     const grid = $('preroll-grid');
     grid.replaceChildren();
     grid.classList.toggle('many', data.slides.length > 6);
@@ -376,6 +378,7 @@
     const key = JSON.stringify(data.files);
     const grid = $('preroll-grid');
     $('preroll-chip').textContent = 'Not in the service';
+    $('preroll-chip').disabled = true;
     $('preroll-next').textContent = data.files.length ? 'Click a picture to start the loop' : '';
     if (state.prerollFolder && state.prerollFolderKey === key && grid.childElementCount) return;
     state.prerollFolder = data;
@@ -494,6 +497,7 @@
       $('back').textContent = 'BACK';
       $('next').textContent = 'NEXT';
       $('live-edit').hidden = true;
+      $('live-loop').hidden = true;
       showMedia(null);
       $('next').disabled = !first;
       $('back').disabled = true;
@@ -538,6 +542,11 @@
     setScreen('live', picture, picture ? '' : (live.kind === 'video' ? '▶ ' + cleanTitle(live.title) : text), live.aspect,
       fullSlide(live, index), bibleHtml(live, current));
     $('live-edit').hidden = !isOurBible(live);
+    $('live-loop').hidden = !live.loop_seconds;
+    if (live.loop_seconds) {
+      $('live-loop').textContent = 'Loop · ' + live.loop_seconds + 's';
+      $('live-loop').onclick = (e) => { e.stopPropagation(); loopEditor($('live-loop'), live.id, live.loop_seconds); };
+    }
     showMedia(live);
 
     // up next: next slide, or the first slide of the next item
@@ -924,6 +933,34 @@
       el('label', { class: 'menu-heading', text: label }), input,
       el('div', { class: 'menu-actions' }, el('button', { class: 'link-btn', type: 'button', onclick: closeMenu, text: 'Cancel' }),
         el('button', { class: 'chip', type: 'submit', text: okText || 'OK' })));
+    $('menu').replaceChildren(form);
+    placeMenu(anchor);
+    input.focus();
+    input.select();
+  }
+
+  // How long each slide of a loop (pre-roll, giving, closing) stays up: this loop, or every loop
+  function loopEditor(anchor, itemId, seconds) {
+    const input = el('input', { class: 'menu-input', type: 'number', min: '2', max: '300', step: '1', value: String(seconds || 8), 'aria-label': 'Seconds per slide' });
+    const save = async (all) => {
+      const value = Math.round(Number(input.value));
+      if (!(value >= 2 && value <= 300)) { input.focus(); return; }
+      closeMenu();
+      try {
+        const done = await post('/api/sunday-prep/loop', { id: itemId, seconds: value, all });
+        toast(all ? 'Every loop now shows each slide for ' + value + ' seconds' : 'This loop now shows each slide for ' + value + ' seconds');
+        if (all) state.status.loop_delay = value;
+        state.details.clear();
+        refreshService();
+        if (state.liveId) loadLive();
+        return done;
+      } catch (e) { toast('Couldn’t change the loop timing.'); }
+    };
+    const form = el('form', { class: 'menu-form', onsubmit: (e) => { e.preventDefault(); save(false); } },
+      el('label', { class: 'menu-heading', text: 'Seconds each slide stays up' }), input,
+      el('div', { class: 'menu-actions' },
+        el('button', { class: 'link-btn', type: 'button', onclick: () => save(true), text: 'All loops', title: 'Every loop in this service, and new ones from now on' }),
+        el('button', { class: 'chip', type: 'submit', text: 'This loop' })));
     $('menu').replaceChildren(form);
     placeMenu(anchor);
     input.focus();

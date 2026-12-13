@@ -382,6 +382,19 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.keyboard.press('Escape');
     check('preview_closes', await waitFor(async () => (await page.locator('#upnext-label').innerText()) === 'UP NEXT'
       && await page.locator('#strip').isVisible() && await page.locator('#preview-wrap').isHidden(), 'preview closed'));
+    // Layout H: the live slide hugs the left, Up Next is about a third of the width
+    const rowBox = await page.locator('.live-row').boundingBox();
+    const liveBox = await page.locator('#live-screen').boundingBox();
+    const nextBox = await page.locator('#next-screen').boundingBox();
+    check('layout_live_left', Math.abs(liveBox.x - rowBox.x) < 4 || [liveBox.x, rowBox.x]);
+    check('layout_upnext_big', nextBox.width >= rowBox.width * 0.3 || [nextBox.width, rowBox.width]);
+    // Loop timing from the Live screen: the pre-roll chip, this loop only
+    const preId = await page.evaluate(() => window.AbundantLife.state.prerollId);
+    await page.locator('#preroll-chip').click();
+    await page.locator('#menu input[type="number"]').fill('6');
+    await page.locator('#menu button[type="submit"]').click();
+    check('loop_timing_changed', await waitFor(async () => (await api('/api/sunday-prep/service')).find((i) => i.id === preId).loop_seconds === 6
+      && (await page.locator('#preroll-chip').innerText()).includes('6s'), 'loop timing'));
     // Crash recovery banner (nothing crashed here, so nothing is offered) and Simple mode
     check('recovery_nothing_offered', (await api('/api/sunday-prep/recovery')).offer === null && await page.locator('#recover').isHidden());
     await page.evaluate(() => window.AbundantLife.recovery.show({ items: 9, saved_at: Date.now() / 1000, live_title: 'Way Maker', live_slide: 2 }));
