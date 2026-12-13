@@ -93,6 +93,14 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('back_button', await waitFor(async () => (await liveSlide()).index === 1, 'back'));
     await page.locator('#strip .tile').nth(3).click();
     check('strip_click', await waitFor(async () => (await liveSlide()).index === 3, 'strip click'));
+    // Songs (layout P): readable lyric cards with the words, a scroll bar that always shows, a bigger Up Next
+    check('song_lyric_cards', await page.evaluate(() => {
+      const strip = document.getElementById('strip');
+      const card = strip.querySelector('.tile.lyric .lyric-words');
+      return strip.classList.contains('lyrics') && document.getElementById('app').classList.contains('song-mode')
+        && !!card && card.textContent.trim().length > 10 && getComputedStyle(strip).overflowY === 'scroll';
+    }));
+    check('song_live_card_marked', await page.locator('#strip .tile.lyric.live').count() === 1);
     // the big Live screen is a copy of the projector itself (OpenLP's own drawing, theme fonts and all)
     const mirrorText = async () => {
       const f = page.frames().find((fr) => /projector-display\.html/.test(fr.url()));

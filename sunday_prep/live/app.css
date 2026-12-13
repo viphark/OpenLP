@@ -711,3 +711,19 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .app ::-webkit-scrollbar-corner, .find ::-webkit-scrollbar-corner { background: transparent; }
 :root[data-theme="light"] .app ::-webkit-scrollbar-thumb, :root[data-theme="light"] .find ::-webkit-scrollbar-thumb { background: #A8A29E; }
 :root[data-theme="light"] .app ::-webkit-scrollbar-thumb:hover, :root[data-theme="light"] .find ::-webkit-scrollbar-thumb:hover { background: #78716C; }
+
+/* Songs (layout P): bigger Live and Up Next on top, and a readable lyric grid below with its scroll bar always
+   showing, so it's always clear when there are more slides */
+.app.song-mode .live-row { --upw: clamp(190px, calc(var(--cw, 1000px) * .39), 600px); --upw: clamp(190px, 39cqw, 600px); }
+.strip.lyrics { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); overflow-y: scroll; min-height: 190px; gap: 8px; padding-right: 4px; }
+.tile.lyric { display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left; padding: 7px 10px 9px; min-height: 84px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 6px; color: var(--text); }
+.tile.lyric .lyric-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text); }
+.tile.lyric .lyric-head i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.tile.lyric .lyric-head b { margin-left: auto; font-weight: 400; color: var(--muted); }
+.tile.lyric .lyric-words { font-size: 14px; line-height: 1.35; white-space: pre-line; color: var(--item); overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.tile.lyric:hover { border-color: var(--live); }
+.tile.lyric.live { border: 3px solid var(--live); padding: 5px 8px 7px; }
+.tile.lyric.next, .tile.lyric.previewed { border: 3px solid var(--sel); padding: 5px 8px 7px; }
+.tile.lyric.live .lyric-words, .tile.lyric.next .lyric-words, .tile.lyric.previewed .lyric-words { color: var(--heading); }

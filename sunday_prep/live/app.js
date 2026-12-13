@@ -59,6 +59,13 @@
     }
     return { name: text ? 'Slide ' + text : '', colour: '#4B5563' };
   }
+  // Songs: a readable card per slide (section, number and the words) instead of a tiny picture
+  function lyricCard(slide, i, attrs) {
+    const info = tagInfo(slide.tag);
+    return el('button', Object.assign({ class: 'tile lyric', type: 'button', role: 'listitem' }, attrs),
+      el('span', { class: 'lyric-head' }, el('i', { style: 'background:' + info.colour }), info.name || 'Slide ' + (i + 1), el('b', { text: String(i + 1) })),
+      el('span', { class: 'lyric-words', text: slideText(slide) }));
+  }
   // "V2", "C", "B" for the confidence monitor's next line
   function shortTag(tag) {
     const text = String(tag || '').toUpperCase();
@@ -486,6 +493,7 @@
       $('live-meta').textContent = state.service.length ? 'Click an item in the service flow, or press NEXT to start' : '';
       $('live-pos').textContent = '';
       $('strip').replaceChildren();
+      $('app').classList.remove('song-mode');
       setScreen('live', null, '');
       if (!state.previewId) {
         setScreen('next', null, '');
@@ -519,10 +527,14 @@
     // strip of every slide in the item: built once per item; a slide change only moves the live/next marks
     // (rebuilding every tile and picture on each slide change made the page lag on older Macs)
     const strip = $('strip');
+    const songMode = live.kind === 'song';
+    $('app').classList.toggle('song-mode', songMode);
+    strip.classList.toggle('lyrics', songMode);
     if (state.stripFor !== live || strip.childElementCount !== slides.length) {
       state.stripFor = live;
       strip.replaceChildren();
       slides.forEach((slide, i) => {
+        if (songMode) { strip.append(lyricCard(slide, i, { onclick: () => goLive(live.id, i), title: 'Show this slide' })); return; }
         const info = tagInfo(live.kind === 'song' ? slide.tag : '');
         strip.append(el('button', { class: 'tile', role: 'listitem', title: 'Show this slide', onclick: () => goLive(live.id, i) },
           el('div', { class: 'thumb' }, sizedImg(live, i, 480, live.aspect) || slideImg(slide, live.aspect) || bibleStage(live, slide) || slideText(slide).slice(0, 80)),
@@ -785,7 +797,13 @@
     if (state.previewStripFor !== id || strip.childElementCount !== slides.length) {
       state.previewStripFor = id;
       strip.replaceChildren();
+      strip.classList.toggle('lyrics', data.kind === 'song');
       slides.forEach((sl, i) => {
+        if (data.kind === 'song') {
+          strip.append(lyricCard(sl, i, { title: 'Click to preview this slide · double-click to show it on the projector',
+            onclick: () => { state.previewSlide = i; renderPreview(); }, ondblclick: () => showItem(id, i) }));
+          return;
+        }
         const info = tagInfo(data.kind === 'song' ? sl.tag : '');
         strip.append(el('button', { class: 'tile', type: 'button', role: 'listitem',
           title: 'Click to preview this slide · double-click to show it on the projector',
