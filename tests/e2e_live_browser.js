@@ -396,6 +396,16 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     const nextBox = await page.locator('#next-screen').boundingBox();
     check('layout_live_left', Math.abs(liveBox.x - rowBox.x) < 4 || [liveBox.x, rowBox.x]);
     check('layout_upnext_big', nextBox.width >= rowBox.width * 0.3 || [nextBox.width, rowBox.width]);
+    check('layout_no_gap', nextBox.x - (liveBox.x + liveBox.width) < 24 || [liveBox, nextBox]);
+    // a wide screen like the church iMac's: still no empty gap, and Up Next no taller than Live
+    await page.setViewportSize({ width: 2000, height: 1026 });
+    await page.waitForTimeout(600);
+    const wideLive = await page.locator('#live-screen').boundingBox();
+    const wideNext = await page.locator('#next-screen').boundingBox();
+    check('layout_wide_no_gap', wideNext.x - (wideLive.x + wideLive.width) < 24 && wideNext.height <= wideLive.height + 2 || [wideLive, wideNext]);
+    await page.screenshot({ path: path.join(shotDir, 'live-wide.png') });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
     // Loop timing from the Live screen: the pre-roll chip, this loop only
     const preId = await page.evaluate(() => window.AbundantLife.state.prerollId);
     await page.locator('#preroll-chip').click();

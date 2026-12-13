@@ -199,7 +199,7 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .preroll { display: flex; flex-direction: column; gap: 10px; }
 .preroll-head { display: flex; align-items: center; gap: 10px; }
 .h3 { font-size: 15px; font-weight: 700; }
-.preroll-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; max-width: 100%; }
+.preroll-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 240px); gap: 10px; max-width: 100%; }  /* capped: on a wide screen big pictures would take the slides' room */
 .preroll-grid.many { grid-auto-columns: 150px; overflow-x: auto; }
 .preroll-empty { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.5; }
 .tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; }
@@ -215,18 +215,18 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .live-head { display: flex; align-items: baseline; gap: 10px; }
 .live-head h1 { margin: 0; font-size: 12px; font-weight: 700; }
 .live-head span { font-size: 12px; }
-/* Layout H: the live slide hugs the left; Up Next takes about a third of the width (bigger and readable) */
-.live-row { --upw: clamp(190px, calc(var(--cw, 1000px) * .36), 520px); --upw: clamp(190px, 36cqw, 520px);
-  flex: 100 1 auto; min-height: 120px; max-height: calc((var(--cw, 100vw) - 12px - var(--upw)) * 9 / 16 + 6px);
-  max-height: calc((100cqw - 12px - var(--upw)) * 9 / 16 + 6px);
-  display: grid; grid-template-columns: minmax(0, 1fr) var(--upw); gap: 12px; }
+/* Layout H: the live slide hugs the left at its real 16:9 width; Up Next gets everything to its right (app.js
+   measures the row and sets --livew / --nextw, so nothing is left empty whatever the window's shape) */
+.live-row { flex: 100 1 auto; min-height: 120px; max-height: calc((var(--cw, 100vw) - 202px) * 9 / 16 + 6px);
+  max-height: calc((100cqw - 202px) * 9 / 16 + 6px);
+  display: grid; grid-template-columns: var(--livew, minmax(0, 1fr)) minmax(190px, 1fr); gap: 12px; }
 .app.hide-upnext .live-row { max-height: calc(var(--cw, 100vw) * 9 / 16 + 6px); max-height: calc(100cqw * 9 / 16 + 6px); }
 .live-frame { min-height: 0; container-type: size; display: flex; justify-content: flex-start; align-items: flex-start; }
 .screen { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--border); border-radius: var(--tile); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .screen img:not([src]), .screen img[src=""] { display: none; }
 .screen.live { width: min(var(--cw, 100%), calc(var(--ch, 100vh) * 16 / 9)); width: min(100cqw, calc(100cqh * 16 / 9)); border: 3px solid var(--live); }
-.screen.next { width: 100%; border: 2px solid var(--sel); container-type: inline-size; }
+.screen.next { width: var(--nextw, 100%); max-width: 100%; border: 2px solid var(--sel); container-type: inline-size; }
 .screen.next .screen-text.small { font-size: clamp(10px, 4.2cqw, 30px); }
 /* the big Live screen: a silent copy of the projector itself (same page, theme and fonts OpenLP draws with) */
 .mirror { position: absolute; left: 0; top: 0; z-index: 1; border: 0; transform-origin: 0 0; pointer-events: none; background: #000; visibility: hidden; }
@@ -243,7 +243,7 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .next-label { font-size: 12px; color: var(--item); }
 /* PREVIEW of an item clicked in the service flow (nothing reaches the projector until it is double-clicked) */
 .app.previewing #upnext { display: flex !important; }
-.app.previewing .live-row { grid-template-columns: minmax(0, 1fr) var(--upw); }
+.app.previewing .live-row { grid-template-columns: var(--livew, minmax(0, 1fr)) minmax(190px, 1fr); }
 .app.previewing #upnext-label { color: var(--accent); }
 .app.previewing .screen.next { border-color: var(--accent); }
 .preview-tools { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1 1 auto; }
@@ -714,7 +714,6 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 
 /* Songs (layout P): bigger Live and Up Next on top, and a readable lyric grid below with its scroll bar always
    showing, so it's always clear when there are more slides */
-.app.song-mode .live-row { --upw: clamp(190px, calc(var(--cw, 1000px) * .39), 600px); --upw: clamp(190px, 39cqw, 600px); }
 .strip.lyrics { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); overflow-y: scroll; min-height: 190px; gap: 8px; padding-right: 4px; }
 .tile.lyric { display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left; padding: 7px 10px 9px; min-height: 84px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 6px; color: var(--text); }

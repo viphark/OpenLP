@@ -1780,6 +1780,24 @@
   // which replays exactly what OpenLP draws, with the real theme, fonts, wrapping and video. Laid out at the
   // projector's own size and scaled down, so lines break where they break on the wall. Until it is ready (or if it
   // stops answering), the screen falls back to the slide's own words and pictures underneath.
+  // Layout H: the live slide as wide as the row's height allows (16:9), Up Next filling the rest at the same height
+  function fitLiveRow() {
+    const row = document.querySelector('.live-row');
+    if (!row) return;
+    const w = row.clientWidth, h = row.clientHeight;
+    if (!w || !h || getComputedStyle(row).gridTemplateColumns.split(' ').length < 2) { row.style.removeProperty('--livew'); return; }
+    const minNext = Math.max(190, Math.min(600, w * 0.36));  // Up Next: at least about a third of the row
+    const live = Math.round(Math.max(160, Math.min(w - 12 - minNext, (h - 6) * 16 / 9 + 6)));
+    const next = Math.round(Math.max(150, Math.min(w - 12 - live, (h - 64) * 16 / 9)));
+    row.style.setProperty('--livew', live + 'px');
+    row.style.setProperty('--nextw', next + 'px');
+  }
+  if (window.ResizeObserver) {
+    const row = document.querySelector('.live-row');
+    if (row) new ResizeObserver(() => requestAnimationFrame(fitLiveRow)).observe(row);
+  }
+  window.addEventListener('resize', fitLiveRow);
+
   function startMirror(boxId, frameId, src) {
     const box = $(boxId);
     const frame = $(frameId);
