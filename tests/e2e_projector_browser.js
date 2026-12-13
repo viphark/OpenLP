@@ -107,6 +107,19 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       check('media_chrome_playing', await waitFor(async () => await page.evaluate(() => !document.getElementById('video').paused), 'chrome playing'));
       check('media_moves', await waitFor(async () => (await api('/api/sunday-prep/media')).position > 300 || await api('/api/sunday-prep/media'), 'position'));
       await stage.screenshot({ path: path.join(shotDir, 'stage-video.png') });
+      // the confidence monitor plays the same video (karaoke words and all), in step and silent
+      const conf = await context.newPage();
+      watch(conf);
+      await conf.goto(new URL('confidence.html', page.url()).href);
+      check('confidence_video_mirror', await waitFor(async () => conf.evaluate(() => {
+        const frame = document.getElementById('mirror');
+        const v = frame && frame.contentDocument && frame.contentDocument.getElementById('video');
+        return !!(v && v.getAttribute('src') && v.muted && !v.paused);
+      }), 'confidence video'));
+      const box = await conf.locator('#mirrorBox').boundingBox();
+      check('confidence_video_size', !!box && box.width > 1000 || box);
+      await conf.screenshot({ path: path.join(shotDir, 'confidence-video.png') });
+      await conf.close();
       const sought = await api('/api/sunday-prep/media', { action: 'seek', value: 8000 });
       check('media_seek', (sought.position >= 7500) || sought);
       await stage.click('#media-play');  // now pause

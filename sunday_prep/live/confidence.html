@@ -69,6 +69,8 @@ body { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding:
 .lyrics .media img { display: block; margin: 0 auto; width: 100%; height: 75vh; object-fit: contain; }
 .lyrics .media img[src=""] { display: none; }
 .lyrics .media .cap { color: var(--next); font-size: 2.4vh; margin-top: .6vh; }
+.mirror-box { position: relative; width: min(100%, calc(75vh * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: #000; }
+.mirror-box iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
 .current .chords { white-space: normal; }
 .current .chordline { display: block; line-height: 2.1; }
 .current .chord > span { position: relative; }
@@ -293,7 +295,16 @@ var SETTINGS = {
     var thumbSrc = imageSrc(s);
     var picSrc = sharpSrc(item, idx) || thumbSrc;
     var visualItem = /^(images|presentations|media)$/i.test(String(item.name || item.plugin || ''));
-    if (picSrc || visualItem) {
+    var isVideo = /^media$/i.test(String(item.name || item.plugin || ''));
+    if (isVideo) {
+      /* videos (karaoke worship): the projector itself, playing in step and without sound, so the words in the
+         video can be sung from the stage */
+      isPicture = true;
+      nowHtml = '<div class="now media"><div class="mirror-box" id="mirrorBox"><iframe id="mirror" title="The projector" ' +
+        'tabindex="-1" src="projector.html?watch=1"></iframe></div>' +
+        '<div class="cap">' + escapeHtml(String(item.title || '').replace(/^Sunday Prep:\s*/, '')) + '</div></div>';
+    }
+    else if (picSrc || visualItem) {
       isPicture = true;
       nowHtml = '<div class="now media"><img id="liveImg" alt="" src="' + escapeHtml(picSrc) + '" data-thumb="' + escapeHtml(thumbSrc) + '">' +
         '<div class="cap">' + escapeHtml(s.title || s.text || item.title || '') + '</div></div>';
@@ -313,7 +324,9 @@ var SETTINGS = {
         if (ut) upHtml += '<div class="up">' + lyricLines(ut, !!ub) + '</div>';
       }
     }
-    cur.innerHTML = nowHtml + upHtml;
+    var keepMirror = isVideo && el('mirror') && el('mirror').dataset.item === String(item.id);
+    if (!keepMirror) cur.innerHTML = nowHtml + upHtml;  /* the same video: don't restart the copy */
+    if (isVideo && el('mirror')) { el('mirror').dataset.item = String(item.id); fitMirror(); }
     fitLyrics();
     if (isPicture && !picSrc) loadLiveImage();
 
@@ -344,6 +357,14 @@ var SETTINGS = {
     var im = e.target;
     if (im && im.id === 'liveImg' && im.dataset.thumb && im.getAttribute('src') !== im.dataset.thumb) im.src = im.dataset.thumb;
   }, true);
+
+  /* the projector copy is drawn at the projector's size and scaled to fit the stage screen */
+  function fitMirror() {
+    var box = el('mirrorBox'), frame = el('mirror');
+    if (!box || !frame) return;
+    frame.style.transform = 'scale(' + (box.clientWidth / 1920) + ')';
+  }
+  window.addEventListener('resize', fitMirror);
 
   /* pictures: use OpenLP's thumbnail if it sends one, otherwise a snapshot of the live screen */
   function imageSrc(sl) {
