@@ -259,3 +259,104 @@ def show_message(text):
         raise ValueError('the Alerts plugin is switched off (Settings > Manage Plugins)')
     _registry().get('alerts_manager').alerts_text.emit([text])  # as OpenLP's own web remote does
     return {'shown': text}
+
+
+# ----- themes -------------------------------------------------------------------------------------------------------
+
+# what the Live screen's theme editor can change: field -> (Theme attribute, kind)
+THEME_FIELDS = {
+    'font': ('font_main_name', 'text'), 'size': ('font_main_size', 'int'), 'color': ('font_main_color', 'color'),
+    'bold': ('font_main_bold', 'bool'), 'italics': ('font_main_italics', 'bool'),
+    'line_spacing': ('font_main_line_adjustment', 'int'),
+    'outline': ('font_main_outline', 'bool'), 'outline_color': ('font_main_outline_color', 'color'),
+    'outline_size': ('font_main_outline_size', 'int'),
+    'shadow': ('font_main_shadow', 'bool'), 'shadow_color': ('font_main_shadow_color', 'color'),
+    'shadow_size': ('font_main_shadow_size', 'int'),
+    'align': ('display_horizontal_align', 'int'), 'valign': ('display_vertical_align', 'int'),
+    'background': ('background_type', 'choice'), 'background_color': ('background_color', 'color'),
+    'gradient_start': ('background_start_color', 'color'), 'gradient_end': ('background_end_color', 'color'),
+    'footer_size': ('font_footer_size', 'int'), 'footer_color': ('font_footer_color', 'color'),
+}
+LIMITS = {'size': (8, 200), 'line_spacing': (-50, 100), 'outline_size': (0, 20), 'shadow_size': (0, 30),
+          'align': (0, 3), 'valign': (0, 2), 'footer_size': (6, 80)}
+BACKGROUNDS = ('solid', 'gradient', 'image', 'transparent')
+COLOR = re.compile(r'^#[0-9A-Fa-f]{6}$')
+
+
+def _themes():
+    return _registry().get('theme_manager')
+
+
+def theme_for_editing(name):
+    manager = _themes()
+    if name not in manager.get_theme_names():
+        raise ValueError('there is no theme called ' + str(name))
+    theme = manager.get_theme_data(name)
+    out = {'name': name}
+    for field, (attr, _) in THEME_FIELDS.items():
+        value = getattr(theme, attr, None)
+        out[field] = value.lower() if isinstance(value, str) and field == 'background' else value
+    out['has_image'] = bool(getattr(theme, 'background_filename', None))
+    return out
+
+
+def check_theme_fields(fields):
+    """Only known fields, of the right kind and in range. Raises ValueError with a plain reason."""
+    clean = {}
+    for field, value in (fields or {}).items():
+        if field not in THEME_FIELDS:
+            continue
+        _, kind = THEME_FIELDS[field]
+        if kind == 'int':
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                raise ValueError(f'{field.replace("_", " ")} must be a number')
+            low, high = LIMITS.get(field, (-1000, 1000))
+            value = max(low, min(high, value))
+        elif kind == 'bool':
+            value = bool(value)
+        elif kind == 'color':
+            if not COLOR.match(str(value)):
+                raise ValueError(f'{field.replace("_", " ")} must be a colour like #FFFFFF')
+            value = str(value).upper()
+        elif kind == 'choice':
+            if value not in BACKGROUNDS:
+                raise ValueError('background must be one of ' + ', '.join(BACKGROUNDS))
+        else:
+            value = ' '.join(str(value).split())[:80]
+            if not value:
+                raise ValueError('choose a font')
+        clean[field] = value
+    return clean
+
+
+def save_theme_edit(name, fields, new_name=None):
+    """Change a theme (or a copy of it called ``new_name``), redraw its preview, and the projector if it's in use."""
+    from .live_api import list_themes, set_theme
+    manager = _themes()
+    if name not in manager.get_theme_names():
+        raise ValueError('there is no theme called ' + str(name))
+    clean = check_theme_fields(fields)
+    target = name
+    if new_name:
+        new_name = ' '.join(re.sub(r'[\\/:*?"<>|]', ' ', str(new_name)).split())[:80]
+        if not new_name or new_name in ('-1', 'None'):
+            raise ValueError('choose a name for the new theme')
+        if new_name in manager.get_theme_names():
+            raise ValueError('there is already a theme called ' + new_name)
+        import copy
+        manager.clone_theme_data(copy.deepcopy(manager.get_theme_data(name)), new_name)
+        target = new_name
+    theme = manager.get_theme_data(target)
+    if clean.get('background') == 'image' and not getattr(theme, 'background_filename', None):
+        raise ValueError('this theme has no picture yet: choose the picture in OpenLP once, then it can be edited here')
+    for field, value in clean.items():
+        setattr(theme, THEME_FIELDS[field][0], value)
+    manager.save_theme(theme)
+    manager.update_preview_images([target])
+    manager.load_themes()
+    data = list_themes()
+    if data.get('current') == target:
+        data = set_theme(target)  # the projector shows the change straight away
+    return {'saved': target, 'themes': data}

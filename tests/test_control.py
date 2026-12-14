@@ -35,3 +35,13 @@ def test_problems_are_explained(bad, reason):
     with pytest.raises(ValueError) as error:
         check_song(song(**bad))
     assert reason in str(error.value)
+
+
+def test_theme_fields_are_checked_and_kept_in_range():
+    from sunday_prep.lib.control import check_theme_fields
+    clean = check_theme_fields({'size': '500', 'color': '#ff0000', 'bold': 1, 'background': 'gradient',
+                                'font': '  Open   Sans ', 'unknown': 'x'})
+    assert clean == {'size': 200, 'color': '#FF0000', 'bold': True, 'background': 'gradient', 'font': 'Open Sans'}
+    for bad in ({'color': 'red'}, {'size': 'big'}, {'background': 'video'}, {'font': ' '}):
+        with pytest.raises(ValueError):
+            check_theme_fields(bad)

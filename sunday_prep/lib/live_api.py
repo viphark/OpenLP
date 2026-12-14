@@ -1925,6 +1925,16 @@ def _control_routes(views, active):
         return answer(lambda data: on_main(lambda: control.add_custom_slides(
             data.get('title', ''), data.get('slides') or [], 'end' if data.get('where') == 'end' else 'next')))
 
+    @views.route('/theme-edit/<path:name>')
+    def theme_edit_get(name):
+        return answer(lambda data: on_main(lambda: control.theme_for_editing(name)))
+
+    @views.route('/theme-edit', methods=['POST'])
+    @login_required
+    def theme_edit_save():
+        return answer(lambda data: on_main(lambda: control.save_theme_edit(
+            str(data.get('name', '')), data.get('fields') or {}, str(data.get('new_name') or '') or None)))
+
     @views.route('/message', methods=['POST'])
     @login_required
     def message():

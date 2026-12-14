@@ -455,6 +455,46 @@
   <div class="tp-head"><span class="label muted">Projector theme</span><span id="theme-level" class="muted"></span></div>
   <div id="theme-grid" class="theme-grid" role="listbox" aria-label="Themes"></div>
   <p id="theme-note" class="lp-hint muted"></p>
+  <div class="tp-actions"><button id="theme-edit" class="chip small" type="button">Edit this theme…</button><button id="theme-copy" class="chip small" type="button">New theme from this…</button></div>
+</div>
+
+<div id="theme-editor" class="find" role="dialog" aria-labelledby="te-title" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="te-title">Theme</h2><button id="te-close" class="chip small" type="button">Close</button></div>
+    <label id="te-newname-row" class="cs-label" hidden>Name of the new theme <input id="te-newname" autocomplete="off"></label>
+    <div id="te-preview" class="te-preview" aria-hidden="true"><div id="te-sample">WAY MAKER, MIRACLE WORKER<br>PROMISE KEEPER, LIGHT IN THE DARKNESS</div></div>
+    <div class="te-grid">
+      <fieldset><legend>Words</legend>
+        <label>Font <input id="te-font" list="te-fonts" autocomplete="off"></label>
+        <datalist id="te-fonts"><option value="Arial"><option value="Helvetica Neue"><option value="Montserrat"><option value="Open Sans"><option value="Roboto"><option value="Lato"><option value="Georgia"><option value="Khmer OS"><option value="Kantumruy Pro"><option value="Noto Sans Khmer"></datalist>
+        <label>Size <input id="te-size" type="number" min="8" max="200"></label>
+        <label>Colour <input id="te-color" type="color"></label>
+        <label>Line spacing <input id="te-line" type="number" min="-50" max="100"></label>
+        <label class="te-check"><input id="te-bold" type="checkbox"> Bold</label>
+        <label class="te-check"><input id="te-italics" type="checkbox"> Italic</label>
+        <label>Across <select id="te-align"><option value="0">Left</option><option value="2">Centre</option><option value="1">Right</option><option value="3">Justify</option></select></label>
+        <label>Up and down <select id="te-valign"><option value="0">Top</option><option value="1">Middle</option><option value="2">Bottom</option></select></label>
+      </fieldset>
+      <fieldset><legend>Outline and shadow</legend>
+        <label class="te-check"><input id="te-outline" type="checkbox"> Outline</label>
+        <label>Outline colour <input id="te-outline-color" type="color"></label>
+        <label>Outline size <input id="te-outline-size" type="number" min="0" max="20"></label>
+        <label class="te-check"><input id="te-shadow" type="checkbox"> Shadow</label>
+        <label>Shadow colour <input id="te-shadow-color" type="color"></label>
+        <label>Shadow size <input id="te-shadow-size" type="number" min="0" max="30"></label>
+      </fieldset>
+      <fieldset><legend>Background</legend>
+        <label>Background <select id="te-bg"><option value="solid">One colour</option><option value="gradient">Gradient</option><option value="image">Picture</option><option value="transparent">Transparent</option></select></label>
+        <label>Colour <input id="te-bg-color" type="color"></label>
+        <label>Gradient from <input id="te-g1" type="color"></label>
+        <label>Gradient to <input id="te-g2" type="color"></label>
+        <label>Footer size <input id="te-footer-size" type="number" min="6" max="80"></label>
+        <label>Footer colour <input id="te-footer-color" type="color"></label>
+      </fieldset>
+    </div>
+    <p id="te-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions"><button id="te-save" class="nav next cd-primary" type="button">Save theme</button></div>
+  </div>
 </div>
 
 <div id="layout" class="layout-pop" role="dialog" aria-label="Layout and theme" hidden>

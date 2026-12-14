@@ -461,6 +461,24 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.keyboard.press('Escape');
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
     check('service_saved', await waitFor(async () => (await api('/api/sunday-prep/service-file')).modified === false, 'saved'));
+    // Theme editor: a new theme copied from the one in use, then edited
+    const themesBefore = await api('/api/sunday-prep/themes');
+    if (themesBefore.current) {
+      await page.locator('#theme-open').click();
+      await page.locator('#theme-copy').click();
+      check('theme_editor_opens', await waitFor(async () => await page.locator('#theme-editor').isVisible()
+        && (await page.locator('#te-font').inputValue()).length > 0, 'theme editor'));
+      await page.locator('#te-newname').fill('ALLive Test Theme');
+      await page.locator('#te-size').fill('64');
+      await page.locator('#te-color').evaluate((n) => { n.value = '#ffd23f'; n.dispatchEvent(new Event('input')); });
+      check('theme_preview_follows', (await page.locator('#te-sample').evaluate((n) => getComputedStyle(n).color)) === 'rgb(255, 210, 63)');
+      await page.locator('#te-save').click();
+      check('theme_copy_saved', await waitFor(async () => (await api('/api/sunday-prep/themes')).themes.some((x) => x.name === 'ALLive Test Theme')
+        && await page.locator('#theme-editor').isHidden(), 'theme saved', 20000) || await page.locator('#te-status').innerText());
+      const saved = await api('/api/sunday-prep/theme-edit/' + encodeURIComponent('ALLive Test Theme'));
+      check('theme_copy_values', saved.size === 64 && String(saved.color).toUpperCase() === '#FFD23F' || saved);
+      check('theme_in_use_unchanged', (await api('/api/sunday-prep/themes')).current === themesBefore.current);
+    }
     // Crash recovery banner (nothing crashed here, so nothing is offered) and Simple mode
     check('recovery_nothing_offered', (await api('/api/sunday-prep/recovery')).offer === null && await page.locator('#recover').isHidden());
     await page.evaluate(() => window.AbundantLife.recovery.show({ items: 9, saved_at: Date.now() / 1000, live_title: 'Way Maker', live_slide: 2 }));
