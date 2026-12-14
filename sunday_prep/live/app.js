@@ -506,6 +506,7 @@
       $('next').textContent = 'NEXT';
       $('live-edit').hidden = true;
       $('live-loop').hidden = true;
+      $('live-song-edit').hidden = true;
       showMedia(null);
       $('next').disabled = !first;
       $('back').disabled = true;
@@ -555,6 +556,8 @@
       fullSlide(live, index), bibleHtml(live, current));
     $('live-edit').hidden = !isOurBible(live);
     $('live-loop').hidden = !live.loop_seconds;
+    $('live-song-edit').hidden = !(live.kind === 'song' && live.song_id);
+    $('live-song-edit').onclick = () => window.AbundantLife.control.editSong(live.song_id);
     if (live.loop_seconds) {
       $('live-loop').textContent = 'Loop · ' + live.loop_seconds + 's';
       $('live-loop').onclick = (e) => { e.stopPropagation(); loopEditor($('live-loop'), live.id, live.loop_seconds); };
@@ -995,8 +998,9 @@
       action: svc.label === data.current ? null : () => switchService(svc.label),
     }));
     if (!items.length) items.push({ label: 'No Morning/Afternoon templates found next to this service', disabled: true });
-    if (data.modified) items.push('sep', { label: 'Save this service in OpenLP (⌘S) before switching', disabled: true });
-    showMenu(chip, [{ heading: 'Switch service' }, ...items]);
+    if (data.modified) items.push({ label: 'Save this service first (⌘S) to switch', disabled: true });
+    const file = window.AbundantLife.control ? window.AbundantLife.control.fileMenuItems(data.modified) : [];
+    showMenu(chip, [{ heading: 'Switch service' }, ...items, ...file]);
   }
   async function switchService(label) {
     try {
@@ -1397,6 +1401,7 @@
       { label: live ? 'Add after ' + cleanTitle(live.title) : 'Add to the service', action: () => addNext(row) },
       { label: 'Add at the end', action: () => addAt(row, state.service.length) }];
     if (row.plugin === 'songs' && row.song) {
+      items.push({ label: 'Edit song…', action: () => window.AbundantLife.control.editSong(Number(row.id)) });
       items.push('sep', { heading: 'Folders' });
       for (const folder of allSongFolders()) {
         const has = (row.song.folders || []).includes(folder);
@@ -1680,10 +1685,7 @@
       if (tab === 'songs') newFolder(null);
       else if (TAB_NAME[tab]) newLibraryFolder(place(tab).plugin, place(tab).folder);
     });
-    $('lib-new').addEventListener('click', () => act(post('/api/sunday-prep/new-song').then(() => {
-      toast('OpenLP’s New Song window is open on the computer. Save it there and it appears here.');
-      setTimeout(() => loadCatalog(true).then(() => state.library.tab === 'songs' && loadLibrary()), 20000);
-    }), 'Could not open the song editor'));
+    $('lib-new').addEventListener('click', () => window.AbundantLife.control.editSong(null));
     document.addEventListener('click', (e) => { if (!$('menu').hidden && !$('menu').contains(e.target)) closeMenu(); });
     bindFlowDrop();
     bindFileDrop();
@@ -1852,6 +1854,9 @@
   $('media-seek').addEventListener('change', async (e) => { await mediaDo('seek', +e.target.value); media.seeking = false; });
   $('media-volume').addEventListener('change', (e) => mediaDo('volume', +e.target.value));
   window.AbundantLife = { api, post, toast, state, el, store, refreshService: () => refreshService(), detail: (id) => detail(id),
+    showMenu: (anchor, items) => showMenu(anchor, items), askText: (anchor, opts, done) => askText(anchor, opts, done),
+    reloadSongs: () => loadCatalog(true).then(() => state.library.tab === 'songs' && loadLibrary()),
+    reloadLive: () => { state.details.clear(); refreshService(); if (state.liveId) loadLive(); },
     hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary() };
   start();
 })();

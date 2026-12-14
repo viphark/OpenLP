@@ -539,6 +539,36 @@ def window_phase():
         finish(1)
 
 
+def control_phase():
+    """Service files from the Live screen: Save as, New (asks first when there are changes), Open again."""
+    result['control_failed'] = []
+    try:
+        from openlp.core.common.registry import Registry
+        from contrib.plugins.sunday_prep.lib import control
+        sm = Registry().get('service_manager')
+        app = QtWidgets.QApplication.instance()
+        titles = [e['service_item'].title for e in sm.service_items]
+        checks = {}
+        saved = control.save_service('ALLive copy')
+        checks['save_as'] = saved == 'ALLive copy.osz' and not sm.is_modified()
+        sm.set_modified(True)
+        checks['new_asks_first'] = control.new_service() == 'unsaved' and bool(sm.service_items)
+        checks['new'] = control.new_service(discard=True) == 'new' and not sm.service_items
+        app.processEvents()
+        state = control.service_state()
+        index = next((int(r['id']) for r in state['recent'] if r['name'] == 'ALLive copy.osz'), -1)
+        checks['listed'] = index >= 0
+        checks['open'] = control.open_service_file(index) == 'opened'
+        for _ in range(10):
+            app.processEvents()
+        checks['same_service'] = [e['service_item'].title for e in sm.service_items] == titles
+        result['control'] = checks
+        result['control_failed'] = [k for k, v in checks.items() if v is not True]
+    except Exception:
+        result['control_failed'] = ['error']
+        result['control_error'] = traceback.format_exc()
+
+
 def recovery_phase():
     """OpenLP 'crashes' mid-service: the copy Sunday Prep kept brings back the service and the slide on screen."""
     result['recovery_failed'] = []
@@ -585,7 +615,8 @@ def desktop_phase():
     if not (REPO / 'desktop' / 'node_modules' / 'electron').exists():
         result['desktop'] = 'skipped: run npm install in desktop/'
         recovery_phase()
-        finish(2 if result['recovery_failed'] else 0)
+        control_phase()
+        finish(2 if result['recovery_failed'] or result['control_failed'] else 0)
         return
     from openlp.core.common.registry import Registry
     from contrib.plugins.sunday_prep.lib import projector
@@ -609,7 +640,8 @@ def desktop_done():
             result['desktop_failed'].append('openlp_projector_back_after_quit')
         bad = result['desktop'].get('error') or result['desktop'].get('page_errors') or result['desktop_failed']
         recovery_phase()
-        finish(2 if bad or result['recovery_failed'] else 0)
+        control_phase()
+        finish(2 if bad or result['recovery_failed'] or result['control_failed'] else 0)
 
     QtCore.QTimer.singleShot(4500, later)
 

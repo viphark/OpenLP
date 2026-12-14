@@ -726,3 +726,25 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .tile.lyric.live { border: 3px solid var(--live); padding: 5px 8px 7px; }
 .tile.lyric.next, .tile.lyric.previewed { border: 3px solid var(--sel); padding: 5px 8px 7px; }
 .tile.lyric.live .lyric-words, .tile.lyric.next .lyric-words, .tile.lyric.previewed .lyric-words { color: var(--heading); }
+
+/* Service file: a dot on the Service chip while there are changes that aren't saved */
+#service-chip.unsaved::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #F59E0B; margin-left: 6px; vertical-align: middle; }
+
+/* Song editor and quick slide windows */
+.editor-box { width: min(900px, 94vw); max-height: calc(100vh - 90px); overflow-y: auto; gap: 10px; }
+.se-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.se-grid label, .se-order, .cs-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.se-grid .wide { grid-column: 1 / -1; }
+.se-grid input, .se-order input, .cs-label input, .cs-label textarea, .se-section textarea, .se-section select, .se-section .se-num {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 7px 9px; font-size: 14px; font-family: inherit; }
+.se-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.se-head .muted { font-size: 12px; }
+.se-sections { display: flex; flex-direction: column; gap: 10px; }
+.se-section { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 6px; padding: 8px; background: var(--panel); }
+.se-section-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.se-section .se-num { width: 64px; }
+.se-section textarea { width: 100%; box-sizing: border-box; resize: vertical; line-height: 1.4; }
+.se-row-actions { display: flex; gap: 8px; }
+.se-order-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cs-label textarea { resize: vertical; line-height: 1.4; }
+@media (max-width: 640px) { .se-grid { grid-template-columns: minmax(0, 1fr); } }

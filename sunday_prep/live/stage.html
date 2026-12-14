@@ -53,7 +53,7 @@
       </div>
       <div id="lib-crumb" class="crumb"></div>
       <div id="lib-list" class="lib-list" role="list"></div>
-      <div class="lib-foot"><button id="lib-new" class="link-btn" type="button" title="Opens OpenLP's New Song window on the computer">+ New</button><button id="lib-new-folder" class="link-btn" type="button" title="A new folder here (folders can go inside folders)">New folder</button><button id="lib-upload" class="link-btn" type="button" hidden title="Choose one or more files to add here">+ Add files</button><input id="lib-file" type="file" multiple accept=".pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf" hidden><span id="lib-count" class="muted"></span></div>
+      <div class="lib-foot"><button id="lib-new" class="link-btn" type="button" title="Type a new song">+ New</button><button id="lib-new-folder" class="link-btn" type="button" title="A new folder here (folders can go inside folders)">New folder</button><button id="lib-upload" class="link-btn" type="button" hidden title="Choose one or more files to add here">+ Add files</button><input id="lib-file" type="file" multiple accept=".pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf" hidden><span id="lib-count" class="muted"></span></div>
       <div id="lib-drop" class="lib-drop" hidden>Drop files to add them here</div>
     </section>
   </aside>
@@ -76,6 +76,8 @@
         <span>Find a song, verse or file</span><kbd>⌘F</kbd>
       </button>
       <button id="setlist-open" class="chip" type="button" title="Build Sunday's set list: see when each song was last played">Set list</button>
+      <button id="custom-open" class="chip" type="button" title="A quick text slide (e.g. Please silence your phones)">+ Slide</button>
+      <button id="message-open" class="chip" type="button" title="A message across the bottom of the projector, without leaving the slide">Message</button>
       <button id="band-open" class="chip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Chord charts for the band: on their phones and tablets, and to take home">Band</button>
       <div class="display-buttons" role="toolbar" aria-label="Display">
         <button class="dbtn" data-display="show" aria-pressed="false" aria-label="Show" title="Show">
@@ -107,6 +109,7 @@
         <h1 id="live-title">Nothing live yet</h1>
         <span id="live-meta" class="muted"></span>
         <button id="live-loop" class="chip small" type="button" title="Change how long each slide of this loop stays up" hidden>Loop</button>
+        <button id="live-song-edit" class="chip small" type="button" title="Fix the words, sections or order of this song" hidden>Edit song</button>
         <button id="live-edit" class="chip small" type="button" title="Change the words, layout or look of this Bible passage" hidden>Edit slides</button>
         <span id="live-pos" class="muted right"></span>
       </div>
@@ -388,6 +391,39 @@
   </div>
 </div>
 
+<div id="song-editor" class="find" role="dialog" aria-labelledby="se-title" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="se-title">Song</h2><button id="se-close" class="chip small" type="button">Close</button></div>
+    <div class="se-grid">
+      <label>Title <input id="se-name" autocomplete="off"></label>
+      <label>Other title <input id="se-alt" autocomplete="off" placeholder="optional, also found by search"></label>
+      <label>Writers <input id="se-authors" autocomplete="off" placeholder="separate with commas"></label>
+      <label>CCLI number <input id="se-ccli" autocomplete="off" inputmode="numeric"></label>
+      <label class="wide">Copyright <input id="se-copy" autocomplete="off"></label>
+    </div>
+    <div class="se-head"><strong>Sections</strong><span class="muted">A line with only <code>[---]</code> splits a section into two slides. Chords in [G] stay off the projector.</span></div>
+    <div id="se-sections" class="se-sections"></div>
+    <div class="se-row-actions"><button id="se-add" class="chip" type="button">+ Add a section</button></div>
+    <label class="se-order">Order (what's sung, in order) <input id="se-order" autocomplete="off" placeholder="e.g. v1 c1 v2 c1 b1 c1"></label>
+    <div id="se-order-chips" class="se-order-chips" aria-label="Add a section to the order"></div>
+    <p id="se-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions"><button id="se-save" class="nav next cd-primary" type="button">Save song</button></div>
+  </div>
+</div>
+
+<div id="custom-dialog" class="find" role="dialog" aria-labelledby="cs-title" hidden>
+  <div class="find-box claude-box">
+    <div class="cd-head"><h2 id="cs-title">Quick slide</h2><button id="cs-close" class="chip small" type="button">Close</button></div>
+    <label class="cs-label">Name in the service <input id="cs-name" autocomplete="off" placeholder="e.g. Phones off"></label>
+    <label class="cs-label">Words <textarea id="cs-text" rows="6" placeholder="Please silence your phones&#10;&#10;(a blank line starts a new slide)"></textarea></label>
+    <p id="cs-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions">
+      <button id="cs-end" class="chip" type="button">Add at the end</button>
+      <button id="cs-next" class="nav next cd-primary" type="button">Add after the live item</button>
+    </div>
+  </div>
+</div>
+
 <div id="claude-dialog" class="find" role="dialog" aria-labelledby="cd-title" hidden>
   <div class="find-box claude-box">
     <div class="cd-head"><h2 id="cd-title">Claude</h2><button id="cd-close" class="chip small" type="button">Close</button></div>
@@ -456,6 +492,7 @@
 <script src="ready.js"></script>
 <script src="setlist.js"></script>
 <script src="safety.js"></script>
+<script src="control.js"></script>
 <script src="themes.js"></script>
 <script src="bible-fit.js"></script>
 <script src="bible.js"></script>

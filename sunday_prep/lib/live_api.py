@@ -617,6 +617,7 @@ def describe_item(item_id):
     data['live_slide'] = live_controller.selected_row if data['live'] else None
     data['loop_seconds'] = getattr(service_item, 'timed_slide_interval', 0) or 0
     if str(service_item.name) == 'songs' and getattr(service_item, 'edit_id', None):
+        data['song_id'] = int(service_item.edit_id) if str(service_item.edit_id).isdigit() else None
         try:
             from openlp.plugins.songs.lib.db import Song
             song = _songs_plugin().manager.get_object(Song, int(service_item.edit_id))
@@ -1737,6 +1738,7 @@ def _blueprint():
     _setlist_routes(views, active)
     _band_routes(views, active)
     _recovery_routes(views, active)
+    _control_routes(views, active)
     return views
 
 
@@ -1862,6 +1864,71 @@ def _band_routes(views, active):
         name = f'Band pack {sunday:%Y-%m-%d}.html'
         return Response(page, mimetype='text/html',
                         headers={'Content-Disposition': f'attachment; filename="{name}"'})
+
+
+def _control_routes(views, active):
+    """Full control without OpenLP's window: service files, song editing, custom slides, messages."""
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import control
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep control')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    @views.route('/service-file')
+    def service_file_state():
+        active()
+        return jsonify(on_main(control.service_state))
+
+    @views.route('/service-file/save', methods=['POST'])
+    @login_required
+    def service_file_save():
+        def work(data):
+            saved = on_main(lambda: control.save_service(str(data.get('name') or '') or None))
+            if not saved:
+                raise ValueError('OpenLP couldn\'t save the service (a file may be missing)')
+            return {'saved': saved}
+        return answer(work)
+
+    @views.route('/service-file/new', methods=['POST'])
+    @login_required
+    def service_file_new():
+        return answer(lambda data: {'result': on_main(lambda: control.new_service(bool(data.get('discard'))))})
+
+    @views.route('/service-file/open', methods=['POST'])
+    @login_required
+    def service_file_open():
+        def work(data):
+            index, discard = int(data.get('index', -1)), bool(data.get('discard'))
+            return {'result': on_main(lambda: control.open_service_file(index, discard))}
+        return answer(work)
+
+    @views.route('/song-edit/<int:song_id>')
+    def song_edit_get(song_id):
+        return answer(lambda data: on_main(lambda: control.song_for_editing(song_id)))
+
+    @views.route('/song-edit', methods=['POST'])
+    @login_required
+    def song_edit_save():
+        return answer(lambda data: on_main(lambda: control.save_song(data)))
+
+    @views.route('/custom-slides', methods=['POST'])
+    @login_required
+    def custom_slides():
+        return answer(lambda data: on_main(lambda: control.add_custom_slides(
+            data.get('title', ''), data.get('slides') or [], 'end' if data.get('where') == 'end' else 'next')))
+
+    @views.route('/message', methods=['POST'])
+    @login_required
+    def message():
+        return answer(lambda data: on_main(lambda: control.show_message(data.get('text', ''))))
 
 
 def _recovery_routes(views, active):

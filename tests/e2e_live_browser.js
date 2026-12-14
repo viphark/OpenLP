@@ -413,6 +413,54 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     await page.locator('#menu button[type="submit"]').click();
     check('loop_timing_changed', await waitFor(async () => (await api('/api/sunday-prep/service')).find((i) => i.id === preId).loop_seconds === 6
       && (await page.locator('#preroll-chip').innerText()).includes('6s'), 'loop timing'));
+    // Full control: song editor (new song, a mistake explained, edit), quick slide, message, Save
+    await page.evaluate(() => window.AbundantLife.control.editSong(null));
+    check('song_editor_opens', await page.locator('#song-editor').isVisible() && (await page.locator('#se-sections .se-section').count()) === 2);
+    await page.locator('#se-name').fill('ALLive Test Song');
+    await page.locator('#se-sections .se-section').nth(0).locator('textarea').fill('First verse line one\nFirst verse line two');
+    await page.locator('#se-sections .se-section').nth(1).locator('textarea').fill('Chorus line');
+    await page.locator('#se-order').fill('v1 c1 b1');
+    await page.locator('#se-save').click();
+    check('song_editor_explains', await waitFor(async () => (await page.locator('#se-status').innerText()).includes('B1'), 'song error'));
+    await page.locator('#se-order').fill('v1 c1 v1 c1');
+    await page.locator('#se-authors').fill('Test Writer');
+    await page.locator('#se-save').click();
+    check('song_editor_saved', await waitFor(async () => await page.locator('#song-editor').isHidden()
+      && (await api('/api/sunday-prep/setlist/songs')).songs.some((s) => s.title === 'ALLive Test Song'), 'song saved'));
+    const newSong = (await api('/api/sunday-prep/setlist/songs')).songs.find((s) => s.title === 'ALLive Test Song');
+    if (newSong) {
+      await page.evaluate((id) => window.AbundantLife.control.editSong(id), newSong.id);
+      check('song_editor_loads', await waitFor(async () => (await page.locator('#se-name').inputValue()) === 'ALLive Test Song'
+        && (await page.locator('#se-order').inputValue()) === 'v1 c1 v1 c1' && (await page.locator('#se-authors').inputValue()) === 'Test Writer', 'song loads'));
+      await page.locator('#se-copy').fill('2026 Test Publishing');
+      await page.locator('#se-save').click();
+      check('song_editor_edit', await waitFor(async () => (await api('/api/sunday-prep/song-edit/' + newSong.id)).copyright === '2026 Test Publishing', 'song edited')
+        || await page.locator('#se-status').innerText());
+      if (await page.locator('#song-editor').isVisible()) await page.locator('#se-close').click();
+    }
+    const countBefore = (await api('/api/sunday-prep/service')).length;
+    await page.locator('#custom-open').click();
+    await page.locator('#cs-name').fill('Phones off');
+    await page.locator('#cs-text').fill('Please silence your phones\n\nThank you');
+    await page.locator('#cs-end').click();
+    check('custom_slide_added', await waitFor(async () => {
+      const svc = await api('/api/sunday-prep/service');
+      const added = svc.find((i) => i.title === 'Phones off');
+      return svc.length === countBefore + 1 && !!added && added.slides === 2;
+    }, 'custom slide'));
+    const phones = (await api('/api/sunday-prep/service')).find((i) => i.title === 'Phones off');
+    if (phones) await post('/api/sunday-prep/remove', { id: phones.id });
+    const msg = await page.evaluate(async () => {
+      const r = await fetch('/api/sunday-prep/message', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Car ABC123, your lights are on' }) });
+      return { status: r.status, body: await r.json() };
+    });
+    // shown when OpenLP's Alerts plugin is on; otherwise a plain reason (it is off in this test's OpenLP)
+    check('message_shown', msg.status === 200 || (msg.status === 400 && /Alerts plugin/.test(msg.body.error)) || msg);
+    await page.locator('#service-chip').click();
+    check('service_menu_file', await waitFor(async () => (await page.locator('#menu').innerText()).includes('Save as'), 'file menu'));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
+    check('service_saved', await waitFor(async () => (await api('/api/sunday-prep/service-file')).modified === false, 'saved'));
     // Crash recovery banner (nothing crashed here, so nothing is offered) and Simple mode
     check('recovery_nothing_offered', (await api('/api/sunday-prep/recovery')).offer === null && await page.locator('#recover').isHidden());
     await page.evaluate(() => window.AbundantLife.recovery.show({ items: 9, saved_at: Date.now() / 1000, live_title: 'Way Maker', live_slide: 2 }));
