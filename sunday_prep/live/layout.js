@@ -5,6 +5,24 @@
  */
 (() => {
   'use strict';
+  // Roles: every request from this page carries the PIN typed on this device (if any); see a11y.js
+  if (window.fetch && !window.fetch.alPin) {
+    const original = window.fetch.bind(window);
+    const withPin = (input, init) => {
+      let pin = '';
+      try { pin = localStorage.getItem('al-pin') || ''; } catch (e) { pin = ''; }
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (pin && (url.startsWith('/') || url.startsWith(location.origin))) {
+        init = Object.assign({}, init);
+        const headers = new Headers(init.headers || (typeof input !== 'string' && input.headers) || {});
+        headers.set('X-AL-Pin', pin);
+        init.headers = headers;
+      }
+      return original(input, init);
+    };
+    withPin.alPin = true;
+    window.fetch = withPin;
+  }
   const KEY = 'al-layout';
   const DEFAULTS = { theme: 'dark', lw: 290, rw: 320, flow: 59, hide: [], simple: false };
   const RIGHT = ['outputs', 'ready', 'timers', 'claude'];

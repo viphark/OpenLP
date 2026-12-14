@@ -1249,6 +1249,23 @@ def _blueprint():
 
     views = Blueprint('sunday-prep-live', __name__)
 
+    @views.before_request
+    def roles_guard():
+        # Roles: with PINs set in Settings, another device needs the operator PIN to change things (the presenter PIN
+        # only moves slides and plays videos); without a PIN it can look but not touch. The church computer itself
+        # is always the operator.
+        if request.method != 'POST':
+            return None
+        role = request_role()
+        if role == 'operator' or (role == 'presenter' and request.path.rstrip('/').endswith(PRESENTER_ALLOWED)):
+            return None
+        return jsonify({'error': 'This device can only watch. Enter the operator PIN (top left) to control.'
+                        if role == 'viewer' else 'The presenter PIN can move slides only.'}), 403
+
+    @views.route('/role')
+    def role_route():
+        return jsonify({'role': request_role(), 'pins': roles_configured()})
+
     def active():
         if not _state['active']():
             abort(404)
@@ -2090,6 +2107,34 @@ def deploy_files():
             shutil.copyfile(source, destination)
             copied += 1
     return copied
+
+
+PRESENTER_ALLOWED = ('/go', '/media')
+
+
+def _pins():
+    settings = _registry().get('settings_thread') or _registry().get('settings')
+    return (str(settings.value('sunday_prep/operator pin') or '').strip(),
+            str(settings.value('sunday_prep/presenter pin') or '').strip())
+
+
+def roles_configured():
+    return bool(_pins()[0])
+
+
+def request_role():
+    """'operator', 'presenter' or 'viewer' for the device making this request."""
+    from flask import request
+    from .projector import is_local_address
+    operator, presenter = _pins()
+    if not operator or is_local_address(request.remote_addr):
+        return 'operator'
+    pin = str(request.headers.get('X-AL-Pin', '')).strip()
+    if pin and pin == operator:
+        return 'operator'
+    if pin and presenter and pin == presenter:
+        return 'presenter'
+    return 'viewer'
 
 
 def lan_address():

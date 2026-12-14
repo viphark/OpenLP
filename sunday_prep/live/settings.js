@@ -23,7 +23,6 @@
     ['al-large-text', 'Larger text', 'Bigger words on buttons, lists and labels'],
     ['al-high-contrast', 'High contrast', 'Stronger borders and brighter text'],
     ['al-colour-safe', 'Colour-blind safe colours', 'Live in orange and next in blue, with patterns as well as colour'],
-    ['al-tips', 'Show tips', 'Short hints for new volunteers'],
   ];
 
   async function send(name, value) {
@@ -53,6 +52,9 @@
       try { say(await send(id, on)); } catch (e) { box.checked = !on; say(e.message); }
     })));
     $('st-delay').value = data.loop_delay;
+    $('st-pin-state').textContent = data.operator_pin
+      ? 'PINs are on: other devices need the operator PIN to control' + (data.presenter_pin ? ', or the presenter PIN to move slides.' : '.')
+      : 'No PINs: every device on the church Wi-Fi can control ALLive.';
     $('st-claude-state').textContent = data.claude ? 'Claude is switched on.' : 'Claude is switched off (no key yet).';
     $('st-screens').replaceChildren(...(data.screens || []).map((s) => {
       const radio = el('input', { type: 'radio', name: 'st-screen', value: String(s.number) });
@@ -79,6 +81,12 @@
     if (!key) { say('Paste the key first.'); return; }
     try { say(await send('claude_key', key)); $('st-claude').value = ''; load(); } catch (e) { say(e.message); }
   });
+  const setPin = async (name, input) => {
+    try { say(await send(name, $(input).value.trim())); $(input).value = ''; load(); } catch (e) { say(e.message); }
+  };
+  $('st-op-save').addEventListener('click', () => setPin('operator_pin', 'st-op-pin'));
+  $('st-pr-save').addEventListener('click', () => setPin('presenter_pin', 'st-pr-pin'));
+  $('st-pins-off').addEventListener('click', async () => { try { say(await send('operator_pin', '')); load(); } catch (e) { say(e.message); } });
   $('st-claude-off').addEventListener('click', async () => { try { say(await send('claude_key', '')); load(); } catch (e) { say(e.message); } });
   $('settings-open').addEventListener('click', () => { $('settings').hidden = false; load(); });
   $('st-close').addEventListener('click', () => { $('settings').hidden = true; });

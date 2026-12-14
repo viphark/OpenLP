@@ -164,7 +164,8 @@
     $('band-open').setAttribute('aria-expanded', String(open));
     if (!open) return;
     $('band-link').textContent = bandAddress();
-    const r = $('band-open').getBoundingClientRect();
+    const anchor = $('band-open').offsetParent ? $('band-open') : $('toolbar-more');
+    const r = anchor.getBoundingClientRect();
     pop.style.top = Math.round(r.bottom + 6) + 'px';
     pop.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8))) + 'px';
   }

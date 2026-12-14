@@ -63,6 +63,8 @@ Settings.extend_default_settings({
     CLAUDE_KEY: '',
     LIVE_AT_START_KEY: True,
     f'{PLUGIN_NAME}/live window geometry': '',
+    f'{PLUGIN_NAME}/operator pin': '',
+    f'{PLUGIN_NAME}/presenter pin': '',
     f'{PLUGIN_NAME}/bible look': '',
     f'{PLUGIN_NAME}/bible abbreviations': '',
 })
@@ -330,7 +332,9 @@ class SundayPrepPlugin(Plugin):
                 'presenter_keys': bool(value(REMOTE_KEY)), 'keep_video': bool(value(VIDEO_KEY)),
                 'black_between': bool(value(BLACK_KEY)), 'chrome_projector': bool(value(PROJECTOR_KEY)),
                 'live_at_start': bool(value(LIVE_AT_START_KEY)), 'loop_delay': int(value(DELAY_KEY) or 8),
-                'claude': bool(str(value(CLAUDE_KEY) or '').strip()), 'folder': str(self._folder() or '')}
+                'claude': bool(str(value(CLAUDE_KEY) or '').strip()), 'folder': str(self._folder() or ''),
+                'operator_pin': bool(str(value(f'{PLUGIN_NAME}/operator pin') or '').strip()),
+                'presenter_pin': bool(str(value(f'{PLUGIN_NAME}/presenter pin') or '').strip())}
 
     def _set_from_live(self, name, value):
         """Change one setting from the Live screen. Returns a note for the operator, or None."""
@@ -366,6 +370,18 @@ class SundayPrepPlugin(Plugin):
         if name == 'loop_delay':
             self.settings.setValue(DELAY_KEY, max(2, min(300, int(value))))
             return None
+        if name in ('operator_pin', 'presenter_pin'):
+            pin = str(value or '').strip()
+            if pin and not (pin.isdigit() and 4 <= len(pin) <= 8):
+                raise ValueError('a PIN is 4 to 8 numbers')
+            if name == 'presenter_pin' and pin and not str(self.settings.value(f'{PLUGIN_NAME}/operator pin') or ''):
+                raise ValueError('set the operator PIN first')
+            self.settings.setValue(f'{PLUGIN_NAME}/{name.replace("_", " ")}', pin)
+            if name == 'operator_pin' and not pin:
+                self.settings.setValue(f'{PLUGIN_NAME}/presenter pin', '')
+                return 'No PINs: every device on the church Wi-Fi can control ALLive.'
+            return ('Other devices now need this PIN to control ALLive.' if name == 'operator_pin'
+                    else 'The presenter PIN moves slides and plays videos only.') if pin else 'Presenter PIN removed.'
         if name == 'claude_key':
             key = str(value or '').strip()
             if key and not key.startswith('sk-ant-'):

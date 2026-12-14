@@ -496,6 +496,30 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       && getComputedStyle(document.documentElement).getPropertyValue('--live').trim().toUpperCase() === '#F97316'));
     await page.locator('#st-al-colour-safe').click();
     await page.locator('#st-close').click();
+    // Accessibility: shortcut sheet (?), number keys jump to a slide, the tour, roles and PINs
+    await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('?');
+    check('keys_sheet', await waitFor(async () => await page.locator('#keys-sheet').isVisible() && (await page.locator('#ks-list dt').count()) >= 10, 'keys sheet'));
+    await page.keyboard.press('Escape');
+    check('keys_sheet_closes', await page.locator('#keys-sheet').isHidden());
+    const liveNow = await page.evaluate(() => window.AbundantLife.state.live && window.AbundantLife.state.live.slides.length);
+    if (liveNow >= 2) {
+      await page.locator('#live-title').click();
+      await page.keyboard.press('2');
+      check('number_key_jumps', await waitFor(async () => (await liveSlide()).index === 1, 'number key'));
+    }
+    await page.evaluate(() => window.AbundantLife.a11y.startTour());
+    check('tour_starts', await waitFor(async () => await page.locator('#tour').isVisible() && (await page.locator('#tour-text').innerText()).length > 20, 'tour'));
+    await page.screenshot({ path: path.join(shotDir, 'live-tour.png') });
+    for (let i = 0; i < 12 && await page.locator('#tour').isVisible(); i += 1) await page.locator('#tour-next').click();
+    check('tour_finishes', await page.locator('#tour').isHidden());
+    check('role_here_is_operator', (await api('/api/sunday-prep/role')).role === 'operator');
+    check('pin_too_short', (await post('/api/sunday-prep/settings', { name: 'operator_pin', value: '12' })) === 400);
+    check('pin_set', (await post('/api/sunday-prep/settings', { name: 'operator_pin', value: '2468' })) === 200
+      && (await api('/api/sunday-prep/role')).pins === true && (await api('/api/sunday-prep/role')).role === 'operator');
+    check('pin_removed', (await post('/api/sunday-prep/settings', { name: 'operator_pin', value: '' })) === 200
+      && (await api('/api/sunday-prep/role')).pins === false);
     // Crash recovery banner (nothing crashed here, so nothing is offered) and Simple mode
     check('recovery_nothing_offered', (await api('/api/sunday-prep/recovery')).offer === null && await page.locator('#recover').isHidden());
     await page.evaluate(() => window.AbundantLife.recovery.show({ items: 9, saved_at: Date.now() / 1000, live_title: 'Way Maker', live_slide: 2 }));
@@ -656,6 +680,15 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('removed_right_one', JSON.stringify((await titles())) === JSON.stringify(order.filter((t) => t !== lastTitle)) || [lastTitle, await titles()]);
     check('flow_updated', await waitFor(async () => (await page.locator('#flow .flow-item').count()) === count - 1, 'flow rows'));
     await page.screenshot({ path: path.join(shotDir, 'live-edit.png') });
+
+    // Khmer for ALLive's own words (a draft), then back to English
+    await page.evaluate(() => { const s = document.getElementById('st-lang'); s.value = 'km'; s.dispatchEvent(new Event('change')); });
+    check('khmer_ui', await waitFor(async () => (await page.locator('.panel-title').first().innerText()).includes('លំដាប់')
+      && (await page.locator('#next').innerText()).includes('បន្ទាប់'), 'khmer'));
+    await page.screenshot({ path: path.join(shotDir, 'live-khmer.png') });
+    await page.evaluate(() => { localStorage.setItem('al-lang', 'en'); });
+    await page.reload();
+    check('english_again', await waitFor(async () => (await page.locator('#next').innerText()) === 'NEXT', 'english'));
 
     // Band view: chord charts on any device, edited from there, and the take-home file
     await page.locator('#band-open').click();

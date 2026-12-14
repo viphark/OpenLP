@@ -1722,6 +1722,7 @@
         closeFind(); return;
       }
       if (!$('menu').hidden) return;  // typing in a small pop-up
+      if (document.querySelector('.find:not([hidden])')) return;  // a window is open (song editor, settings...)
       if (!$('claude-dialog').hidden) return;  // the Claude window handles its own keys
       if (!$('layout').hidden) return;  // so is the Layout menu
       if (!$('themes').hidden) return;  // and the theme picker
@@ -1855,6 +1856,7 @@
   $('media-volume').addEventListener('change', (e) => mediaDo('volume', +e.target.value));
   window.AbundantLife = { api, post, toast, state, el, store, refreshService: () => refreshService(), detail: (id) => detail(id),
     showMenu: (anchor, items) => showMenu(anchor, items), askText: (anchor, opts, done) => askText(anchor, opts, done),
+    goLive: (id, slide) => goLive(id, slide), next: () => next(), back: () => back(),
     reloadSongs: () => loadCatalog(true).then(() => state.library.tab === 'songs' && loadLibrary()),
     reloadLive: () => { state.details.clear(); refreshService(); if (state.liveId) loadLive(); },
     hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary() };

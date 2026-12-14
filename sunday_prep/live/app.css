@@ -785,3 +785,52 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 :root.al-colour-safe { --live: #F97316; --sel: #2563EB; --sel-border: #1D4ED8; }
 :root.al-colour-safe .screen.live, :root.al-colour-safe .tile.live .thumb, :root.al-colour-safe .tile.lyric.live { border-style: double; border-width: 5px; }
 :root.al-colour-safe .flow-item.live { box-shadow: inset 4px 0 0 #F97316; }
+
+/* Roles: a device without the PIN can watch; the presenter PIN moves slides only */
+.role-chip { border-color: #F59E0B; color: #FBBF24; }
+:root.role-viewer .nav-buttons, :root.role-viewer .display-buttons, :root.role-viewer #setlist-open, :root.role-viewer #band-open,
+:root.role-viewer #custom-open, :root.role-viewer #message-open, :root.role-viewer .lib-foot, :root.role-viewer .flow-item .del,
+:root.role-viewer #live-song-edit, :root.role-viewer #live-edit, :root.role-viewer #live-loop, :root.role-viewer .preview-actions,
+:root.role-viewer #ready-form, :root.role-viewer .claude-tools { display: none !important; }
+:root.role-viewer .strip, :root.role-viewer #preroll-grid, :root.role-viewer .lib-list, :root.role-viewer .media-bar,
+:root.role-viewer #flow, :root.role-viewer #theme-open { pointer-events: none; }
+:root.role-presenter #setlist-open, :root.role-presenter #band-open, :root.role-presenter #custom-open, :root.role-presenter #message-open,
+:root.role-presenter .lib-foot, :root.role-presenter .flow-item .del, :root.role-presenter #live-song-edit, :root.role-presenter #live-edit,
+:root.role-presenter #live-loop, :root.role-presenter #theme-open, :root.role-presenter .claude { display: none !important; }
+
+/* Keyboard shortcuts sheet */
+.ks-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 13px; }
+.ks-list dt { margin: 0; }
+.ks-list dd { margin: 0; color: var(--item); }
+.ks-list kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 2px 7px; background: var(--raised); white-space: nowrap; }
+.st-lang { display: flex; gap: 6px; align-items: center; margin-left: auto; font-size: 13px; }
+.st-lang select { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 5px 7px; }
+
+/* "Show me around" */
+.tour { position: fixed; inset: 0; z-index: 30; }
+.tour-ring { position: fixed; border: 3px solid #F59E0B; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); pointer-events: none; transition: all .2s ease; }
+.tour-box { position: fixed; width: min(360px, 90vw); background: var(--pop); border: 1px solid var(--pop-border); border-radius: 10px; padding: 12px 14px; box-shadow: 0 18px 50px var(--shadow); }
+.tour-box p { margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
+.tour-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.tour-actions .muted { margin-right: auto; font-size: 12px; }
+
+/* Touch screens (iPad): bigger targets, nothing that only appears on hover */
+@media (pointer: coarse) {
+  .chip, .link-btn, .dbtn, .tab, .layout-btn, .icon-btn { min-height: 44px; min-width: 44px; }
+  .flow-item { min-height: 44px; }
+  .flow-item .del { opacity: 1 !important; visibility: visible !important; }
+  .nav { height: 56px; line-height: 54px; }
+}
+/* narrower screens: Set list, + Slide, Message and Band go into one "More" menu so the toolbar fits on one row */
+#toolbar-more { display: none; }
+@media (max-width: 1400px) {
+  #toolbar-more { display: inline-flex; }
+  #setlist-open, #custom-open, #message-open, #band-open { display: none; }
+}
+/* short screens (an iPad on its side, a small laptop): the slides keep their room */
+@media (max-height: 900px) {
+  .strip.lyrics { min-height: 140px; }
+  .tile.lyric { min-height: 72px; }
+  .tile.lyric .lyric-words { -webkit-line-clamp: 3; }
+  .preroll-grid { grid-auto-columns: minmax(0, 170px); }
+}

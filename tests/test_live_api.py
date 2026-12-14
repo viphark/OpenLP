@@ -52,3 +52,27 @@ def test_slide_aspect_other_files(tmp_path):
     assert live_api.slide_aspect(tmp_path / 'a.pdf') is None
     assert live_api.slide_aspect(tmp_path / 'b.pptx') is None
     assert live_api.slide_aspect(tmp_path / 'missing.pptx') is None
+
+
+def test_song_key_ignores_openlp_xml():
+    xml = ('<?xml version="1.0"?><song><lyrics><verse type="v" label="1"><![CDATA[I love You Lord]]></verse>'
+           '</lyrics></song>')
+    assert song_key(xml) is None
+    assert song_key(xml.replace('I love', '[Em7]I love')) == 'Em'
+
+
+def _role(monkeypatch, pins, address, pin=None):
+    from flask import Flask
+    monkeypatch.setattr(live_api, '_pins', lambda: pins)
+    headers = {'X-AL-Pin': pin} if pin else {}
+    with Flask(__name__).test_request_context('/', headers=headers, environ_base={'REMOTE_ADDR': address}):
+        return live_api.request_role()
+
+
+def test_roles(monkeypatch):
+    assert _role(monkeypatch, ('', ''), '192.168.1.30') == 'operator'          # no PINs: everyone controls
+    assert _role(monkeypatch, ('1234', '5678'), '127.0.0.1') == 'operator'     # the church computer itself
+    assert _role(monkeypatch, ('1234', '5678'), '192.168.1.30') == 'viewer'
+    assert _role(monkeypatch, ('1234', '5678'), '192.168.1.30', '1234') == 'operator'
+    assert _role(monkeypatch, ('1234', '5678'), '192.168.1.30', '5678') == 'presenter'
+    assert _role(monkeypatch, ('1234', ''), '192.168.1.30', '0000') == 'viewer'

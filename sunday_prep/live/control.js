@@ -194,9 +194,20 @@
 
   $('message-open').addEventListener('click', (e) => {
     e.stopPropagation();
-    AL.askText($('message-open'), { label: 'Message across the bottom of the screen', placeholder: 'e.g. Car ABC123, your lights are on', okText: 'Show' }, async (text) => {
+    AL.askText($('message-open').offsetParent ? $('message-open') : $('toolbar-more'), { label: 'Message across the bottom of the screen', placeholder: 'e.g. Car ABC123, your lights are on', okText: 'Show' }, async (text) => {
       try { await send('message', { text }); AL.toast('Showing the message on the projector'); } catch (err) { AL.toast(errorText(err, 'Couldn’t show the message.')); }
     });
+  });
+
+  // narrower screens: the toolbar's extra buttons in one menu
+  $('toolbar-more').addEventListener('click', (e) => {
+    e.stopPropagation();
+    AL.showMenu($('toolbar-more'), [
+      { label: 'Set list', action: () => $('setlist-open').click() },
+      { label: '+ Slide (quick text slide)', action: () => $('custom-open').click() },
+      { label: 'Message on the projector', action: () => $('message-open').click() },
+      { label: 'Band (chord charts)', action: () => $('band-open').click() },
+    ]);
   });
 
   AL.control = { fileMenuItems, editSong, save, loadFileState };
