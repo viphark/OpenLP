@@ -1856,7 +1856,7 @@
   $('media-volume').addEventListener('change', (e) => mediaDo('volume', +e.target.value));
   window.AbundantLife = { api, post, toast, state, el, store, refreshService: () => refreshService(), detail: (id) => detail(id),
     showMenu: (anchor, items) => showMenu(anchor, items), askText: (anchor, opts, done) => askText(anchor, opts, done),
-    goLive: (id, slide) => goLive(id, slide), next: () => next(), back: () => back(),
+    goLive: (id, slide) => goLive(id, slide), next: () => next(), back: () => back(), startTime: () => startTime(),
     reloadSongs: () => loadCatalog(true).then(() => state.library.tab === 'songs' && loadLibrary()),
     reloadLive: () => { state.details.clear(); refreshService(); if (state.liveId) loadLive(); },
     hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary() };

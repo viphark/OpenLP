@@ -210,5 +210,5 @@
     ]);
   });
 
-  AL.control = { fileMenuItems, editSong, save, loadFileState };
+  AL.control = { fileMenuItems, editSong, save, loadFileState, fileName: () => fileState.file };
 })();

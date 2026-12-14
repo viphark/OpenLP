@@ -834,3 +834,21 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
   .tile.lyric .lyric-words { -webkit-line-clamp: 3; }
   .preroll-grid { grid-auto-columns: minmax(0, 170px); }
 }
+
+/* Rehearsal timings, run sheet */
+#live-rec.on { background: var(--live); border-color: var(--live); color: #FFF; }
+#live-auto.on { background: var(--accent); border-color: var(--accent); color: #FFF; }
+.run-status { font-size: 12px; }
+.run-status.late { color: #FCA5A5; font-weight: 700; }
+.run-status.ok { color: #86EFAC; }
+:root[data-theme="light"] .run-status.ok { color: #166534; }
+:root[data-theme="light"] .run-status.late { color: #B91C1C; }
+.rs-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rs-table th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.rs-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.rs-table tr.live td { color: var(--heading); font-weight: 700; }
+.rs-table td:first-child { color: var(--muted); white-space: nowrap; width: 80px; }
+.rs-table input { width: 70px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 4px 6px; }
+.st-code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 5px 7px; }
+.st-row label { display: flex; gap: 6px; align-items: center; }
+.st-row input[type="date"] { width: auto; }

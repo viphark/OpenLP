@@ -1759,6 +1759,30 @@ def _blueprint():
     return views
 
 
+def _timings_path():
+    from openlp.core.common.applocation import AppLocation
+    return AppLocation.get_directory(AppLocation.DataDir) / 'sunday_prep' / 'timings.json'
+
+
+def _timings():
+    """Rehearsal timings: {song id: [{'slide': n, 'at': ms from the start of the song}]}"""
+    import json
+    try:
+        data = json.loads(_timings_path().read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_timings(data):
+    import json
+    path = _timings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data), encoding='utf-8')
+    tmp.replace(path)
+
+
 def _history():
     from openlp.core.common.applocation import AppLocation
     from .setlist import SongHistory
@@ -1970,6 +1994,56 @@ def _control_routes(views, active):
             if _state['settings'] is None:
                 raise ValueError('settings aren\'t available')
             return {'note': on_main(lambda: _state['settings']['set'](name, value))}
+        return answer(work)
+
+    @views.route('/backup')
+    def backup_get():
+        from . import backup
+        return answer(lambda data: {'last': on_main(lambda: backup.backup_status(_state['folder']()))})
+
+    @views.route('/backup', methods=['POST'])
+    @login_required
+    def backup_now():
+        from . import backup
+        return answer(lambda data: {'last': on_main(lambda: backup.openlp_backup(_state['folder'](), force=True))})
+
+    @views.route('/report/songs')
+    def report_songs():
+        from datetime import date
+        from flask import Response
+        from . import backup
+        active()
+        try:
+            start = date.fromisoformat(request.args.get('from', ''))
+            end = date.fromisoformat(request.args.get('to', ''))
+        except ValueError:
+            return jsonify({'error': 'choose the dates'}), 400
+        text = backup.songs_report(_history().load(), on_main(backup.library_for_report), start, end)
+        name = f'Songs used {start.isoformat()} to {end.isoformat()}.csv'
+        return Response('\ufeff' + text, mimetype='text/csv',
+                        headers={'Content-Disposition': f'attachment; filename="{name}"'})
+
+    @views.route('/timings/<int:song_id>')
+    def timings_get(song_id):
+        active()
+        return jsonify({'steps': _timings().get(str(song_id), [])})
+
+    @views.route('/timings', methods=['POST'])
+    @login_required
+    def timings_save():
+        def work(data):
+            song_id = int(data.get('song_id', 0))
+            steps = []
+            for step in (data.get('steps') or [])[:500]:
+                slide, at = int(step.get('slide', -1)), int(step.get('at', -1))
+                if slide >= 0 and 0 <= at <= 30 * 60 * 1000:
+                    steps.append({'slide': slide, 'at': at})
+            if song_id <= 0 or len(steps) < 2:
+                raise ValueError('nothing to keep: move through at least two slides while recording')
+            all_timings = _timings()
+            all_timings[str(song_id)] = steps
+            _save_timings(all_timings)
+            return {'saved': len(steps)}
         return answer(work)
 
     @views.route('/message', methods=['POST'])

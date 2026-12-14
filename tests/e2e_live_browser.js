@@ -520,6 +520,49 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       && (await api('/api/sunday-prep/role')).pins === true && (await api('/api/sunday-prep/role')).role === 'operator');
     check('pin_removed', (await post('/api/sunday-prep/settings', { name: 'operator_pin', value: '' })) === 200
       && (await api('/api/sunday-prep/role')).pins === false);
+    // Capability: rehearsal timings + Auto, run sheet, backup, songs report, livestream lyrics
+    const songItem = (await api('/api/sunday-prep/service')).find((i) => i.kind === 'song' && i.slides >= 3);
+    if (songItem) {
+      await post('/api/sunday-prep/go', { id: songItem.id, slide: 0 });
+      check('rec_shown', await waitFor(async () => await page.locator('#live-rec').isVisible(), 'rec chip'));
+      await page.locator('#live-rec').click();
+      await page.waitForTimeout(500);
+      await post('/api/sunday-prep/go', { id: songItem.id, slide: 1 });
+      await waitFor(async () => (await liveSlide()).index === 1, 'slide 1');
+      await page.waitForTimeout(500);
+      await post('/api/sunday-prep/go', { id: songItem.id, slide: 2 });
+      await waitFor(async () => (await liveSlide()).index === 2, 'slide 2');
+      await page.waitForTimeout(400);
+      await page.locator('#live-rec').click();
+      check('rec_saved', await waitFor(async () => {
+        const songId = await page.evaluate(() => window.AbundantLife.state.live.song_id);
+        return (await api('/api/sunday-prep/timings/' + songId)).steps.length >= 3;
+      }, 'timings saved'));
+      await post('/api/sunday-prep/go', { id: songItem.id, slide: 0 });
+      check('auto_shown', await waitFor(async () => await page.locator('#live-auto').isVisible(), 'auto chip'));
+      await page.locator('#live-auto').click();
+      check('auto_plays', await waitFor(async () => (await liveSlide()).index === 2, 'auto played', 6000));
+    }
+    await page.locator('#run-open').click();
+    await page.locator('#rs-rows input').first().fill('5');
+    await page.locator('#rs-rows input').first().dispatchEvent('change');
+    check('run_sheet', await waitFor(async () => (await page.locator('#rs-total').innerText()).includes('5 minutes'), 'run sheet'));
+    await page.locator('#rs-close').click();
+    check('run_status', (await page.locator('#run-status').innerText()) !== 'No run sheet yet');
+    const backed = await page.evaluate(async () => (await (await fetch('/api/sunday-prep/backup', { method: 'POST' })).json()));
+    check('backup_made', !!(backed.last && backed.last.count >= 1) || backed);
+    await post('/api/sunday-prep/setlist/played', { title: 'Holy Holy Holy' });
+    const report = await page.evaluate(async () => { const r = await fetch('/api/sunday-prep/report/songs?from=2020-01-01&to=2035-01-01'); return { status: r.status, text: await r.text() }; });
+    check('songs_report', report.status === 200 && report.text.includes('CCLI song number') && report.text.includes('Holy Holy Holy') || report);
+    if (songItem) {
+      await post('/api/sunday-prep/go', { id: songItem.id, slide: 0 });
+      const obs = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+      await obs.goto(new URL('obs.html', page.url()).href);
+      check('obs_lyrics', await waitFor(async () => obs.evaluate(() => document.getElementById('box').className === ''
+        && document.getElementById('words').textContent.length > 5 && getComputedStyle(document.body).backgroundColor === 'rgba(0, 0, 0, 0)'), 'obs'));
+      await obs.screenshot({ path: path.join(shotDir, 'obs.png'), omitBackground: true });
+      await obs.close();
+    }
     // Crash recovery banner (nothing crashed here, so nothing is offered) and Simple mode
     check('recovery_nothing_offered', (await api('/api/sunday-prep/recovery')).offer === null && await page.locator('#recover').isHidden());
     await page.evaluate(() => window.AbundantLife.recovery.show({ items: 9, saved_at: Date.now() / 1000, live_title: 'Way Maker', live_slide: 2 }));

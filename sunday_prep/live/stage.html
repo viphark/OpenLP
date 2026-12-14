@@ -112,6 +112,8 @@
         <h1 id="live-title">Nothing live yet</h1>
         <span id="live-meta" class="muted"></span>
         <button id="live-loop" class="chip small" type="button" title="Change how long each slide of this loop stays up" hidden>Loop</button>
+        <button id="live-rec" class="chip small" type="button" title="Record when each slide changes (at rehearsal), so Auto can play the song by itself" hidden>● Rec</button>
+        <button id="live-auto" class="chip small" type="button" title="Move the slides by themselves at the rehearsal timings (any click or key stops it)" hidden>▶ Auto</button>
         <button id="live-song-edit" class="chip small" type="button" title="Fix the words, sections or order of this song" hidden>Edit song</button>
         <button id="live-edit" class="chip small" type="button" title="Change the words, layout or look of this Bible passage" hidden>Edit slides</button>
         <span id="live-pos" class="muted right" aria-live="polite"></span>
@@ -207,6 +209,7 @@
       <span id="timer-name" class="muted">Worship set</span>
       <button id="timer-big" class="timer-big" type="button" title="Time left in the worship set (click to change its length)">00:00</button>
       <div class="timer-row"><span class="muted">Service</span><span><span id="timer-service">00:00</span> / <button id="timer-plan" class="plan" type="button" title="Planned length of the service (click to change)">90:00</button></span></div>
+      <div class="timer-row"><span id="run-status" class="run-status muted">No run sheet yet</span><button id="run-open" class="link-btn small" type="button" title="Plan how long each item takes">Run sheet</button></div>
     </section>
     <section class="panel claude" id="claude">
       <span class="label muted claude-title"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#D97757" stroke-width="2.6" stroke-linecap="round"><path d="M12 12L21.8 14"></path><path d="M12 12L19.6 18.4"></path><path d="M12 12L15.5 21.4"></path><path d="M12 12L10.5 21.9"></path><path d="M12 12L5.9 19.9"></path><path d="M12 12L2.6 15.4"></path><path d="M12 12L2.2 10"></path><path d="M12 12L4.4 5.6"></path><path d="M12 12L8.5 2.6"></path><path d="M12 12L13.5 2.1"></path><path d="M12 12L18.1 4.1"></path><path d="M12 12L21.4 8.6"></path></svg>Ask Claude</span>
@@ -446,6 +449,24 @@
       <div class="st-row"><input id="st-pr-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Presenter PIN: slides only (optional)" aria-label="Presenter PIN"><button id="st-pr-save" class="chip" type="button">Set</button><button id="st-pins-off" class="link-btn small" type="button">Remove PINs</button></div>
       <p class="muted st-hint">The church computer can always control. Other phones, iPads and laptops can watch, and control with a PIN.</p>
     </section>
+    <section class="st-section" aria-labelledby="st-h-backup">
+      <h3 id="st-h-backup">Backups</h3>
+      <p id="st-backup-state" class="muted"></p>
+      <div class="st-row"><button id="st-backup" class="chip" type="button">Back up now</button></div>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-report">
+      <h3 id="st-h-report">Songs used (for the CCLI report)</h3>
+      <div class="st-row"><label>From <input id="st-from" type="date"></label><label>To <input id="st-to" type="date"></label><a id="st-report" class="chip" href="#" download>Download</a></div>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-obs">
+      <h3 id="st-h-obs">Lyrics on the livestream (OBS)</h3>
+      <div class="st-row"><code id="st-obs" class="st-code"></code><button id="st-obs-copy" class="chip small" type="button">Copy</button></div>
+      <p class="muted st-hint">In OBS: + Source → Browser, paste this address, 1920 × 1080. Lyrics show along the bottom over the camera; add ?mode=full for big centred words.</p>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-pedal">
+      <h3 id="st-h-pedal">Clicker or foot pedal</h3>
+      <p id="st-pedal" class="muted">Press the clicker or pedal now to test it.</p>
+    </section>
     <section class="st-section" aria-labelledby="st-h-claude">
       <h3 id="st-h-claude">Claude (Ask Claude, set list, photo to song, Khmer drafts)</h3>
       <p id="st-claude-state" class="muted"></p>
@@ -481,6 +502,15 @@
 <div id="tour" class="tour" role="dialog" aria-live="polite" hidden>
   <div id="tour-ring" class="tour-ring"></div>
   <div id="tour-box" class="tour-box"><p id="tour-text"></p><div class="tour-actions"><span id="tour-step" class="muted"></span><button id="tour-skip" class="link-btn small" type="button">Done</button><button id="tour-next" class="chip" type="button">Next</button></div></div>
+</div>
+
+<div id="runsheet" class="find" role="dialog" aria-labelledby="rs-title" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="rs-title">Run sheet</h2><button id="rs-close" class="chip small" type="button">Close</button></div>
+    <p class="muted">Minutes for each item. The Timers panel then says if the service is running late or early.</p>
+    <table class="rs-table"><thead><tr><th>Starts</th><th>Item</th><th>Minutes</th></tr></thead><tbody id="rs-rows"></tbody></table>
+    <p id="rs-total" class="muted"></p>
+  </div>
 </div>
 
 <div id="claude-dialog" class="find" role="dialog" aria-labelledby="cd-title" hidden>
@@ -595,6 +625,7 @@
 <script src="settings.js"></script>
 <script src="a11y.js"></script>
 <script src="i18n.js"></script>
+<script src="capability.js"></script>
 <script src="themes.js"></script>
 <script src="bible-fit.js"></script>
 <script src="bible.js"></script>

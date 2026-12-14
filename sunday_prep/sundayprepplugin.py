@@ -215,6 +215,8 @@ class SundayPrepPlugin(Plugin):
         self._install_live_screen()
         self._install_projector()
         self._start_recovery()
+        # today's backup of the song library, custom slides and themes, once OpenLP has settled
+        self.when_screens_ready(lambda: QtCore.QTimer.singleShot(20000, self._daily_backup))
         try:
             from .lib import bible_look
             bible_look.initialise()
@@ -306,6 +308,13 @@ class SundayPrepPlugin(Plugin):
             checked = self.black_action.isChecked()
         self.settings.setValue(BLACK_KEY, bool(checked))
         self._apply_black_setting()
+
+    def _daily_backup(self):
+        try:
+            from .lib import backup
+            backup.openlp_backup(self._folder())
+        except Exception:
+            log.exception('Sunday Prep: daily backup failed')
 
     def _start_recovery(self):
         """Keep a copy of the service and the slide on screen, to put back if OpenLP crashes mid-service."""
