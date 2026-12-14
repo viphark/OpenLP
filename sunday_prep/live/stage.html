@@ -24,6 +24,7 @@
       <div class="brand">
         <img class="logo" src="logo.png" alt="Abundant Life logo">
         <span class="brand-name">Abundant Life</span>
+        <button id="settings-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings: Sunday Prep options, projector screen, Claude"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button>
         <button id="layout-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Layout" title="Layout: light or dark, panel sizes, show or hide panels"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16M15 4v16"></path></svg></button>
       </div>
       <h2 class="panel-title" title="Drag an item to move it · × removes it · click to show it">Service flow</h2>
@@ -424,6 +425,32 @@
   </div>
 </div>
 
+<div id="settings" class="find" role="dialog" aria-labelledby="st-title" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="st-title">Settings</h2><button id="st-close" class="chip small" type="button">Close</button></div>
+    <section class="st-section" aria-labelledby="st-h-church">
+      <h3 id="st-h-church">For everyone (saved in OpenLP)</h3>
+      <div id="st-switches" class="st-switches"></div>
+      <label class="st-row">Seconds per slide for new loops <input id="st-delay" type="number" min="2" max="300"></label>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-screen">
+      <h3 id="st-h-screen">Projector screen</h3>
+      <div id="st-screens" class="st-screens" role="radiogroup" aria-labelledby="st-h-screen"></div>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-claude">
+      <h3 id="st-h-claude">Claude (Ask Claude, set list, photo to song, Khmer drafts)</h3>
+      <p id="st-claude-state" class="muted"></p>
+      <div class="st-row"><input id="st-claude" type="password" autocomplete="off" placeholder="Paste the key (starts with sk-ant-)" aria-label="Claude API key"><button id="st-claude-save" class="chip" type="button">Save key</button><button id="st-claude-off" class="link-btn small" type="button">Switch off</button></div>
+      <p class="muted st-hint">The key stays on the church computer; it is never shown again here.</p>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-this">
+      <h3 id="st-h-this">This computer only</h3>
+      <div id="st-local" class="st-switches"></div>
+    </section>
+    <p id="st-status" class="muted" aria-live="polite"></p>
+  </div>
+</div>
+
 <div id="claude-dialog" class="find" role="dialog" aria-labelledby="cd-title" hidden>
   <div class="find-box claude-box">
     <div class="cd-head"><h2 id="cd-title">Claude</h2><button id="cd-close" class="chip small" type="button">Close</button></div>
@@ -533,6 +560,7 @@
 <script src="setlist.js"></script>
 <script src="safety.js"></script>
 <script src="control.js"></script>
+<script src="settings.js"></script>
 <script src="themes.js"></script>
 <script src="bible-fit.js"></script>
 <script src="bible.js"></script>

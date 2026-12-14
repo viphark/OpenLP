@@ -360,3 +360,27 @@ def save_theme_edit(name, fields, new_name=None):
     if data.get('current') == target:
         data = set_theme(target)  # the projector shows the change straight away
     return {'saved': target, 'themes': data}
+
+
+# ----- which screen is the projector ---------------------------------------------------------------------------------
+
+def screens():
+    from openlp.core.display.screens import ScreenList
+    out = []
+    for screen in ScreenList():
+        geometry = screen.geometry
+        name = f'Screen {screen.number + 1}' + (' (main)' if screen.is_primary else '')
+        out.append({'number': screen.number, 'name': name,
+                    'size': f'{geometry.width()} × {geometry.height()}', 'projector': bool(screen.is_display)})
+    return out
+
+
+def set_projector_screen(number):
+    """Show the projector on another screen, as in OpenLP's Settings > Screens."""
+    from openlp.core.display.screens import ConfigScreenChangedEmitter, ScreenList
+    screen_list = ScreenList()
+    if not any(s.number == number for s in screen_list):
+        raise ValueError('there is no screen ' + str(number + 1))
+    screen_list.set_display_screen(number, can_save=True)
+    ConfigScreenChangedEmitter().emit()  # OpenLP moves its projector window
+    return f'The projector now shows on screen {number + 1}.'

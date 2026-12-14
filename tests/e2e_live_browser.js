@@ -479,6 +479,23 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       check('theme_copy_values', saved.size === 64 && String(saved.color).toUpperCase() === '#FFD23F' || saved);
       check('theme_in_use_unchanged', (await api('/api/sunday-prep/themes')).current === themesBefore.current);
     }
+    // Settings: Sunday Prep switches (saved in OpenLP), screens, a wrong Claude key explained, this-computer options
+    await page.locator('#settings-open').click();
+    check('settings_opens', await waitFor(async () => (await page.locator('#st-switches .st-switch').count()) >= 6
+      && (await page.locator('#st-screens .st-switch').count()) >= 1, 'settings'));
+    const blackBefore = (await api('/api/sunday-prep/settings')).black_between;
+    await page.locator('#st-black_between').click();
+    check('settings_switch', await waitFor(async () => (await api('/api/sunday-prep/settings')).black_between === !blackBefore, 'switch'));
+    await page.locator('#st-black_between').click();
+    check('settings_switch_back', await waitFor(async () => (await api('/api/sunday-prep/settings')).black_between === blackBefore, 'switch back'));
+    await page.locator('#st-claude').fill('not-a-key');
+    await page.locator('#st-claude-save').click();
+    check('settings_claude_checked', await waitFor(async () => (await page.locator('#st-status').innerText()).includes('sk-ant-'), 'claude key'));
+    await page.locator('#st-al-colour-safe').click();
+    check('settings_colour_safe', await page.evaluate(() => document.documentElement.classList.contains('al-colour-safe')
+      && getComputedStyle(document.documentElement).getPropertyValue('--live').trim().toUpperCase() === '#F97316'));
+    await page.locator('#st-al-colour-safe').click();
+    await page.locator('#st-close').click();
     // Crash recovery banner (nothing crashed here, so nothing is offered) and Simple mode
     check('recovery_nothing_offered', (await api('/api/sunday-prep/recovery')).offer === null && await page.locator('#recover').isHidden());
     await page.evaluate(() => window.AbundantLife.recovery.show({ items: 9, saved_at: Date.now() / 1000, live_title: 'Way Maker', live_slide: 2 }));

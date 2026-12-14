@@ -761,3 +761,27 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .te-grid input[type="color"] { padding: 1px 3px; height: 30px; }
 .te-grid .te-check { justify-content: flex-start; }
 @media (max-width: 760px) { .te-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Settings window */
+.st-section { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+.st-section h3 { margin: 0; font-size: 13px; color: var(--heading); }
+.st-switches, .st-screens { display: flex; flex-direction: column; gap: 6px; }
+.st-switch { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+.st-switch input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+.st-switch span { display: flex; flex-direction: column; gap: 2px; }
+.st-switch .muted { font-size: 12px; }
+.st-row { display: flex; gap: 8px; align-items: center; font-size: 13px; flex-wrap: wrap; }
+.st-row input { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 6px 8px; font-size: 13px; }
+.st-row input[type="password"] { flex: 1 1 260px; }
+.st-row input[type="number"] { width: 80px; }
+.st-hint { margin: 0; font-size: 12px; }
+
+/* This computer only (Settings): larger text, high contrast, colour-blind safe colours */
+:root.al-large-text .app, :root.al-large-text .find-box, :root.al-large-text .layout-pop, :root.al-large-text .menu { zoom: 1.15; }
+:root.al-high-contrast { --border: #8A8A8A; --muted: #D6D3D1; --item: #FFFFFF; --text: #FFFFFF; --raised: #1F1F1F; }
+:root.al-high-contrast[data-theme="light"] { --border: #57534E; --muted: #292524; --item: #000000; --text: #000000; --raised: #FFFFFF; }
+:root.al-high-contrast .chip, :root.al-high-contrast .tile .thumb, :root.al-high-contrast .tile.lyric { border-width: 2px; }
+/* live = orange, next = blue (told apart by most colour-blind eyes), and live also gets a double border */
+:root.al-colour-safe { --live: #F97316; --sel: #2563EB; --sel-border: #1D4ED8; }
+:root.al-colour-safe .screen.live, :root.al-colour-safe .tile.live .thumb, :root.al-colour-safe .tile.lyric.live { border-style: double; border-width: 5px; }
+:root.al-colour-safe .flow-item.live { box-shadow: inset 4px 0 0 #F97316; }

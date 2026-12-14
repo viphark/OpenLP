@@ -39,7 +39,7 @@ FILES = Path(__file__).resolve().parent.parent / 'live'
 ADDABLE = ('songs', 'bibles', 'media', 'presentations', 'images', 'custom')
 
 _state = {'registered': False, 'bridge': None, 'status': None, 'active': lambda: True, 'claude_key': lambda: '',
-          'folder': lambda: None}
+          'folder': lambda: None, 'settings': None}
 
 PRESENTATION_SUFFIXES = ('.pdf', '.pptx', '.ppt', '.pps', '.ppsx', '.key', '.odp')
 UPLOAD_LIMIT = 500 * 1024 * 1024
@@ -1935,6 +1935,26 @@ def _control_routes(views, active):
         return answer(lambda data: on_main(lambda: control.save_theme_edit(
             str(data.get('name', '')), data.get('fields') or {}, str(data.get('new_name') or '') or None)))
 
+    @views.route('/settings')
+    def settings_get():
+        def work(data):
+            if _state['settings'] is None:
+                raise ValueError('settings aren\'t available')
+            return dict(on_main(_state['settings']['get']), screens=on_main(control.screens))
+        return answer(work)
+
+    @views.route('/settings', methods=['POST'])
+    @login_required
+    def settings_set():
+        def work(data):
+            name, value = str(data.get('name', '')), data.get('value')
+            if name == 'screen':
+                return {'note': on_main(lambda: control.set_projector_screen(int(value)))}
+            if _state['settings'] is None:
+                raise ValueError('settings aren\'t available')
+            return {'note': on_main(lambda: _state['settings']['set'](name, value))}
+        return answer(work)
+
     @views.route('/message', methods=['POST'])
     @login_required
     def message():
@@ -2103,8 +2123,10 @@ def register_routes():
     return True
 
 
-def install(is_active=None, status=None, claude_key=None, folder=None):
+def install(is_active=None, status=None, claude_key=None, folder=None, settings=None):
     """Set up the Live screen: web endpoints, main-thread bridge and screen files. Call on the main thread."""
+    if settings is not None:
+        _state['settings'] = settings  # {'get': fn() -> dict, 'set': fn(name, value) -> message or None}
     if is_active is not None:
         _state['active'] = is_active
     if status is not None:

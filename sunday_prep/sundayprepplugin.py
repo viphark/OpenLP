@@ -318,9 +318,61 @@ class SundayPrepPlugin(Plugin):
             from .lib import live_api
             live_api.install(is_active=self.is_active, status=self._live_status,
                              claude_key=lambda: str(self.settings.value(CLAUDE_KEY) or '').strip(),
-                             folder=self._folder)
+                             folder=self._folder, settings={'get': self._settings_for_live, 'set': self._set_from_live})
         except Exception:
             log.exception('Sunday Prep: Live screen not available')
+
+    # ----- the Live screen's Settings window (the same switches as Tools > Sunday Prep) ---------------------------
+
+    def _settings_for_live(self):
+        value = self.settings.value
+        return {'background_loops': bool(value(BACKGROUND_KEY)), 'auto_prepare': bool(value(AUTO_KEY)),
+                'presenter_keys': bool(value(REMOTE_KEY)), 'keep_video': bool(value(VIDEO_KEY)),
+                'black_between': bool(value(BLACK_KEY)), 'chrome_projector': bool(value(PROJECTOR_KEY)),
+                'live_at_start': bool(value(LIVE_AT_START_KEY)), 'loop_delay': int(value(DELAY_KEY) or 8),
+                'claude': bool(str(value(CLAUDE_KEY) or '').strip()), 'folder': str(self._folder() or '')}
+
+    def _set_from_live(self, name, value):
+        """Change one setting from the Live screen. Returns a note for the operator, or None."""
+        switches = {'background_loops': (BACKGROUND_KEY, self.background_action, self._apply_background_setting),
+                    'auto_prepare': (AUTO_KEY, self.auto_action, None),
+                    'presenter_keys': (REMOTE_KEY, self.remote_action, None),
+                    'keep_video': (VIDEO_KEY, self.video_action, self._apply_video_setting),
+                    'black_between': (BLACK_KEY, self.black_action, self._apply_black_setting),
+                    'live_at_start': (LIVE_AT_START_KEY, self.live_at_start_action, None)}
+        if name in switches:
+            key, action, apply = switches[name]
+            self.settings.setValue(key, bool(value))
+            if action is not None:
+                action.setChecked(bool(value))
+            if apply is not None:
+                apply()
+            if name == 'keep_video' and not value:
+                return 'Videos behave as normal in OpenLP from the next time OpenLP starts.'
+            return None
+        if name == 'chrome_projector':
+            from .lib import projector
+            self.settings.setValue(PROJECTOR_KEY, bool(value))
+            if self.projector_action is not None:
+                self.projector_action.setChecked(bool(value))
+            if not value:
+                projector.set_enabled(False)
+                return 'OpenLP draws the projector again.'
+            if self._start_projector():
+                return 'Chrome is drawing the projector.'
+            if projector.is_mac_without_chrome():
+                return 'Google Chrome isn\'t installed in Applications, so OpenLP keeps drawing the projector.'
+            return 'Chrome will draw the projector when one is connected (or when OpenLP next starts).'
+        if name == 'loop_delay':
+            self.settings.setValue(DELAY_KEY, max(2, min(300, int(value))))
+            return None
+        if name == 'claude_key':
+            key = str(value or '').strip()
+            if key and not key.startswith('sk-ant-'):
+                raise ValueError('a Claude API key starts with "sk-ant-"')
+            self.settings.setValue(CLAUDE_KEY, key)
+            return 'Claude is switched on.' if key else 'Claude is switched off.'
+        raise ValueError('unknown setting ' + name)
 
     def _live_status(self):
         from .lib.autorun import service_name
