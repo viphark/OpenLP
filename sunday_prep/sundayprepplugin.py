@@ -35,7 +35,7 @@ try:
 except Exception:
     log.exception('Sunday Prep: screen guard')
 
-__version__ = '2.1.0'
+__version__ = '2.1.1'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -230,6 +230,11 @@ class SundayPrepPlugin(Plugin):
     def finalise(self):
         if self.menu:
             self.menu.menuAction().setVisible(False)
+        try:
+            from .lib import desktop
+            desktop.stop()  # OpenLP's own window back before it closes
+        except Exception:
+            log.debug('Sunday Prep: desktop link not stopped', exc_info=True)
         try:
             from .lib import recovery
             recovery.stop()  # a normal close: nothing to recover next time

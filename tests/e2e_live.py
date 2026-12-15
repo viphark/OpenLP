@@ -641,6 +641,9 @@ def desktop_done():
         result['desktop_openlp_window_back'] = bool(main.isVisible())
         if not result['desktop_openlp_window_back']:
             result['desktop_failed'].append('openlp_window_back_after_quit')
+        from PyQt5 import QtWidgets
+        if not QtWidgets.QApplication.instance().quitOnLastWindowClosed():
+            result['desktop_failed'].append('openlp_quits_normally_after_app_quit')
         if result['desktop_opacity_after'] != 1.0:
             result['desktop_failed'].append('openlp_projector_back_after_quit')
         bad = result['desktop'].get('error') or result['desktop'].get('page_errors') or result['desktop_failed']

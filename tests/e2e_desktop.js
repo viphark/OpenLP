@@ -84,8 +84,10 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('live_shows_service', await waitFor(async () => (await live.locator('#flow .flow-item').count()) > 0, 'flow'));
     const desktopStatus = async () => (await fetch(base.replace(/\/stage\/.*$/, '') + '/api/sunday-prep/desktop/status')).json();
     check('openlp_hidden_behind_app', await waitFor(async () => { const s = await desktopStatus(); return s.app === true && s.hidden === true; }, 'hidden', 12000));
+    check('openlp_wont_quit_while_hidden', (await desktopStatus()).quit_on_last_window === false);
     check('menu_show_openlp', (await clickMenu(['File', 'Show OpenLP window'])) === 'Show OpenLP window');
     check('openlp_shown_on_request', await waitFor(async () => (await desktopStatus()).hidden === false, 'shown'));
+    check('openlp_quits_normally_when_shown', (await desktopStatus()).quit_on_last_window === true);
     await clickMenu(['File', 'Keep OpenLP hidden behind this app']);
     check('openlp_hidden_again', await waitFor(async () => (await desktopStatus()).hidden === true, 'hidden again', 12000));
     await live.screenshot({ path: path.join(shotDir, 'desktop-live.png') });

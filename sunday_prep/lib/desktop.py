@@ -13,7 +13,7 @@ log = logging.getLogger(__name__)
 
 TIMEOUT = 12  # seconds without a hello from the app before OpenLP's window comes back
 
-_state = {'last': 0.0, 'hide': False, 'hidden': False, 'timer': None, 'version': ''}
+_state = {'last': 0.0, 'hide': False, 'hidden': False, 'timer': None, 'version': '', 'quit_on_last': None}
 
 
 def _main_window():
@@ -26,14 +26,31 @@ def _set_hidden(hidden):
     if window is None or _state['hidden'] == hidden:
         return
     try:
+        app = _qt_app()
         if hidden:
+            # Qt quits a program when its last visible window closes. With OpenLP's own window hidden, closing any
+            # small window (a message, a progress box) would make OpenLP quit: not while it is hidden.
+            if app is not None and _state['quit_on_last'] is None:
+                _state['quit_on_last'] = app.quitOnLastWindowClosed()
+                app.setQuitOnLastWindowClosed(False)
             window.hide()
         else:
             window.show()
             window.raise_()
+            if app is not None and _state['quit_on_last'] is not None:
+                app.setQuitOnLastWindowClosed(_state['quit_on_last'])
+                _state['quit_on_last'] = None
         _state['hidden'] = hidden
     except Exception:
         log.exception('Sunday Prep: could not %s OpenLP\'s window', 'hide' if hidden else 'show')
+
+
+def _qt_app():
+    try:
+        from PyQt5 import QtWidgets
+    except ImportError:  # pragma: no cover
+        from PySide6 import QtWidgets
+    return QtWidgets.QApplication.instance()
 
 
 def _qt():
@@ -46,7 +63,7 @@ def _qt():
 
 def _watch():
     if _state['timer'] is None:
-        timer = _qt().QTimer()
+        timer = _qt().QTimer(_qt_app())  # owned by the application, so it is tidied up with it
         timer.setInterval(2000)
         timer.timeout.connect(check)
         timer.start()
@@ -83,5 +100,14 @@ def check():
         _set_hidden(False)
 
 
+def stop():
+    """OpenLP is closing or the plugin is switched off: OpenLP's window and Qt's normal quitting come back."""
+    if _state['timer'] is not None:
+        _state['timer'].stop()
+    _set_hidden(False)
+
+
 def status():
-    return {'app': _state['last'] > 0 and time.monotonic() - _state['last'] <= TIMEOUT, 'hidden': _state['hidden']}
+    app = _qt_app()
+    return {'app': _state['last'] > 0 and time.monotonic() - _state['last'] <= TIMEOUT, 'hidden': _state['hidden'],
+            'quit_on_last_window': bool(app.quitOnLastWindowClosed()) if app is not None else None}

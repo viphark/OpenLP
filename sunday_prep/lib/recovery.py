@@ -83,12 +83,13 @@ def start(service_manager, live_controller):
     except OSError:
         log.exception('Sunday Prep recovery: could not write the running mark')
     QtCore = _qt()
-    timer = QtCore.QTimer()
+    app = QtCore.QCoreApplication.instance()
+    timer = QtCore.QTimer(app)  # owned by the application, so it is tidied up with it
     timer.setSingleShot(True)
     timer.setInterval(SAVE_DELAY_MS)
     timer.timeout.connect(save_now)
     _state['timer'] = timer
-    tick = QtCore.QTimer()
+    tick = QtCore.QTimer(app)
     tick.setInterval(POSITION_EVERY_MS)
     tick.timeout.connect(save_position)
     tick.start()

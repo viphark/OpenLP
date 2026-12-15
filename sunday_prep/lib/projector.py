@@ -560,7 +560,7 @@ def install(live_controller):
         _hook_instance(media, name, hook)
     _hook_instance(live_controller, '_process_item', _before_process_item)
     if _state['timer'] is None:
-        timer = QtCore.QTimer()
+        timer = QtCore.QTimer(QtCore.QCoreApplication.instance())  # owned by the application
         timer.setInterval(250)
         timer.timeout.connect(tick)
         timer.start()

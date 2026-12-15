@@ -92,7 +92,7 @@ def _window():
 def _timer():
     timer = _state['timer']
     if timer is None:
-        timer = QtCore.QTimer()
+        timer = QtCore.QTimer(QtCore.QCoreApplication.instance())  # owned by the application
         timer.setSingleShot(True)
         timer.timeout.connect(lambda: hide(now=True))
         _state['timer'] = timer
