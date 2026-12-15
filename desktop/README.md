@@ -8,10 +8,17 @@ Abundant Life Live as its own program on the Mac and Windows, with OpenLP runnin
   its own projector window. If the app is closed or freezes, OpenLP shows its own projector again within 3 seconds.
 - **Waiting for OpenLP** screen until OpenLP answers, with a button to start OpenLP.
 
-It needs OpenLP 3.1 with the Sunday Prep plugin installed and OpenLP's web remote switched on
-(OpenLP: *Settings → Remote*, port 4316 unless you changed it).
+It needs OpenLP 3.1 on the same computer (free from openlp.org). **The app brings the Sunday Prep plugin with it**
+and puts it into OpenLP by itself, so installing a new version of the app updates the plugin too.
+
+- **OpenLP stays out of sight.** The app starts OpenLP if it isn't running and keeps OpenLP's own window hidden;
+  volunteers only see Abundant Life Live. *File → Show OpenLP window* brings it back (e.g. to import a Bible).
+  If the app is closed or stops answering, OpenLP's window comes back by itself within about 12 seconds.
 
 ## Install
+
+**First time on a computer:** install OpenLP (openlp.org) and open it once, then install this app (below). The app
+adds Sunday Prep; quit OpenLP and open the app, and from then on only the app is needed.
 
 ### Mac (church iMac on Big Sur, or a newer Mac)
 
@@ -40,6 +47,8 @@ It needs OpenLP 3.1 with the Sunday Prep plugin installed and OpenLP's web remot
 | --- | --- |
 | File → OpenLP address and start-up… | OpenLP's computer and port (normally `localhost` and `4316`), and whether to start OpenLP when the app opens |
 | File → Start OpenLP | Starts OpenLP if it isn't running |
+| File → Show OpenLP window | OpenLP's own window, for rare jobs like importing a Bible |
+| File → Keep OpenLP hidden behind this app | On: only this app is seen (OpenLP comes back if the app stops) |
 | View → Bigger / Smaller / Actual size | Zoom the Live screen (remembered) |
 | Screens → Projector → *display* | The app draws the projector full screen on that display |
 | Screens → Stage screen → *display* | The words-now-and-next stage screen on that display |

@@ -8,6 +8,7 @@ on:
   push:
     paths:
       - 'desktop/**'
+      - 'sunday_prep/**'
       - '.github/workflows/desktop-app.yml'
 
 jobs:

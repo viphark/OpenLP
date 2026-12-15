@@ -8,7 +8,8 @@ const path = require('path');
 const DEFAULTS = {
   host: 'localhost',
   port: 4316,             // OpenLP's remote / web server port (OpenLP: Settings → Remote)
-  startOpenLP: false,     // start OpenLP when the app opens and OpenLP isn't running
+  startOpenLP: true,      // start OpenLP when the app opens and OpenLP isn't running
+  hideOpenLP: true,       // keep OpenLP's own window out of the way while the app runs (it comes back if the app stops)
   openlpPath: '',         // empty: the usual place for this kind of computer
   zoom: 1,
   liveBounds: null,

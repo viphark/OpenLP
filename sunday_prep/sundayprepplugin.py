@@ -35,7 +35,7 @@ try:
 except Exception:
     log.exception('Sunday Prep: screen guard')
 
-__version__ = '2.0.0'
+__version__ = '2.1.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -51,7 +51,7 @@ CLAUDE_KEY = f'{PLUGIN_NAME}/claude api key'
 LIVE_AT_START_KEY = f'{PLUGIN_NAME}/open live window at start'
 
 Settings.extend_default_settings({
-    f'{PLUGIN_NAME}/status': PluginStatus.Inactive,
+    f'{PLUGIN_NAME}/status': PluginStatus.Active,  # on by itself once installed (e.g. by the desktop app)
     FOLDER_KEY: '',
     DELAY_KEY: 8,
     BACKGROUND_KEY: True,

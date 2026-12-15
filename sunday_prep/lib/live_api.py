@@ -2046,6 +2046,27 @@ def _control_routes(views, active):
             return {'saved': len(steps)}
         return answer(work)
 
+    @views.route('/desktop/status')
+    def desktop_status():
+        from . import desktop
+        active()
+        return jsonify(on_main(desktop.status))
+
+    @views.route('/desktop/hello', methods=['POST'])
+    def desktop_hello():
+        # the Abundant Life Live app on this computer only (never a phone on the Wi-Fi)
+        from . import desktop
+        from .projector import is_local_address
+        active()
+        if not is_local_address(request.remote_addr):
+            return jsonify({'error': 'only the app on this computer'}), 403
+        data = request.get_json(silent=True) or {}
+        if data.get('goodbye'):
+            return jsonify(on_main(desktop.goodbye))
+        if data.get('show_openlp'):
+            return jsonify(on_main(desktop.show_openlp))
+        return jsonify(on_main(lambda: desktop.hello(bool(data.get('hide_openlp')), str(data.get('version', '')))))
+
     @views.route('/message', methods=['POST'])
     @login_required
     def message():

@@ -7,6 +7,8 @@
   app.onWaiting((state) => {
     $('address').textContent = state.address;
     $('start').hidden = !state.canStart;
+    $('get-openlp').hidden = !!state.canStart;
+    if (!state.canStart) $('message').textContent = 'OpenLP isn’t on this computer yet. Install OpenLP (free), open it once, then this app sets everything else up.';
     if (state.startedOpenLP) {
       $('start').textContent = 'Starting OpenLP…';
       $('start').disabled = true;

@@ -10,12 +10,14 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, net, screen, shell } = requir
 const path = require('path');
 const settings = require('./store');
 const openlp = require('./openlp');
+const plugin = require('./plugin');
 
 const TITLE = 'Abundant Life Live';
 const ICON = path.join(__dirname, 'icon.png');
 const PRELOAD = path.join(__dirname, 'preload.js');
 const PAGE = { live: '', projector: 'projector.html?claim=1', confidence: 'confidence.html' };
 const CHECK_MS = 2000;
+const HELLO_MS = 4000;
 
 // the projector plays videos and sound without anyone clicking first, and keeps going in the background
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -27,6 +29,8 @@ const windows = { live: null, projector: null, confidence: null };
 let connected = false;
 let checkTimer = null;
 let startedOpenLP = false;
+let pluginResult = { result: 'not-checked' };
+let helloTimer = null;
 
 const base = () => `http://${settings.get('host')}:${settings.get('port')}`;
 const pageUrl = (which) => `${base()}/stage/abundant-life/${PAGE[which]}`;
@@ -45,6 +49,14 @@ async function openlpAnswers() {
 
 async function check() {
   clearTimeout(checkTimer);
+  if (pluginResult.result === 'no-openlp-data') {
+    // OpenLP's first start makes its data folder: put Sunday Prep in as soon as it's there
+    try { pluginResult = plugin.install(); } catch (e) { pluginResult = { result: 'failed' }; }
+    if (pluginResult.result === 'installed') {
+      dialog.showMessageBox({ type: 'info', buttons: ['OK'], message: 'Sunday Prep is installed',
+        detail: 'Quit OpenLP and open it again once, and Abundant Life Live will carry on by itself.' });
+    }
+  }
   const ok = await openlpAnswers();
   if (ok !== connected) {
     connected = ok;
@@ -54,7 +66,34 @@ async function check() {
   checkTimer = setTimeout(check, CHECK_MS);
 }
 
+// ----- OpenLP behind the app: its own window hidden while the app runs (it comes back if the app stops) --------
+
+async function tellOpenLP(body) {
+  try {
+    await net.fetch(`${base()}/api/sunday-prep/desktop/hello`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      cache: 'no-store', signal: AbortSignal.timeout(1500),
+    });
+    return true;
+  } catch (e) { return false; }
+}
+function hello() {
+  clearTimeout(helloTimer);
+  if (connected) tellOpenLP({ hide_openlp: settings.get('hideOpenLP') !== false, version: app.getVersion() });
+  helloTimer = setTimeout(hello, HELLO_MS);
+}
+function showOpenLP() {
+  settings.set('hideOpenLP', false);
+  tellOpenLP({ show_openlp: true });
+  buildMenu();
+}
+function toggleHideOpenLP(item) {
+  settings.set('hideOpenLP', item.checked);
+  if (item.checked) hello(); else tellOpenLP({ show_openlp: true });
+}
+
 function onConnected() {
+  hello();
   if (windows.live) windows.live.loadURL(pageUrl('live'));
   for (const which of ['projector', 'confidence']) {
     if (windows[which]) windows[which].loadURL(pageUrl(which));
@@ -72,7 +111,7 @@ function onLost() {
 function sendWaiting() {
   const win = windows.live;
   if (!win || win.isDestroyed()) return;
-  win.webContents.send('waiting', { address: base(), startedOpenLP, canStart: openlp.canStart(settings.get('openlpPath')) });
+  win.webContents.send('waiting', { address: base(), startedOpenLP, canStart: openlp.canStart(settings.get('openlpPath')), plugin: pluginResult.result });
 }
 
 // ----- windows ----------------------------------------------------------------------------------------------------
@@ -239,6 +278,8 @@ function buildMenu() {
         { type: 'separator' },
         { label: 'OpenLP address and start-up…', accelerator: 'CmdOrCtrl+,', click: openSettings },
         { label: 'Start OpenLP', enabled: !connected && openlp.canStart(settings.get('openlpPath')), click: startOpenLP },
+        { label: 'Show OpenLP window', enabled: connected, click: showOpenLP },
+        { label: 'Keep OpenLP hidden behind this app', type: 'checkbox', checked: settings.get('hideOpenLP') !== false, click: toggleHideOpenLP },
         ...(mac ? [] : [{ type: 'separator' }, { role: 'quit' }]),
       ],
     },
@@ -320,7 +361,7 @@ handle('settings:pick-openlp', async () => {
 handle('waiting:retry', () => { check(); return true; });
 handle('waiting:start-openlp', () => startOpenLP());
 handle('waiting:settings', () => { openSettings(); return true; });
-handle('app:info', () => ({ version: app.getVersion(), address: base() }));
+handle('app:info', () => ({ version: app.getVersion(), address: base(), plugin: pluginResult }));
 
 // ----- start ------------------------------------------------------------------------------------------------------
 
@@ -336,7 +377,12 @@ if (!app.requestSingleInstanceLock()) {
     screen.on('display-added', screensChanged);
     screen.on('display-removed', screensChanged);
     screen.on('display-metrics-changed', screensChanged);
+    try { pluginResult = plugin.install(); } catch (e) { pluginResult = { result: 'failed', error: String(e && e.message || e) }; console.error('Sunday Prep plugin not installed:', e); }
     connected = await openlpAnswers();
+    if (connected && pluginResult.result === 'updated') {
+      dialog.showMessageBox({ type: 'info', buttons: ['OK'], message: 'Sunday Prep was updated',
+        detail: 'Quit OpenLP and open it again (or restart this app) to use the new version.' });
+    }
     if (!connected && settings.get('startOpenLP')) startOpenLP();
     openLive();
     openOutput('projector');
@@ -346,7 +392,18 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('activate', openLive);
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { clearTimeout(checkTimer); settings.flush(); });
+  let saidGoodbye = false;
+  app.on('before-quit', (event) => {
+    clearTimeout(checkTimer);
+    clearTimeout(helloTimer);
+    settings.flush();
+    if (!saidGoodbye && connected) {
+      // OpenLP's window comes back before the app goes
+      event.preventDefault();
+      saidGoodbye = true;
+      tellOpenLP({ goodbye: true }).finally(() => app.quit());
+    }
+  });
 }
 
 module.exports = { windows };

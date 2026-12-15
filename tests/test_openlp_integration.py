@@ -79,7 +79,7 @@ def test_openlp_finds_and_registers_plugin(installed_plugin, registry):
     assert registry.get('sunday_prep_plugin') is installed_plugin
     assert installed_plugin in State().list_plugins()
     installed_plugin.set_status()
-    assert installed_plugin.status == PluginStatus.Inactive  # off until enabled in Manage Plugins
+    assert installed_plugin.status == PluginStatus.Active  # on as soon as it is installed (e.g. by the desktop app)
     assert registry.get('settings').value('sunday_prep/loop delay') == 8
 
 

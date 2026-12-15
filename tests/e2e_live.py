@@ -636,6 +636,11 @@ def desktop_done():
     def later():
         # the app has quit: OpenLP's own projector is back
         result['desktop_opacity_after'] = live.displays[0].windowOpacity()
+        # the app said goodbye: OpenLP's own window is back
+        main = Registry().get('main_window')
+        result['desktop_openlp_window_back'] = bool(main.isVisible())
+        if not result['desktop_openlp_window_back']:
+            result['desktop_failed'].append('openlp_window_back_after_quit')
         if result['desktop_opacity_after'] != 1.0:
             result['desktop_failed'].append('openlp_projector_back_after_quit')
         bad = result['desktop'].get('error') or result['desktop'].get('page_errors') or result['desktop_failed']

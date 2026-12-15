@@ -25,3 +25,5 @@ button:disabled { opacity: .6; cursor: default; }
 .settings .pick { display: flex; gap: 8px; } .settings .pick input { flex: 1; } .settings .pick button { margin-top: 4px; }
 .settings .buttons { justify-content: flex-end; margin: 18px 0 0; }
 .settings p.small { margin: 6px 0 0; }
+.button-link { display: inline-block; font: inherit; color: var(--text); background: #262626; border: 1px solid var(--line); border-radius: 8px; padding: 9px 16px; text-decoration: none; }
+.button-link[hidden] { display: none; }

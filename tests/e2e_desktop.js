@@ -16,11 +16,15 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
   fs.rmSync(userData, { recursive: true, force: true });
   fs.mkdirSync(userData, { recursive: true });
   // first run points at a port where nothing answers: the app must wait, then be told where OpenLP is
-  fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ port: 1 }));
+  fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ port: 1, startOpenLP: false }));
+  // the app puts the Sunday Prep plugin into OpenLP's data folder (here a test folder)
+  const openlpData = path.join(shotDir, 'desktop-openlp-data');
+  fs.rmSync(openlpData, { recursive: true, force: true });
+  fs.mkdirSync(openlpData, { recursive: true });
   const app = await electron.launch({
     executablePath: path.join(desktop, 'node_modules', 'electron', 'dist', process.platform === 'darwin' ? 'Electron.app/Contents/MacOS/Electron' : 'electron'),
     args: ['--no-sandbox', desktop],
-    env: { ...process.env, AL_USER_DATA: userData },
+    env: { ...process.env, AL_USER_DATA: userData, AL_OPENLP_DATA: openlpData },
   });
   const waitFor = async (fn, what, ms = 10000) => {
     const end = Date.now() + ms;
@@ -51,6 +55,8 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('waiting_screen', await waitFor(async () => (await live.locator('h1').innerText()) === 'Waiting for OpenLP', 'waiting'));
     check('waiting_shows_address', await waitFor(async () => (await live.locator('#address').innerText()) === 'http://localhost:1', 'address'));
     check('app_title', (await app.evaluate(({ app }) => app.getName())) === 'Abundant Life Live' || 'name');
+    check('plugin_installed', fs.existsSync(path.join(openlpData, 'contrib', 'plugins', 'sunday_prep', 'sundayprepplugin.py'))
+      && fs.existsSync(path.join(openlpData, 'contrib', 'plugins', 'sunday_prep', 'live', 'stage.html')));
     check('waiting_page_has_bridge', await live.evaluate(() => !!(window.abundantLifeApp && window.abundantLifeApp.desktop)));
     await live.screenshot({ path: path.join(shotDir, 'desktop-waiting.png') });
 
@@ -76,6 +82,12 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     }
     check('live_connected', await waitFor(async () => (await live.locator('#conn').getAttribute('class')).includes('ok'), 'conn', 15000));
     check('live_shows_service', await waitFor(async () => (await live.locator('#flow .flow-item').count()) > 0, 'flow'));
+    const desktopStatus = async () => (await fetch(base.replace(/\/stage\/.*$/, '') + '/api/sunday-prep/desktop/status')).json();
+    check('openlp_hidden_behind_app', await waitFor(async () => { const s = await desktopStatus(); return s.app === true && s.hidden === true; }, 'hidden', 12000));
+    check('menu_show_openlp', (await clickMenu(['File', 'Show OpenLP window'])) === 'Show OpenLP window');
+    check('openlp_shown_on_request', await waitFor(async () => (await desktopStatus()).hidden === false, 'shown'));
+    await clickMenu(['File', 'Keep OpenLP hidden behind this app']);
+    check('openlp_hidden_again', await waitFor(async () => (await desktopStatus()).hidden === true, 'hidden again', 12000));
     await live.screenshot({ path: path.join(shotDir, 'desktop-live.png') });
 
     // ----- Screens → Projector → the display: the app draws the projector, OpenLP hides its own -----
