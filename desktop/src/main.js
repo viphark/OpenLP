@@ -11,6 +11,7 @@ const path = require('path');
 const settings = require('./store');
 const openlp = require('./openlp');
 const plugin = require('./plugin');
+const updater = require('./updater');
 
 const TITLE = 'Abundant Life Live';
 const ICON = path.join(__dirname, 'icon.png');
@@ -269,7 +270,7 @@ function outputMenu(which, label) {
 function buildMenu() {
   const mac = process.platform === 'darwin';
   const template = [
-    ...(mac ? [{ label: app.name, submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : []),
+    ...(mac ? [{ label: app.name, submenu: [{ role: 'about' }, ...updateMenuItems(), { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : []),
     {
       label: mac ? 'File' : '&File',
       submenu: [
@@ -307,6 +308,7 @@ function buildMenu() {
       ],
     },
     { role: 'windowMenu' },
+    ...(mac ? [] : [{ label: '&Help', submenu: [...updateMenuItems(), { type: 'separator' }, { label: `Version ${app.getVersion()}`, enabled: false }] }]),
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -363,6 +365,62 @@ handle('waiting:start-openlp', () => startOpenLP());
 handle('waiting:settings', () => { openSettings(); return true; });
 handle('app:info', () => ({ version: app.getVersion(), address: base(), plugin: pluginResult }));
 
+// ----- updates ----------------------------------------------------------------------------------------------------
+
+const quietUpdates = () => !!process.env.AL_UPDATE_QUIET;  // tests: no questions
+
+async function updateReady(state, { manual }) {
+  buildMenu();
+  if (quietUpdates()) return;
+  if (!updater.canInstall()) {
+    const answer = await dialog.showMessageBox({ type: 'info', buttons: ['Show the download', 'Later'], defaultId: 0,
+      message: `Abundant Life Live ${state.latest} has been downloaded`,
+      detail: 'This computer won\'t let the app replace itself (it may not be in the Applications folder). Quit the app and drag the new one into Applications.' });
+    if (answer.response === 0) shell.showItemInFolder(state.file);
+    return;
+  }
+  const answer = await dialog.showMessageBox({ type: 'info', buttons: ['Restart now', 'When I quit'], defaultId: 1, cancelId: 1,
+    message: `Abundant Life Live ${state.latest} is ready`,
+    detail: (manual ? '' : 'It was downloaded in the background. ') + 'Restarting takes a few seconds and the projector goes back to OpenLP meanwhile, so wait until there\'s no service running.' +
+      '\n\nIf you choose "When I quit", it is put in place the next time the app closes.' });
+  if (answer.response === 0) restartToUpdate(); else { updater.state.installOnQuit = true; buildMenu(); }
+}
+
+let updating = false;
+function restartToUpdate() {
+  if (!updater.canInstall()) return;
+  updating = 'relaunch';
+  app.quit();
+}
+
+async function checkForUpdatesNow() {
+  const before = updater.state.status;
+  if (before === 'ready') return updateReady(updater.state, { manual: true });
+  const state = await updater.check({ manual: true });
+  if (state.status === 'ready' || quietUpdates()) return;  // updateReady asked already
+  const messages = {
+    'up-to-date': ['You have the newest version', `Abundant Life Live ${state.current}.`],
+    'no-file': [`Version ${state.latest} is out`, 'There is no automatic update for this kind of computer: download it from the project page.'],
+    failed: ['Couldn\'t check for updates', `${state.error}. Check the internet connection and try again.`],
+  };
+  const [message, detail] = messages[state.status] || ['Checking for updates…', ''];
+  dialog.showMessageBox({ type: state.status === 'failed' ? 'warning' : 'info', buttons: ['OK'], message, detail });
+}
+
+function toggleAutoUpdate(item) {
+  settings.set('autoUpdate', item.checked);
+  if (item.checked) updater.start({ onReady: updateReady }); else updater.stop();
+}
+
+function updateMenuItems() {
+  const s = updater.state;
+  const label = s.status === 'ready' ? `Restart to update to ${s.latest}` : s.status === 'downloading' ? `Downloading ${s.latest}…` : 'Check for updates…';
+  return [
+    { label, enabled: s.status !== 'downloading' && s.status !== 'checking', click: () => (s.status === 'ready' ? updateReady(s, { manual: true }) : checkForUpdatesNow()) },
+    { label: 'Update automatically', type: 'checkbox', checked: settings.get('autoUpdate') !== false, click: toggleAutoUpdate },
+  ];
+}
+
 // ----- start ------------------------------------------------------------------------------------------------------
 
 if (!app.requestSingleInstanceLock()) {
@@ -389,6 +447,8 @@ if (!app.requestSingleInstanceLock()) {
     openOutput('confidence');
     buildMenu();
     check();
+    updater.onChange(() => buildMenu());
+    if (settings.get('autoUpdate') !== false) updater.start({ onReady: updateReady, firstCheckMs: process.env.AL_UPDATE_FEED ? 0 : undefined });
   });
   app.on('activate', openLive);
   app.on('window-all-closed', () => app.quit());
@@ -402,8 +462,17 @@ if (!app.requestSingleInstanceLock()) {
       event.preventDefault();
       saidGoodbye = true;
       tellOpenLP({ goodbye: true }).finally(() => app.quit());
+      return;
+    }
+    // a downloaded update goes in once the app has closed (and the app opens again if the operator asked for it)
+    if (updating || updater.state.installOnQuit) {
+      const relaunch = updating === 'relaunch';
+      updating = false;
+      updater.state.installOnQuit = false;
+      if (!updater.install({ relaunch }) && relaunch) app.relaunch();
     }
   });
 }
 
+global.alUpdater = updater;  // tests
 module.exports = { windows };

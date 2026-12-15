@@ -15,6 +15,12 @@ and puts it into OpenLP by itself, so installing a new version of the app update
   volunteers only see Abundant Life Live. *File → Show OpenLP window* brings it back (e.g. to import a Bible).
   If the app is closed or stops answering, OpenLP's window comes back by itself within about 12 seconds.
 
+- **Updates itself.** Every few hours the app looks for a new version, downloads it in the background and asks:
+  *Restart now* or *When I quit*. Nothing changes during a service unless you say so. The new version brings the
+  newest Sunday Prep plugin with it. *Abundant Life Live → Check for updates…* (Mac) or *Help → Check for updates…*
+  (Windows) checks straight away; untick *Update automatically* to stop it. The app must be in **Applications**
+  on the Mac to replace itself.
+
 ## Install
 
 **First time on a computer:** install OpenLP (openlp.org) and open it once, then install this app (below). The app
@@ -71,6 +77,11 @@ npx electron-builder --win zip --x64 -c.win.signAndEditExecutable=false   # Wind
 The Windows installer (`npm run dist:win`) needs Windows, or Wine on Linux. The GitHub Actions workflow
 `.github/workflows/desktop-app.yml` builds the Mac zips and the Windows installer on real machines; run it from the
 Actions tab and download the results from the run's *Artifacts*.
+
+**Releasing an update:** set `version` in `package.json`, commit, then push a tag `allive-v<version>`
+(`git tag allive-v0.3.0 && git push origin allive-v0.3.0`). The workflow builds the apps and publishes a GitHub
+release with that tag; every installed app finds it within a few hours (`src/updater.js`). Updates are read from the
+releases of the repository named in `updater.js` (`REPO`), which must be public for the apps to see them.
 
 Electron is kept on version 37, the last one that runs on macOS 11 Big Sur (the church iMac).
 

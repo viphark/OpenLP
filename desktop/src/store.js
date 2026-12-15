@@ -10,6 +10,7 @@ const DEFAULTS = {
   port: 4316,             // OpenLP's remote / web server port (OpenLP: Settings → Remote)
   startOpenLP: true,      // start OpenLP when the app opens and OpenLP isn't running
   hideOpenLP: true,       // keep OpenLP's own window out of the way while the app runs (it comes back if the app stops)
+  autoUpdate: true,       // look for a new version of the app now and then, and put it in place on restart
   openlpPath: '',         // empty: the usual place for this kind of computer
   zoom: 1,
   liveBounds: null,

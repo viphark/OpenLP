@@ -21,10 +21,33 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
   const openlpData = path.join(shotDir, 'desktop-openlp-data');
   fs.rmSync(openlpData, { recursive: true, force: true });
   fs.mkdirSync(openlpData, { recursive: true });
+  // a stand-in for GitHub's release list: the app should pick 99.0.0 (not the draft, test release, other tags or
+  // anything older), download its file for this computer and check it
+  const http = require('http');
+  const crypto = require('crypto');
+  const payload = Buffer.from('new version of the app '.repeat(1000));
+  const digest = 'sha256:' + crypto.createHash('sha256').update(payload).digest('hex');
+  const assetName = (v) => `Abundant-Life-Live-${v}-linux-${process.arch}.zip`;
+  let feedHits = 0;
+  const feed = http.createServer((req, res) => {
+    const origin = `http://127.0.0.1:${feed.address().port}`;
+    if (req.url.startsWith('/releases')) {
+      feedHits += 1;
+      const rel = (tag, extra = {}) => ({ tag_name: tag, draft: false, prerelease: false, body: 'notes', html_url: origin,
+        assets: [{ name: assetName(tag.replace(/^allive-v/, '')), size: payload.length, digest, browser_download_url: `${origin}/file/${tag}` }], ...extra });
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify([rel('allive-v100.0.0', { draft: true }), rel('allive-v101.0.0', { prerelease: true }), rel('3.1.6'),
+        rel('allive-v0.0.1'), rel('allive-v99.0.0')]));
+    } else if (req.url === '/file/allive-v99.0.0') {
+      res.end(payload);
+    } else { res.statusCode = 404; res.end(); }
+  });
+  await new Promise((r) => feed.listen(0, '127.0.0.1', r));
   const app = await electron.launch({
     executablePath: path.join(desktop, 'node_modules', 'electron', 'dist', process.platform === 'darwin' ? 'Electron.app/Contents/MacOS/Electron' : 'electron'),
     args: ['--no-sandbox', desktop],
-    env: { ...process.env, AL_USER_DATA: userData, AL_OPENLP_DATA: openlpData },
+    env: { ...process.env, AL_USER_DATA: userData, AL_OPENLP_DATA: openlpData, AL_UPDATE_QUIET: '1',
+      AL_UPDATE_FEED: `http://127.0.0.1:${feed.address().port}/releases` },
   });
   const waitFor = async (fn, what, ms = 10000) => {
     const end = Date.now() + ms;
@@ -92,6 +115,18 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('openlp_hidden_again', await waitFor(async () => (await desktopStatus()).hidden === true, 'hidden again', 12000));
     await live.screenshot({ path: path.join(shotDir, 'desktop-live.png') });
 
+    // ----- automatic updates: found, downloaded, checked -----
+    const upd = () => app.evaluate(() => ({ ...global.alUpdater.state }));
+    check('update_downloaded', await waitFor(async () => (await upd()).status === 'ready', 'update', 20000));
+    const u = await upd();
+    result.notes.update = u;
+    check('update_picks_newest_release', u.latest === '99.0.0' || u.latest);
+    check('update_file_saved', !!u.file && fs.existsSync(u.file) && fs.statSync(u.file).size === payload.length);
+    check('update_checked_once', feedHits === 1 || feedHits);
+    const menuLabel = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((i) => (i.submenu ? i.submenu.items : [])).flat().map((i) => i.label));
+    check('update_in_menu', menuLabel.includes('Restart to update to 99.0.0') && menuLabel.includes('Update automatically') || menuLabel);
+    check('update_not_installed_here', (await app.evaluate(() => global.alUpdater.canInstall())) === false);
+
     // ----- Screens → Projector → the display: the app draws the projector, OpenLP hides its own -----
     const before = await status();
     result.notes.status_before = before;
@@ -144,5 +179,6 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
   }
   fs.writeFileSync(outFile, JSON.stringify(result, null, 2));
   await app.close().catch(() => {});
+  feed.close();
   process.exit(result.error ? 1 : 0);
 })();
