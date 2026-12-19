@@ -19,7 +19,7 @@
 
   const state = {
     status: {}, token: '', plugins: [],
-    ws: null, wsOpen: false, serviceKey: null, service: [], sections: {}, details: new Map(),
+    ws: null, wsOpen: false, serviceKey: null, service: [], sections: {}, details: new Map(), collapsed: new Set(), collapsedFor: null,
     liveId: '', live: null, slide: 0, display: { blank: false, theme: false, desktop: false }, twelve: true,
     library: { tab: 'songs', rows: [], folder: 'All songs', sort: 'az', lang: 'all', seq: 0, folders: [] }, find: { results: [], sel: 0, seq: 0 },
     imageSeq: 0, prerollId: null,
@@ -201,10 +201,23 @@
     window.dispatchEvent(new Event('al-service'));
     state.details.clear();
     state.sections = {};
+    state.autoSections = {};
+    // the operator's own section breaks (kept in the service file); without any, sections are guessed from titles
+    state.customSections = state.service.some((i) => i.section_break);
     let previous = null;
+    let head = null;
     for (const item of state.service) {
-      item.section = sectionFor(item, previous);
-      previous = item.section;
+      item.auto = sectionFor(item, previous);
+      previous = item.auto;
+      state.autoSections[item.id] = item.auto;
+      if (state.customSections) {
+        if (item.section_break) head = item.section_break;
+        item.head = head;
+        item.section = head ? head.title : '';
+      } else {
+        item.head = null;
+        item.section = item.auto;
+      }
       state.sections[item.id] = item.section;
     }
     renderFlow();
@@ -219,6 +232,160 @@
     flow.addEventListener('drop', (e) => { if (state.libDrag) { e.preventDefault(); clearDropMarks(); addAt(state.libDrag, state.service.length); endLibraryDrag(); } });
   }
 
+  // ----- sections in the flow: headings that can be folded away, named and timed by the operator ----------------
+  // The first item of each section stands for the section (its id is the section's key).
+  function groupOf(id) {
+    let key = null;
+    let section = null;
+    for (let i = 0; i < state.service.length; i++) {
+      const item = state.service[i];
+      if (i === 0 || item.section !== section || (state.customSections && item.section_break)) { section = item.section; key = item.id; }
+      if (item.id === id) return key;
+    }
+    return null;
+  }
+  function groupItems(key) {
+    const start = state.service.findIndex((i) => i.id === key);
+    if (start < 0) return [];
+    const out = [state.service[start]];
+    for (let i = start + 1; i < state.service.length; i++) {
+      const item = state.service[i];
+      if (item.section !== state.service[start].section || (state.customSections && item.section_break)) break;
+      out.push(item);
+    }
+    return out;
+  }
+  function flowHead(item, key, hasLive) {
+    const head = state.customSections ? item.head : null;
+    const folded = state.collapsed.has(key) && !hasLive;
+    const count = groupItems(key).length;
+    const toggle = () => { if (state.collapsed.has(key)) state.collapsed.delete(key); else state.collapsed.add(key); saveCollapsed(); renderFlow(); };
+    return el('div', {
+      class: 'flow-head' + (head ? ' custom' : '') + (folded ? ' folded' : '') + (hasLive ? ' has-live' : ''),
+      role: 'button', tabindex: '0', 'aria-expanded': folded ? 'false' : 'true', 'data-key': key,
+      title: (folded ? 'Show' : 'Fold away') + ' this section · right-click to rename, time or remove it',
+      onclick: (e) => { if (!e.target.closest('.fh-more')) toggle(); },
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } },
+      oncontextmenu: (e) => { e.preventDefault(); showMenu(null, sectionMenu(item), { x: e.clientX, y: e.clientY }); },
+    },
+    el('span', { class: 'fh-chev', 'aria-hidden': 'true', text: folded ? '▸' : '▾' }),
+    el('span', { class: 'fh-title', text: item.section }),
+    el('span', { class: 'fh-meta' },
+      head && head.time ? el('span', { class: 'fh-time', text: head.time }) : null,
+      head && head.who ? el('span', { class: 'fh-who', text: head.who }) : null,
+      folded ? el('span', { class: 'fh-count', text: count + (count === 1 ? ' item' : ' items') }) : null,
+      el('span', { class: 'fh-status', 'aria-live': 'polite' })),
+    el('button', { class: 'fh-more', type: 'button', 'aria-label': 'Section options for ' + item.section, title: 'Rename, time or remove this section',
+      onclick: (e) => { e.stopPropagation(); showMenu(e.currentTarget, sectionMenu(item)); } }, '⋯'));
+  }
+  function collapsedReady() { if (state.collapsedFor !== collapsedKey()) { state.collapsedFor = collapsedKey(); loadCollapsed(); } }
+  function collapsedKey() { return 'al-folded:' + (state.status.service_file || state.status.service || ''); }
+  function loadCollapsed() { try { state.collapsed = new Set(JSON.parse(store.get(collapsedKey()) || '[]')); } catch (e) { state.collapsed = new Set(); } }
+  function saveCollapsed() { store.set(collapsedKey(), JSON.stringify([...state.collapsed])); }
+  function sectionMenu(item) {
+    const key = groupOf(item.id);
+    const first = state.service.find((i) => i.id === key) || item;
+    const items = [{ heading: item.section || 'Section' }];
+    items.push({ label: 'Edit sections…', action: () => openSections(first.id) });
+    if (state.customSections && first.section_break) {
+      items.push({ label: 'Remove this section break', action: () => saveBreaks([{ id: first.id, title: '' }]) });
+    }
+    items.push('sep',
+      { label: 'Fold every section', action: () => { state.collapsed = new Set(state.service.map((i) => groupOf(i.id))); saveCollapsed(); renderFlow(); } },
+      { label: 'Unfold every section', action: () => { state.collapsed.clear(); saveCollapsed(); renderFlow(); } });
+    return items;
+  }
+  async function saveBreaks(breaks, clearOthers) {
+    try {
+      await post('/api/sunday-prep/sections', { breaks, clear_others: !!clearOthers });
+      await refreshService();
+      return true;
+    } catch (e) { if (e.message !== 'login') toast('OpenLP could not change the sections'); return false; }
+  }
+
+  // Edit sections: the whole order of service in one list, a heading (name, time, who) above any item
+  const SECTION_IDEAS = ['Pre-service', 'Welcome', 'Praise & Worship', 'Announcements', 'Tithes & Offering', 'Bible reading',
+    'Sermon', 'Response', 'Communion', 'Prayer', 'Special item', 'Closing'];
+  function openSections(focusId, startNew) {
+    const list = $('sx-list');
+    const rows = state.service.map((item) => {
+      const brk = state.customSections ? item.section_break
+        : (groupOf(item.id) === item.id ? { title: titleCase(item.auto), time: '', who: '' } : null);
+      return { item, brk: brk ? { ...brk } : null };
+    });
+    if (startNew) {
+      const row = rows.find((r) => r.item.id === focusId);
+      if (row && !row.brk) row.brk = { title: '', time: '', who: '' };
+    }
+    const draw = (focus) => {
+      list.replaceChildren(...rows.map((row, i) => {
+        const field = (key, label, placeholder, cls) => el('input', { class: cls, value: row.brk[key] || '', placeholder, 'aria-label': label, maxlength: '60',
+          list: key === 'title' ? 'sx-ideas' : null, oninput: (e) => { row.brk[key] = e.target.value; } });
+        const head = row.brk
+          ? el('div', { class: 'sx-break', 'data-id': row.item.id },
+            field('title', 'Section name', 'Section name, e.g. Praise & Worship', 'sx-title'),
+            field('time', 'Time', 'Time', 'sx-time'),
+            field('who', 'Who leads it', 'Who (optional)', 'sx-who'),
+            el('button', { class: 'chip small', type: 'button', title: 'Remove this section break', 'aria-label': 'Remove this section break',
+              onclick: () => { row.brk = null; draw(); } }, '✕'))
+          : el('button', { class: 'sx-add', type: 'button', onclick: () => { row.brk = { title: '', time: '', who: '' }; draw(row.item.id); } },
+            '+ New section here');
+        return el('div', { class: 'sx-row' + (i === 0 && !row.brk ? ' first' : '') }, head,
+          el('div', { class: 'sx-item' }, el('span', { class: 'sx-kind', text: kindLabel(row.item.kind) }), el('span', { text: cleanTitle(row.item.title) })));
+      }));
+      const target = focus && list.querySelector('.sx-break[data-id="' + CSS.escape(focus) + '"] .sx-title');
+      if (target) { target.focus(); target.scrollIntoView({ block: 'center' }); }
+    };
+    $('sx-status').textContent = state.customSections ? ''
+      : 'These are the sections ALLive guessed from the titles. Rename them, add your own, then Save.';
+    $('sx-save').onclick = async () => {
+      const breaks = rows.filter((r) => r.brk && r.brk.title.trim()).map((r) => ({ id: r.item.id, title: r.brk.title.trim(), time: r.brk.time || '', who: r.brk.who || '' }));
+      $('sx-status').textContent = 'Saving…';
+      if (await saveBreaks(breaks, true)) {
+        $('sections-dialog').hidden = true;
+        toast(breaks.length ? 'Sections saved in the service. Save the service to keep them.' : 'Back to automatic sections');
+      } else $('sx-status').textContent = 'Couldn’t save the sections.';
+    };
+    $('sx-auto').onclick = async () => {
+      if (await saveBreaks([], true)) { $('sections-dialog').hidden = true; toast('Back to automatic sections'); }
+    };
+    $('sx-auto').hidden = !state.customSections;
+    $('sections-dialog').hidden = false;
+    draw(focusId);
+    if (!focusId) { const f = list.querySelector('input, .sx-add'); if (f) f.focus(); }
+  }
+  function titleCase(text) { return String(text || '').toLowerCase().replace(/(^|[\s&-])([a-z])/g, (m, a, b) => a + b.toUpperCase()); }
+  function kindLabel(kind) { return { song: 'Song', bible: 'Bible', custom: 'Slide', images: 'Pictures', video: 'Video', presentation: 'Sermon' }[kind] || ''; }
+
+  // Section times: the live section's heading says how long is left before the next section is due, or how far over
+  function clockOf(text) {
+    const m = /^\s*(\d{1,2})[:.](\d{2})\s*(am|pm|a\.m\.|p\.m\.)?\s*$/i.exec(String(text || ''));
+    if (!m) return null;
+    let h = Number(m[1]);
+    const min = Number(m[2]);
+    if (h > 23 || min > 59) return null;
+    const pm = m[3] && /^p/i.test(m[3]);
+    if (m[3] && h === 12) h = pm ? 12 : 0; else if (pm) h += 12;
+    const d = new Date(); d.setHours(h, min, 0, 0);
+    return d;
+  }
+  function paintSectionTimes() {
+    document.querySelectorAll('#flow .flow-head .fh-status').forEach((n) => { n.textContent = ''; n.className = 'fh-status'; });
+    if (!state.customSections || !state.liveId) return;
+    const key = groupOf(state.liveId);
+    const items = groupItems(key);
+    // due: when the next heading that has a time starts
+    const from = state.service.indexOf(items[items.length - 1]) + 1;
+    const after = state.service.slice(from).find((i) => i.section_break && clockOf(i.section_break.time));
+    const due = after && clockOf(after.section_break.time);
+    const node = document.querySelector('#flow .flow-head[data-key="' + CSS.escape(key || '') + '"] .fh-status');
+    if (!node || !due) return;
+    const left = Math.round((due - Date.now()) / 60000);
+    node.textContent = left >= 0 ? left + ' min left' : -left + ' min over';
+    node.classList.toggle('over', left < 0);
+    node.classList.toggle('soon', left >= 0 && left <= 2);
+  }
+
   function renderFlow() {
     const flow = $('flow');
     const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#flow .flow-item');
@@ -229,11 +396,16 @@
       return;
     }
     let section = null;
-    state.service.forEach((item) => {
-      if (item.section !== section) {
+    let groupKey = null;
+    collapsedReady();
+    const liveGroup = groupOf(state.liveId);
+    state.service.forEach((item, index) => {
+      if (index === 0 || item.section !== section || (state.customSections && item.section_break)) {
         section = item.section;
-        flow.append(el('div', { class: 'flow-head', text: section }));
+        groupKey = item.id;
+        if (section) flow.append(flowHead(item, groupKey, liveGroup === groupKey));
       }
+      if (state.collapsed.has(groupKey) && liveGroup !== groupKey) return;
       const live = item.id === state.liveId;
       const row = el('div', {
         class: 'flow-item' + (live ? ' live' : '') + (item.id === state.previewId ? ' selected' : '') + (item.valid ? '' : ' invalid'), role: 'listitem',
@@ -354,7 +526,7 @@
 
   // ----- pre-roll ------------------------------------------------------------------------------------------------
   async function renderPreroll() {
-    const candidates = state.service.filter((i) => i.section === 'PRE-SERVICE' && (i.kind === 'images' || i.kind === 'video'));
+    const candidates = state.service.filter((i) => i.auto === 'PRE-SERVICE' && (i.kind === 'images' || i.kind === 'video'));
     const item = candidates.find((i) => /announce|pre.?roll|welcome/i.test(i.title)) || candidates[0];
     state.prerollId = item ? item.id : null;
     if (!item) return renderFolderPreroll();
@@ -873,7 +1045,7 @@
   function timers() { try { return JSON.parse(store.get(timerKey()) || '{}'); } catch (e) { return {}; } }
   function renderTimers() {
     const t = timers();
-    const section = state.sections[state.liveId];
+    const section = (state.autoSections || {})[state.liveId];
     const now = Date.now();
     let changed = false;
     if (state.liveId && section && section !== 'PRE-SERVICE' && !t.service) { t.service = now; changed = true; }
@@ -895,6 +1067,7 @@
 
   function tick() {
     const now = new Date();
+    paintSectionTimes();
     $('conf-clock').textContent = clockText(now, state.twelve);
     $('start-chip').textContent = timeText(startTime());
     const p = plan();
@@ -940,7 +1113,7 @@
       return el('button', { class: 'menu-item', type: 'button', role: item.checked === undefined ? 'menuitem' : 'menuitemcheckbox',
         'aria-checked': item.checked === undefined ? null : String(!!item.checked), disabled: item.disabled,
         onclick: () => { closeMenu(); if (item.action) item.action(); } },
-      el('span', { class: 'tick', text: item.checked ? '✓' : '' }), el('span', { text: item.label }),
+      el('span', { class: 'tick', text: item.checked ? '✓' : '' }), el('span', { text: item.label || item.text }),
       item.note ? el('span', { class: 'note', text: item.note }) : null);
     }));
     placeMenu(anchor, at);
@@ -1390,6 +1563,7 @@
       items.push({ text: 'Edit Bible slides…', action: () => window.AbundantBible && window.AbundantBible.editItem(item.id) });
     }
     items.push({ text: 'Show now', action: () => goLive(item.id, 0) });
+    items.push({ text: item.section_break && state.customSections ? 'Edit this section…' : 'New section here…', action: () => openSections(item.id, true) });
     items.push({ text: 'Remove from the service', action: () => askRemove(item, row) });
     return items;
   }
@@ -1666,6 +1840,10 @@
     const spark = document.querySelector('.claude-title svg');
     if (spark) document.querySelector('.find-foot .claude-spark').append(spark.cloneNode(true));
     $('service-chip').addEventListener('click', (e) => { e.stopPropagation(); serviceMenu(); });
+    $('sections-chip').addEventListener('click', () => openSections(state.liveId || null));
+    $('sx-close').addEventListener('click', () => { $('sections-dialog').hidden = true; });
+    $('sections-dialog').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $('sections-dialog').hidden = true; } });
+    $('sx-ideas').replaceChildren(...SECTION_IDEAS.map((v) => el('option', { value: v })));
     $('start-chip').addEventListener('click', (e) => {
       e.stopPropagation();
       askText($('start-chip'), { label: serviceLabel() + ' service starts at', type: 'time', value: startTime(), okText: 'Save' }, (v) => { store.set('al-start-' + serviceLabel(), v); tick(); });

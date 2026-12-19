@@ -32,6 +32,7 @@
       <div class="service-chips">
         <button id="service-chip" class="chip menu-chip" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch service">Service</button>
         <button id="start-chip" class="chip" type="button" title="Service start time (click to change)">--:--</button>
+        <button id="sections-chip" class="chip" type="button" title="Name, time and arrange the sections of this service">Sections</button>
       </div>
       <div id="flow" class="flow" role="list"></div>
     </section>
@@ -414,6 +415,21 @@
     <div id="se-order-chips" class="se-order-chips" aria-label="Add a section to the order"></div>
     <p id="se-status" class="muted" aria-live="polite"></p>
     <div class="cd-actions"><button id="se-save" class="nav next cd-primary" type="button">Save song</button></div>
+  </div>
+</div>
+
+<div id="sections-dialog" class="find" role="dialog" aria-labelledby="sx-heading" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="sx-heading">Sections</h2><button id="sx-close" class="chip small" type="button">Close</button></div>
+    <p class="muted sx-help">Put a heading above any item, like your order of service: a name, the time it starts and who leads it.
+      Click a heading in Service flow to fold it away. The sections are saved inside the service file.</p>
+    <datalist id="sx-ideas"></datalist>
+    <div id="sx-list" class="sx-list"></div>
+    <p id="sx-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions">
+      <button id="sx-auto" class="chip" type="button" title="Remove every heading and let ALLive guess the sections again">Back to automatic</button>
+      <button id="sx-save" class="nav next cd-primary" type="button">Save sections</button>
+    </div>
   </div>
 </div>
 

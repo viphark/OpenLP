@@ -9,6 +9,7 @@ adds the few things OpenLP's API is missing, under /api/sunday-prep/:
     GET  /service           every service item with its type, slide count and a small thumbnail
     GET  /item/<id>         one service item with all its slides (text or thumbnails)
     POST /go                {"id": item id, "slide": n}   make an item live at a given slide
+    POST /sections          {"breaks": [{"id", "title", "time", "who"}], "clear_others": bool}   flow headings
     POST /add               {"plugin": "songs", "id": ..., "where": "next" | "end"}   add a search result to the service
 
 and puts the screen's files in OpenLP's "stages" folder, so it is served at  http://<mac>:4316/stage/abundant-life/
@@ -488,11 +489,96 @@ def remove_item(item_id):
     index, _ = _find(item_id)
     if index < 0:
         return False
-    manager.service_items.pop(index)
+    entry = manager.service_items.pop(index)
+    _hand_on_break(manager, entry['service_item'], index)
     manager.repaint_service_list(max(index - 1, 0) if manager.service_items else -1, -1)
     manager.set_modified()
     manager.servicemanager_changed.emit()
     return True
+
+
+# ----- section breaks in the service flow -------------------------------------------------------------------------
+# A break is kept as the first line of the service item's notes ("Section: Christmas Worship | 11:05 AM | Heston"),
+# so it is saved in the service file, moves with its item, and reads sensibly in OpenLP's own Notes and printout.
+
+SECTION_PREFIX = 'Section:'
+SECTION_MAX = 60
+
+
+def section_of(notes):
+    """{'title', 'time', 'who'} from an item's notes, or None."""
+    first = str(notes or '').split('\n', 1)[0].strip()
+    if not first.startswith(SECTION_PREFIX):
+        return None
+    parts = [p.strip() for p in first[len(SECTION_PREFIX):].split('|')]
+    if not parts[0]:
+        return None
+    return {'title': parts[0], 'time': parts[1] if len(parts) > 1 else '', 'who': parts[2] if len(parts) > 2 else ''}
+
+
+def notes_without_section(notes):
+    text = str(notes or '')
+    if section_of(text) is None:
+        return text
+    return text.split('\n', 1)[1] if '\n' in text else ''
+
+
+def _clean_part(value):
+    return ' '.join(str(value or '').replace('|', '/').split())[:SECTION_MAX]
+
+
+def notes_with_section(notes, title, time='', who=''):
+    rest = notes_without_section(notes)
+    title = _clean_part(title)
+    if not title:
+        return rest
+    parts = [title, _clean_part(time), _clean_part(who)]
+    while parts and not parts[-1]:
+        parts.pop()
+    line = SECTION_PREFIX + ' ' + ' | '.join(parts)
+    return line + ('\n' + rest if rest else '')
+
+
+def _hand_on_break(manager, item, index):
+    """item has just left position index (moved or removed): its section break stays where it was, on the item that
+    now holds that place, so moving or removing the first item of a section doesn't take the heading with it."""
+    brk = section_of(item.notes)
+    if brk is None:
+        return
+    item.notes = notes_without_section(item.notes)
+    if index < len(manager.service_items):
+        heir = manager.service_items[index]['service_item']
+        if section_of(heir.notes) is None:
+            heir.notes = notes_with_section(heir.notes, brk['title'], brk['time'], brk['who'])
+
+
+def set_sections(breaks, clear_others=False):
+    """Put section breaks on service items (main thread). breaks: [{'id', 'title', 'time', 'who'}]; an empty
+    title removes that item's break. clear_others: every other item loses its break. Returns how many changed."""
+    manager = _registry().get('service_manager')
+    wanted = {str(b.get('id')): b for b in breaks if isinstance(b, dict)}
+    changed = 0
+    for index, entry in enumerate(manager.service_items):
+        item = entry['service_item']
+        key = str(item.unique_identifier)
+        if key in wanted:
+            b = wanted[key]
+            new = notes_with_section(item.notes, b.get('title'), b.get('time'), b.get('who'))
+        elif clear_others:
+            new = notes_without_section(item.notes)
+        else:
+            continue
+        if new != (item.notes or ''):
+            item.notes = new
+            changed += 1
+            try:
+                manager.repaint_service_list(index, -1)
+            except Exception:
+                log.debug('Sunday Prep Live: service list not repainted', exc_info=True)
+    if changed:
+        manager.set_modified()
+        manager.servicemanager_changed.emit()
+    return changed
 
 
 def move_item(item_id, to_index):
@@ -504,6 +590,7 @@ def move_item(item_id, to_index):
     to_index = max(0, min(int(to_index), len(manager.service_items) - 1))
     if to_index != index:
         entry = manager.service_items.pop(index)
+        _hand_on_break(manager, entry['service_item'], index)
         manager.service_items.insert(to_index, entry)
         manager.repaint_service_list(to_index, -1)
         manager.set_modified()
@@ -588,7 +675,8 @@ def describe_service():
             'slides': count,
             'loops': loops,
             'loop_seconds': getattr(service_item, 'timed_slide_interval', 0) or 0,
-            'notes': str(service_item.notes or ''),
+            'notes': notes_without_section(service_item.notes),
+            'section_break': section_of(service_item.notes),
             'live': str(service_item.unique_identifier) == live_id,
             'thumb': first.get('img'),
             'first_text': first.get('text') if not first.get('img') else None,
@@ -1551,6 +1639,17 @@ def _blueprint():
         if not on_main(lambda: move_item(item_id, to_index)):
             abort(404)
         return '', 204
+
+    @views.route('/sections', methods=['POST'])
+    @login_required
+    def sections():
+        active()
+        data = request.get_json(silent=True) or {}
+        breaks = data.get('breaks')
+        if not isinstance(breaks, list) or len(breaks) > 500:
+            abort(400)
+        changed = on_main(lambda: set_sections(breaks, bool(data.get('clear_others'))))
+        return jsonify({'changed': changed})
 
     @views.route('/themes')
     def themes():

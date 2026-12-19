@@ -46,7 +46,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('installable_app', result.notes.app.name === 'Abundant Life Live' && result.notes.app.display === 'standalone'
       && result.notes.app.start === result.notes.app.here && result.notes.app.icons.every(Boolean) || result.notes.app);
     check('connected', await waitFor(async () => (await page.locator('#conn').getAttribute('class')).includes('ok') && (await page.locator('#conn').innerText()).startsWith('Projector'), 'conn'));
-    const heads = await page.locator('#flow .flow-head').allInnerTexts();
+    const heads = await page.locator('#flow .flow-head .fh-title').allInnerTexts();
     check('sections', ['PRE-SERVICE', 'WORSHIP', 'GIVING & COMMUNION', 'MESSAGE'].every((h) => heads.includes(h)) || heads);
     check('preroll_tiles', (await page.locator('#preroll-grid .tile').count()) === 4 || await page.locator('#preroll-grid .tile').count());
 
@@ -804,6 +804,60 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('band_no_errors', bandErrors.length === 0 || bandErrors.slice(0, 3));
     result.notes.band_title = original;
     await band.close();
+
+    // ----- Sections: the operator's own headings in Service flow (name, time, who), folding, kept in the service -----
+    await page.bringToFront();
+    const svcBefore = await page.evaluate(async () => (await fetch('/api/sunday-prep/service')).json());
+    check('sections_auto_at_first', svcBefore.every((i) => !i.section_break));
+    await page.click('#sections-chip');
+    check('sections_dialog', await waitFor(async () => await page.locator('#sections-dialog').isVisible(), 'sections dialog'));
+    // the guessed sections are there to start from
+    const guessed = await page.locator('#sx-list .sx-break .sx-title').count();
+    check('sections_prefilled', guessed >= 2 || guessed);
+    const firstTitle = page.locator('#sx-list .sx-break .sx-title').first();
+    await firstTitle.fill('Welcoming');
+    await page.locator('#sx-list .sx-break .sx-time').first().fill('11:00 AM');
+    await page.locator('#sx-list .sx-break .sx-who').first().fill('Pastor Makara & Sennea');
+    // a new break above the third item, and remove the last guessed one
+    await page.locator('#sx-list .sx-row').nth(2).locator('.sx-add').click().catch(() => {});
+    const third = page.locator('#sx-list .sx-row').nth(2).locator('.sx-title');
+    await third.fill('Christmas Performance');
+    await page.locator('#sx-list .sx-row').nth(2).locator('.sx-time').fill('11:40 AM');
+    await page.screenshot({ path: path.join(shotDir, 'sections-dialog.png') });
+    await page.click('#sx-save');
+    check('sections_saved', await waitFor(async () => await page.locator('#sections-dialog').isHidden(), 'sections saved'));
+    const sxHeads = async () => page.locator('#flow .flow-head .fh-title').allInnerTexts();
+    check('sections_in_flow', await waitFor(async () => { const h = await sxHeads(); return h[0] === 'WELCOMING' && h.includes('CHRISTMAS PERFORMANCE'); }, 'heads'));
+    check('section_time_who', (await page.locator('#flow .flow-head').first().locator('.fh-time').innerText()) === '11:00 AM'
+      && (await page.locator('#flow .flow-head').first().locator('.fh-who').innerText()) === 'Pastor Makara & Sennea');
+    const svcAfter = await page.evaluate(async () => (await fetch('/api/sunday-prep/service')).json());
+    check('sections_kept_in_openlp', svcAfter[0].section_break && svcAfter[0].section_break.title === 'Welcoming'
+      && svcAfter[2].section_break && svcAfter[2].section_break.time === '11:40 AM' || svcAfter.map((i) => i.section_break));
+    check('section_notes_clean', svcAfter[0].notes === '' || svcAfter[0].notes);
+    // fold the section holding the third item (unless it is live), then unfold
+    const perf = page.locator('#flow .flow-head', { hasText: 'CHRISTMAS PERFORMANCE' });
+    const rowsBefore = await page.locator('#flow .flow-item').count();
+    await perf.click();
+    const folded = await perf.getAttribute('class');
+    const rowsFolded = await page.locator('#flow .flow-item').count();
+    check('section_folds', folded.includes('has-live') || (folded.includes('folded') && rowsFolded < rowsBefore) || { folded, rowsBefore, rowsFolded });
+    await page.locator('#flow .flow-head', { hasText: 'CHRISTMAS PERFORMANCE' }).click();
+    check('section_unfolds', (await page.locator('#flow .flow-item').count()) === rowsBefore);
+    // the item menu has words in it, and offers a new section
+    await page.locator('#flow .flow-item').nth(1).click({ button: 'right' });
+    const menuText = await page.locator('#menu').innerText();
+    check('flow_menu_labels', menuText.includes('Show now') && /New section here|Edit this section/.test(menuText) || menuText);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(5, 5);
+    // a live item in a section with a due time on the next heading shows time left or over
+    await page.evaluate(async (id) => window.AbundantLife.post('/api/sunday-prep/go', { id, slide: 0 }), svcAfter[0].id);
+    check('section_time_left', await waitFor(async () => /min (left|over)$/.test(await page.locator('#flow .flow-head').first().locator('.fh-status').innerText()), 'time left', 5000));
+    await page.screenshot({ path: path.join(shotDir, 'sections-flow.png') });
+    // back to automatic
+    await page.click('#sections-chip');
+    await page.click('#sx-auto');
+    check('sections_back_to_auto', await waitFor(async () => (await page.evaluate(async () => (await fetch('/api/sunday-prep/service')).json())).every((i) => !i.section_break), 'auto'));
+    check('sections_auto_heads', await waitFor(async () => (await sxHeads()).length >= 2 && !(await sxHeads()).includes('WELCOMING'), 'auto heads'));
   } catch (e) {
     result.error = String(e && e.stack || e);
   }
