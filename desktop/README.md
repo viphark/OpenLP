@@ -78,10 +78,11 @@ The Windows installer (`npm run dist:win`) needs Windows, or Wine on Linux. The 
 `.github/workflows/desktop-app.yml` builds the Mac zips and the Windows installer on real machines; run it from the
 Actions tab and download the results from the run's *Artifacts*.
 
-**Releasing an update:** set `version` in `package.json`, commit, then push a tag `allive-v<version>`
-(`git tag allive-v0.3.0 && git push origin allive-v0.3.0`). The workflow builds the apps and publishes a GitHub
-release with that tag; every installed app finds it within a few hours (`src/updater.js`). Updates are read from the
-releases of the repository named in `updater.js` (`REPO`), which must be public for the apps to see them.
+**Publishing an update:** raise `version` in `package.json` and merge into `main`. The workflow builds the apps
+and, when that version has no release yet, publishes release `allive-v<version>` with the Mac zips and the Windows
+installer; every installed app finds it within a few hours (`src/updater.js`). The apps read the releases of the
+repository named in `updater.js` (`REPO`), which is public. (Actions → Desktop app → Run workflow with *publish*
+ticked, or pushing a tag `allive-v<version>`, also publishes.)
 
 Electron is kept on version 37, the last one that runs on macOS 11 Big Sur (the church iMac).
 

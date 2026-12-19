@@ -2,13 +2,19 @@
 # Run it from the Actions tab (Run workflow), or it runs by itself when desktop/ changes.
 # The finished apps are attached to the run as downloads ("Artifacts").
 #
-# Releasing a new version (the apps then update themselves): set "version" in desktop/package.json, commit, and push
-# a tag named allive-v<that version>, e.g.  git tag allive-v0.3.0 && git push origin allive-v0.3.0
-# The release job below puts the Mac zips and the Windows installer on a GitHub release with that tag.
+# Publishing an update (every installed app finds it within a few hours and updates itself):
+#   raise "version" in desktop/package.json and merge into main. When main gets a version that has no release yet,
+#   the release job below publishes the Mac zips and the Windows installer as release allive-v<version>.
+#   Pushing a tag allive-v<version>, or Run workflow with "publish" ticked, does the same.
 name: Desktop app
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this build as an update (if its version has no release yet)
+        type: boolean
+        default: false
   push:
     branches:
       - '**'
@@ -60,22 +66,40 @@ jobs:
           path: desktop/dist/*.exe
 
   release:
-    if: startsWith(github.ref, 'refs/tags/allive-v')
+    if: >-
+      startsWith(github.ref, 'refs/tags/allive-v') ||
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish)
     needs: [mac, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: The tag matches the app's version
+      - name: Version to publish
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          want="allive-v$(node -p "require('./desktop/package.json').version")"
-          [ "$want" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} but package.json says $want"; exit 1; }
+          tag="allive-v$(node -p "require('./desktop/package.json').version")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "tag ${GITHUB_REF_NAME} but package.json says $tag"; exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already published: nothing to do (raise the version in desktop/package.json for a new update)"
+            echo "new=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
+        if: steps.v.outputs.new == 'yes'
         with:
           path: out
           merge-multiple: true
       - name: Publish the release
+        if: steps.v.outputs.new == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" out/*.zip out/*.exe --title "Abundant Life Live ${GITHUB_REF_NAME#allive-v}" --generate-notes
+          TAG: ${{ steps.v.outputs.tag }}
+        run: gh release create "$TAG" out/*.zip out/*.exe --target "$GITHUB_SHA" --title "Abundant Life Live ${TAG#allive-v}" --generate-notes
