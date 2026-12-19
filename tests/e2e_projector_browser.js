@@ -118,6 +118,16 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       }), 'confidence video'));
       const box = await conf.locator('#mirrorBox').boundingBox();
       check('confidence_video_size', !!box && box.width > 1000 || box);
+      // as big as the stage screen allows: fills the middle area's height or width, no caption underneath
+      const fill = await conf.evaluate(() => {
+        const area = document.getElementById('currentBox').getBoundingClientRect();
+        const b = document.getElementById('mirrorBox').getBoundingClientRect();
+        return { area: [area.width, area.height], box: [b.width, b.height], vh: innerHeight,
+          caption: !!document.querySelector('.media .cap') };
+      });
+      result.notes.confidence_video_fill = fill;
+      check('confidence_video_fills', (fill.box[1] >= fill.area[1] * 0.97 || fill.box[0] >= fill.area[0] * 0.97) &&
+        fill.box[1] > fill.vh * 0.8 && !fill.caption);
       await conf.screenshot({ path: path.join(shotDir, 'confidence-video.png') });
       await conf.close();
       const sought = await api('/api/sunday-prep/media', { action: 'seek', value: 8000 });
