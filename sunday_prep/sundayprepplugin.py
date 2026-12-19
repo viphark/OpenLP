@@ -35,7 +35,7 @@ try:
 except Exception:
     log.exception('Sunday Prep: screen guard')
 
-__version__ = '2.3.0'
+__version__ = '2.3.1'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -223,6 +223,11 @@ class SundayPrepPlugin(Plugin):
             self.when_screens_ready(bible_look.start_theme)
         except Exception:
             log.exception('Sunday Prep: Bible look not available')
+        try:
+            from .lib import seamless_loop
+            self.when_screens_ready(seamless_loop.install)  # no black flash each time a looping video starts over
+        except Exception:
+            log.exception('Sunday Prep: seamless video loops not available')
         if self.settings.value(LIVE_AT_START_KEY):
             # once OpenLP's screens have loaded; shown behind OpenLP, without taking the focus at start-up
             self.when_screens_ready(lambda: self.is_active() and self._open_live_window(quiet=True, activate=False))

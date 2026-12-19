@@ -143,6 +143,38 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       await page.waitForTimeout(600);
       await api('/api/sunday-prep/go', { id: video.id, slide: 0 });
       check('video_loop_applied_when_live', await waitFor(async () => { const m = await api('/api/sunday-prep/media'); return (m.video && m.loop === true) || m; }, 'loop applied'));
+      // through the end of a looping video: it starts over with no blank screen in between
+      // (OpenLP may still be loading the video it just put live: wait for it, then play until it is playing)
+      await page.waitForTimeout(1500);
+      for (let i = 0; i < 4 && (await api('/api/sunday-prep/media')).playing !== true; i++) {
+        await api('/api/sunday-prep/media', { action: 'play' });
+        await waitFor(async () => (await api('/api/sunday-prep/media')).playing === true, 'playing again', 3000);
+      }
+      check('video_loop_playing_before_end', (await api('/api/sunday-prep/media')).playing === true);
+      const len = (await api('/api/sunday-prep/media')).length;
+      await api('/api/sunday-prep/media', { action: 'seek', value: Math.max(0, len - 1500) });
+      const seen = await page.evaluate(async () => {
+        const out = { blank: false, hidden: false, samples: 0 };
+        const end = Date.now() + 4000;
+        while (Date.now() < end) {
+          const poll = await (await fetch('/api/v2/core/poll', { cache: 'no-store' })).json().catch(() => null);
+          const r = poll && (poll.results || poll);
+          if (r && r.blank) out.blank = true;
+          if (document.getElementById('video').hidden) out.hidden = true;
+          // OpenLP's "black" is Reveal's pause overlay in the display drawn over the video
+          try {
+            const w = document.getElementById('display').contentWindow;
+            if (w.Reveal && w.Reveal.isPaused() && w.document.body.style.opacity !== '0') out.black = (out.black || 0) + 1;
+          } catch (e) { out.frameError = String(e).slice(0, 80); }
+          out.samples++;
+          await new Promise((res) => setTimeout(res, 100));
+        }
+        return out;
+      });
+      const after = await api('/api/sunday-prep/media');
+      check('video_loop_no_blank', (!seen.blank && !seen.hidden && !seen.black && !seen.frameError && seen.samples > 10) || seen);
+      check('video_loop_starts_over', (after.playing === true && after.position < len - 1500) || after);
+      result.notes.video_loop_end = { seen, after, len };
       // right-click → Loop this video turns it off again, and the next time it goes live it plays once
       await stage.locator('#flow .flow-item', { hasText: video.title.replace(/^Sunday Prep: /, '').slice(0, 12) }).first().click({ button: 'right' });
       await stage.locator('#menu .menu-item', { hasText: 'Loop this video' }).click();
