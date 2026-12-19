@@ -452,6 +452,7 @@
           }
         },
       }, el('span', { class: 't', text: cleanTitle(item.title) + (live ? ' · LIVE' : '') }),
+      item.loop_video ? el('span', { class: 'loop-mark', title: 'Plays again when it ends', 'aria-label': 'loops', text: '⟳' }) : null,
       el('span', { class: 'n', text: item.slides > 1 ? String(item.slides) : '' })),
       el('button', { class: 'del', type: 'button', 'aria-label': 'Remove ' + cleanTitle(item.title) + ' from the service',
         title: 'Remove from the service', onclick: (e) => { e.stopPropagation(); askRemove(item, row); } }, '×'));
@@ -1557,12 +1558,22 @@
     el('span', { class: 'name', text: song.title }));
   }
 
+  async function setVideoLoop(item, on) {
+    try {
+      await post('/api/sunday-prep/video-loop', { id: item.id, on });
+      toast(on ? '“' + cleanTitle(item.title) + '” will play again when it ends' : '“' + cleanTitle(item.title) + '” plays once');
+      await refreshService();
+    } catch (e) { if (e.message !== 'login') toast('OpenLP could not change the loop'); }
+  }
   function flowMenu(item, row) {
     const items = [];
     if (isOurBible(item) || item.kind === 'bible') {
       items.push({ text: 'Edit Bible slides…', action: () => window.AbundantBible && window.AbundantBible.editItem(item.id) });
     }
     items.push({ text: 'Show now', action: () => goLive(item.id, 0) });
+    if (item.kind === 'video') {
+      items.push({ text: 'Loop this video', checked: !!item.loop_video, action: () => setVideoLoop(item, !item.loop_video) });
+    }
     items.push({ text: item.section_break && state.customSections ? 'Edit this section…' : 'New section here…', action: () => openSections(item.id, true) });
     items.push({ text: 'Remove from the service', action: () => askRemove(item, row) });
     return items;
@@ -2028,7 +2039,12 @@
   $('preview-go').addEventListener('click', () => { if (state.previewId) showItem(state.previewId, state.previewSlide || 0); });
   $('preview-close').addEventListener('click', closePreview);
   $('media-stop').addEventListener('click', () => mediaDo('stop'));
-  $('media-loop').addEventListener('click', () => mediaDo('loop', $('media-loop').getAttribute('aria-pressed') !== 'true'));
+  $('media-loop').addEventListener('click', async () => {
+    const on = $('media-loop').getAttribute('aria-pressed') !== 'true';
+    $('media-loop').setAttribute('aria-pressed', String(on));
+    await mediaDo('loop', on);
+    toast(on ? 'This video will play again when it ends (saved with the service)' : 'This video plays once');
+  });
   $('media-seek').addEventListener('input', (e) => { media.seeking = true; $('media-time').textContent = duration(+e.target.value); });
   $('media-seek').addEventListener('change', async (e) => { await mediaDo('seek', +e.target.value); media.seeking = false; });
   $('media-volume').addEventListener('change', (e) => mediaDo('volume', +e.target.value));

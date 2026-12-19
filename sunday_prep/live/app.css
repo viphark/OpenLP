@@ -302,6 +302,9 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .media-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--text); display: grid; place-items: center; padding: 0; }
 .media-btn.play { width: 44px; height: 44px; background: var(--accent); border-color: var(--accent); color: #FFF; }
 .media-btn.small { width: 30px; height: 30px; color: var(--muted); }
+.media-btn.labelled { width: auto; border-radius: 15px; padding: 0 10px 0 8px; display: inline-flex; gap: 5px; align-items: center; font: inherit; font-size: 12px; font-weight: 600; }
+.media-btn[aria-pressed="true"].labelled { background: var(--accent); color: #FFF; }
+.flow-item .loop-mark { flex: none; color: var(--accent); font-size: 13px; margin-left: 4px; }
 .media-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .media-btn[disabled] { opacity: .4; cursor: default; }
 .media-btn .i-pause, .media-bar.playing .media-btn .i-play { display: none; }

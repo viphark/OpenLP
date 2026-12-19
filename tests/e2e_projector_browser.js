@@ -132,6 +132,23 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       await stage.click('#media-stop');
       check('media_stopped', await waitFor(async () => { const m = await api('/api/sunday-prep/media'); return (m.playing === false && m.position < 1000) || m; }, 'stopped'));
       check('media_bad_action', (await api('/api/sunday-prep/media', { action: 'explode' })).status === 400);
+      // Looping belongs to each video (saved in the service), not to every video like OpenLP's own switch
+      const svcVideo = async () => (await api('/api/sunday-prep/service')).find((i) => i.id === video.id);
+      check('video_loop_off_after_toggles', (await svcVideo()).loop_video === !!loopBefore);
+      await api('/api/sunday-prep/video-loop', { id: video.id, on: true });
+      check('video_loop_saved', (await svcVideo()).loop_video === true && (await svcVideo()).notes === '');
+      check('video_loop_mark', await waitFor(async () => (await stage.locator('#flow .flow-item .loop-mark').count()) === 1, 'loop mark'));
+      check('video_loop_live_now', (await api('/api/sunday-prep/media')).loop === true);
+      await api('/api/sunday-prep/go', { id: await itemId('Goodness'), slide: 0 });
+      await page.waitForTimeout(600);
+      await api('/api/sunday-prep/go', { id: video.id, slide: 0 });
+      check('video_loop_applied_when_live', await waitFor(async () => { const m = await api('/api/sunday-prep/media'); return (m.video && m.loop === true) || m; }, 'loop applied'));
+      // right-click → Loop this video turns it off again, and the next time it goes live it plays once
+      await stage.locator('#flow .flow-item', { hasText: video.title.replace(/^Sunday Prep: /, '').slice(0, 12) }).first().click({ button: 'right' });
+      await stage.locator('#menu .menu-item', { hasText: 'Loop this video' }).click();
+      check('video_loop_menu_off', await waitFor(async () => (await svcVideo()).loop_video === false, 'menu off'));
+      check('video_loop_off_live', await waitFor(async () => (await api('/api/sunday-prep/media')).loop === false, 'loop off'));
+      await stage.screenshot({ path: path.join(shotDir, 'stage-video-loop.png') });
       await stage.close();
       // Then a song again: the video goes away
       await api('/api/sunday-prep/go', { id: await itemId('Goodness'), slide: 0 });
