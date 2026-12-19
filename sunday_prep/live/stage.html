@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abundant Life Live</title>
+<link rel="icon" href="logo.png">
+<!-- lets Safari's File → Add to Dock (and Chrome/Edge "Install") make it its own app with the right name and icon -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="AL Live">
+<meta name="application-name" content="Abundant Life Live">
+<meta name="theme-color" content="#111111">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="fonts.css">
+<script src="compat.js"></script>
+<script src="layout.js"></script>
+</head>
+<body>
+<div id="app" class="app">
+
+  <aside class="left">
+    <section class="panel flow-panel" aria-label="Service flow">
+      <div class="brand">
+        <img class="logo" src="logo.png" alt="Abundant Life logo">
+        <span class="brand-name">Abundant Life</span>
+        <button id="role-chip" class="chip small role-chip" type="button" hidden title="This device can only watch. Enter a PIN to control.">View only</button>
+        <button id="settings-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings: Sunday Prep options, projector screen, Claude"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button>
+        <button id="layout-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Layout" title="Layout: light or dark, panel sizes, show or hide panels"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16M15 4v16"></path></svg></button>
+      </div>
+      <h2 class="panel-title" title="Drag an item to move it · × removes it · click to show it">Service flow</h2>
+      <div class="service-chips">
+        <button id="service-chip" class="chip menu-chip" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch service">Service</button>
+        <button id="start-chip" class="chip" type="button" title="Service start time (click to change)">--:--</button>
+        <button id="sections-chip" class="chip" type="button" title="Name, time and arrange the sections of this service">Sections</button>
+      </div>
+      <div id="flow" class="flow" role="list"></div>
+    </section>
+    <div class="gutter row" data-drag="flow" role="separator" aria-orientation="horizontal" aria-label="Drag to resize Service flow and Libraries" title="Drag to resize"></div>
+
+    <section class="panel library" id="library" aria-label="Libraries">
+      <div class="lib-head">
+        <span class="lib-title">Libraries</span>
+        <label class="search-pill">
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+          <input id="lib-search" type="search" placeholder="Search" aria-label="Search the library">
+        </label>
+        <button id="lib-filter" class="icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Sort and filter" title="Sort and filter"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg></button>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Library">
+        <button role="tab" class="tab" data-tab="songs" aria-selected="true"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18V5l11-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg>Songs</button>
+        <button role="tab" class="tab" data-tab="bibles" aria-selected="false"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="1.5"></rect></svg>Bible</button>
+        <button role="tab" class="tab" data-tab="media" aria-selected="false"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M10 9l5 3-5 3z"></path></svg>Media</button>
+        <button role="tab" class="tab" data-tab="presentations" aria-selected="false" title="Presentations: PDFs and PowerPoints"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2"></rect><path d="M12 17v4M8 21h8"></path></svg>Presentations</button>
+        <button role="tab" class="tab tab-more" data-tab="custom" aria-selected="false" title="Custom slides">⋯</button>
+      </div>
+      <div id="lib-crumb" class="crumb"></div>
+      <div id="lib-list" class="lib-list" role="list"></div>
+      <div class="lib-foot"><button id="lib-new" class="link-btn" type="button" title="Type a new song">+ New</button><button id="lib-new-folder" class="link-btn" type="button" title="A new folder here (folders can go inside folders)">New folder</button><button id="lib-upload" class="link-btn" type="button" hidden title="Choose one or more files to add here">+ Add files</button><input id="lib-file" type="file" multiple accept=".pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf" hidden><span id="lib-count" class="muted"></span></div>
+      <div id="lib-drop" class="lib-drop" hidden>Drop files to add them here</div>
+    </section>
+  </aside>
+  <div class="gutter col" data-drag="left" role="separator" aria-orientation="vertical" aria-label="Drag to resize the left column" title="Drag to resize · double-click to reset"></div>
+
+  <main class="middle">
+    <div id="recover" class="recover" role="alert" hidden>
+      <div class="recover-text"><strong>OpenLP closed unexpectedly.</strong> <span id="recover-detail"></span></div>
+      <div class="recover-actions">
+        <button id="recover-show" class="nav next recover-main" type="button">Put it back on screen</button>
+        <button id="recover-only" class="chip" type="button">Restore the service only</button>
+        <button id="recover-no" class="chip" type="button">No thanks</button>
+      </div>
+    </div>
+    <div class="panel toolbar">
+      <span class="present">Present</span>
+      <button id="simple-exit" class="chip simple-only" type="button" title="Back to the full Live screen">Exit simple mode</button>
+      <button id="find-open" class="find-field" type="button" aria-label="Find a song, verse or file (Command F)">
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <span>Find a song, verse or file</span><kbd>⌘F</kbd>
+      </button>
+      <button id="toolbar-more" class="chip" type="button" aria-haspopup="menu" title="Set list, quick slide, message, band">More ▾</button>
+      <button id="setlist-open" class="chip" type="button" title="Build Sunday's set list: see when each song was last played">Set list</button>
+      <button id="custom-open" class="chip" type="button" title="A quick text slide (e.g. Please silence your phones)">+ Slide</button>
+      <button id="message-open" class="chip" type="button" title="A message across the bottom of the projector, without leaving the slide">Message</button>
+      <button id="band-open" class="chip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Chord charts for the band: on their phones and tablets, and to take home">Band</button>
+      <div class="display-buttons" role="toolbar" aria-label="Display">
+        <button class="dbtn" data-display="show" aria-pressed="false" aria-label="Show" title="Show">
+          <svg aria-hidden="true" width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="2" y="3" width="22" height="16" rx="2.5"></rect><path d="M7 8h12M9 11h8M7 14h12"></path></svg>
+        </button>
+        <button class="dbtn" data-display="blank" aria-pressed="false" aria-label="Blank to black" title="Blank to black">
+          <svg aria-hidden="true" width="26" height="22" viewBox="0 0 26 22"><rect x="2" y="3" width="22" height="16" rx="2.5" fill="currentColor"></rect><rect class="inner" x="5" y="6" width="16" height="10" rx="1" fill="none" stroke-width="1.5"></rect></svg>
+        </button>
+        <button class="dbtn" data-display="desktop" aria-pressed="false" aria-label="Blank to desktop" title="Blank to desktop">
+          <svg aria-hidden="true" width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><rect x="2" y="3" width="22" height="16" rx="2.5"></rect><path d="M3 4l20 14M23 4L3 18"></path></svg>
+        </button>
+      </div>
+      <span id="conn" class="conn toolbar-status" role="status">Connecting…</span>
+    </div>
+
+    <section class="panel main-card" id="main-card">
+      <div id="preroll" class="preroll">
+        <div class="divider"><span>PRE-SERVICE</span><i></i></div>
+        <div class="preroll-head">
+          <span class="h3">Pre-roll</span>
+          <button id="preroll-chip" class="chip small" type="button" title="Change how long each slide stays up">Slide show</button>
+          <span id="preroll-next" class="muted right"></span>
+        </div>
+        <div id="preroll-grid" class="preroll-grid"></div>
+      </div>
+
+      <div class="divider"><span id="live-section">LIVE</span><i></i></div>
+      <div class="live-head">
+        <h1 id="live-title">Nothing live yet</h1>
+        <span id="live-meta" class="muted"></span>
+        <button id="live-loop" class="chip small" type="button" title="Change how long each slide of this loop stays up" hidden>Loop</button>
+        <button id="live-rec" class="chip small" type="button" title="Record when each slide changes (at rehearsal), so Auto can play the song by itself" hidden>● Rec</button>
+        <button id="live-auto" class="chip small" type="button" title="Move the slides by themselves at the rehearsal timings (any click or key stops it)" hidden>▶ Auto</button>
+        <button id="live-song-edit" class="chip small" type="button" title="Fix the words, sections or order of this song" hidden>Edit song</button>
+        <button id="live-edit" class="chip small" type="button" title="Change the words, layout or look of this Bible passage" hidden>Edit slides</button>
+        <span id="live-pos" class="muted right" aria-live="polite"></span>
+      </div>
+      <div id="guide" class="guide" hidden></div>
+      <div class="live-row">
+        <div class="live-frame">
+          <div id="live-screen" class="screen live">
+            <span class="badge">LIVE</span>
+            <img id="live-image" alt="">
+            <div id="live-text" class="screen-text"></div>
+            <iframe id="live-mirror" class="mirror" title="What the projector shows" tabindex="-1" aria-hidden="true"></iframe>
+            <div id="live-overlay" class="overlay" hidden></div>
+          </div>
+        </div>
+        <div class="upnext" id="upnext">
+          <span class="label" id="upnext-label">UP NEXT</span>
+          <div id="next-screen" class="screen next"><img id="next-image" alt=""><div id="next-text" class="screen-text small"></div></div>
+          <span id="next-label" class="next-label"></span>
+          <!-- PREVIEW: an item clicked in the service flow, shown here only (not on the projector) -->
+          <div id="preview-tools" class="preview-tools" hidden>
+            <div id="preview-meta" class="preview-meta"></div>
+            <div class="preview-actions">
+              <button id="preview-go" class="chip go-live" type="button" title="Show this slide on the projector (or double-click the item)">Show on projector</button>
+              <button id="preview-close" class="chip small" type="button" title="Back to Up Next (Esc)">Close</button>
+            </div>
+          </div>
+          <span class="muted tip" id="upnext-tip">Click any slide below to jump to it</span>
+        </div>
+      </div>
+      <div id="media-bar" class="media-bar" role="group" aria-label="Video playback" hidden>
+        <button id="media-play" class="media-btn play" type="button" title="Play the video" aria-label="Play">
+          <svg class="i-play" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
+          <svg class="i-pause" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>
+        </button>
+        <button id="media-stop" class="media-btn" type="button" title="Stop the video and go back to the start" aria-label="Stop">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><rect x="5" y="5" width="14" height="14" fill="currentColor"/></svg>
+        </button>
+        <span id="media-time" class="media-time">00:00</span>
+        <input id="media-seek" class="media-seek" type="range" min="0" max="0" step="100" value="0" aria-label="Position in the video">
+        <span id="media-length" class="media-time">00:00</span>
+        <button id="media-loop" class="media-btn small" type="button" title="Play the video again when it ends" aria-pressed="false" aria-label="Loop">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
+        </button>
+        <label class="media-vol" title="Volume"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5L6 9H2v6h4l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+          <input id="media-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume"></label>
+      </div>
+      <div id="preview-wrap" class="preview-wrap" hidden>
+        <span id="preview-strip-label" class="label muted"></span>
+        <div id="preview-strip" class="strip" role="list" aria-label="Slides in the previewed item"></div>
+      </div>
+      <div id="strip" class="strip" role="list" aria-label="Slides"></div>
+      <div class="nav-buttons">
+        <button id="back" class="nav back" type="button">BACK</button>
+        <button id="next" class="nav next" type="button">NEXT</button>
+      </div>
+    </section>
+  </main>
+  <div class="gutter col r" data-drag="right" role="separator" aria-orientation="vertical" aria-label="Drag to resize the right column" title="Drag to resize · double-click to reset"></div>
+
+  <aside class="right">
+    <section class="panel outputs" id="outputs">
+      <div class="out-head">
+        <span class="label muted">Output preview</span>
+        <button id="theme-open" class="theme-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Choose the projector theme" hidden>
+          <span class="theme-swatch"><img id="theme-thumb" alt=""></span>
+          <b id="theme-name">…</b>
+          <svg aria-hidden="true" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+      </div>
+      <div class="screen mini" id="proj-screen"><img id="proj-image" alt="Projector preview"><iframe id="proj-mirror" class="mirror" title="What the projector shows" tabindex="-1" aria-hidden="true"></iframe></div>
+      <span class="out-name">Projector</span>
+      <div class="confidence" id="confidence" title="The stage screen, as the band sees it (Tools → Sunday Prep → Open confidence monitor)">
+        <!-- the real confidence monitor page, drawn at 1920×1080 and scaled down (app.js) -->
+        <iframe id="conf-frame" class="conf-frame" title="Confidence monitor" tabindex="-1" aria-hidden="true"></iframe>
+        <div class="conf-text" hidden>
+          <div class="conf-top"><span id="conf-clock">--:--</span><span id="conf-timer"></span></div>
+          <div id="conf-tag" class="conf-tag"></div>
+          <div id="conf-now" class="conf-now"></div>
+          <div id="conf-next" class="conf-next"></div>
+        </div>
+      </div>
+      <span class="out-name">Confidence Monitor</span>
+    </section>
+    <section class="panel ready" id="ready">
+      <div class="out-head"><span class="label muted">Sunday check</span><span id="ready-pill" class="ready-pill ok" aria-live="polite">All good</span></div>
+      <ul id="ready-problems" class="ready-problems" hidden></ul>
+      <ul id="ready-list" class="ready-list"></ul>
+      <form id="ready-form" class="ready-form"><input id="ready-new" class="ready-new" autocomplete="off" placeholder="Add a check…" aria-label="Add a check to the list"><button class="link-btn small" id="ready-reset" type="button" title="Untick everything">Untick all</button></form>
+    </section>
+    <section class="panel timers" id="timers">
+      <div class="out-head"><span class="label muted">Timers</span><button id="timer-reset" class="link-btn small" type="button" title="Start both timers again">Reset</button></div>
+      <span id="timer-name" class="muted">Worship set</span>
+      <button id="timer-big" class="timer-big" type="button" title="Time left in the worship set (click to change its length)">00:00</button>
+      <div class="timer-row"><span class="muted">Service</span><span><span id="timer-service">00:00</span> / <button id="timer-plan" class="plan" type="button" title="Planned length of the service (click to change)">90:00</button></span></div>
+      <div class="timer-row"><span id="run-status" class="run-status muted">No run sheet yet</span><button id="run-open" class="link-btn small" type="button" title="Plan how long each item takes">Run sheet</button></div>
+    </section>
+    <section class="panel claude" id="claude">
+      <span class="label muted claude-title"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#D97757" stroke-width="2.6" stroke-linecap="round"><path d="M12 12L21.8 14"></path><path d="M12 12L19.6 18.4"></path><path d="M12 12L15.5 21.4"></path><path d="M12 12L10.5 21.9"></path><path d="M12 12L5.9 19.9"></path><path d="M12 12L2.6 15.4"></path><path d="M12 12L2.2 10"></path><path d="M12 12L4.4 5.6"></path><path d="M12 12L8.5 2.6"></path><path d="M12 12L13.5 2.1"></path><path d="M12 12L18.1 4.1"></path><path d="M12 12L21.4 8.6"></path></svg>Ask Claude</span>
+      <form id="claude-form" class="claude-form">
+        <input id="claude-input" class="claude-input" autocomplete="off" placeholder="The loop stopped…" aria-label="Ask Claude how to do something">
+      </form>
+      <div id="claude-answer" class="claude-answer" aria-live="polite" hidden></div>
+      <div class="claude-tools">
+        <button class="link-btn" type="button" data-claude="setlist">Set list</button>
+        <button class="link-btn" type="button" data-claude="photo">Photo → song</button>
+        <button class="link-btn" type="button" data-claude="khmer">Khmer draft</button>
+      </div>
+      <p id="claude-off" class="claude-off muted" hidden>To switch on: OpenLP → Tools → Sunday Prep → Claude API key…</p>
+    </section>
+  </aside>
+</div>
+
+<div id="find" class="find" role="dialog" aria-label="Quick find" hidden>
+  <div class="find-box">
+    <div class="find-input-row">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <input id="find-input" type="text" placeholder="Song title or words, Bible reference (John 3:16), or file name" aria-label="Find">
+      <span class="muted">esc to close</span>
+    </div>
+    <div id="find-results" class="find-results" role="listbox"></div>
+    <div class="find-foot muted"><span class="claude-spark" aria-hidden="true"></span><span>Not here? <button id="find-claude" class="inline-link" type="button">Ask Claude</button> to add it from a photo of the chord sheet</span></div>
+  </div>
+</div>
+
+<div id="bible" class="find bible" role="dialog" aria-label="Bible" hidden>
+  <div class="find-box bible-box">
+    <div class="bible-head">
+      <div class="bible-search">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <input id="bible-search" type="text" placeholder="Book or reference, e.g. John 3:16" aria-label="Find a book or reference" autocomplete="off">
+      </div>
+      <label class="bible-version"><span class="sr-only">Version</span><select id="bible-version" aria-label="Bible version"></select></label>
+      <button id="bible-close" class="icon-btn" type="button" aria-label="Close the Bible" title="Close (esc)">✕</button>
+    </div>
+    <nav id="bible-crumb" class="crumb bible-crumb" aria-label="Where you are"></nav>
+    <div id="bible-body" class="bible-body"></div>
+    <div id="bible-foot" class="bible-foot" hidden>
+      <div class="bible-show">
+        <div id="bible-preview" class="bible-preview" aria-label="Slide preview"></div>
+        <div id="bible-strip" class="bible-strip" role="list" aria-label="Slides"></div>
+      </div>
+      <div class="bible-choose">
+        <div class="bible-sel"><b id="bible-ref"></b> <span id="bible-count" class="muted"></span> <button id="bible-clear" class="link-btn small" type="button" hidden>Clear</button></div>
+        <div class="bible-opts">
+          <label>With <select id="bible-second" aria-label="Second version"></select></label>
+          <div class="seg small" role="radiogroup" aria-label="Two versions" id="bible-layout">
+            <button type="button" role="radio" data-layout="stacked" aria-checked="true" title="One version above the other">Stacked</button>
+            <button type="button" role="radio" data-layout="side" aria-checked="false" title="The two versions next to each other">Side by side</button>
+          </div>
+          <label>First <select id="bible-order" aria-label="Which language comes first"><option value="en">English</option><option value="km">Khmer</option></select></label>
+          <label>Verses per slide <select id="bible-per-slide"></select></label>
+          <label class="bible-check"><input id="bible-numbers" type="checkbox"> Verse numbers</label>
+          <label>Reference <select id="bible-reference"><option value="footer">In the footer</option><option value="slide">On each slide</option><option value="off">Off</option></select></label>
+        </div>
+        <div class="bible-actions">
+          <button id="bible-now" class="bbtn bible-now" type="button">Show now</button>
+          <button id="bible-next" class="bbtn bible-add" type="button">Add after live</button>
+          <button id="bible-end" class="bbtn" type="button">Add to end</button>
+          <span class="bible-tools">
+            <button id="bible-edit-open" class="bbtn" type="button" title="Change the words on each slide">Edit slides</button>
+            <button id="bible-look-open" class="bbtn" type="button" title="Fonts, sizes, colours and background for every Bible passage">Look…</button>
+          </span>
+        </div>
+      </div>
+    </div>
+    <div id="bible-edit" class="bible-panel" role="dialog" aria-label="Edit slides" hidden>
+      <div class="bp-head">
+        <h2 id="bible-edit-title">Edit slides</h2>
+        <span id="bible-edit-note" class="muted"></span>
+        <span class="bp-spacer"></span>
+        <button id="bible-edit-reset" class="bbtn" type="button" title="Back to the Bible's own words, one group of verses per slide">Reset to Bible text</button>
+        <button id="bible-edit-cancel" class="bbtn" type="button">Cancel</button>
+        <button id="bible-edit-done" class="bbtn bible-add" type="button">Done</button>
+      </div>
+      <p class="bp-hint muted">Click into the words to change them. The small numbers are verse numbers. Slides you change keep your words when you add the passage.</p>
+      <div id="bible-edit-list" class="bible-edit-list"></div>
+    </div>
+    <div id="bible-look" class="bible-panel" role="dialog" aria-label="Bible look" hidden>
+      <div class="bp-head">
+        <h2>How Bible passages look</h2>
+        <span class="muted">On the projector, for every passage from this window</span>
+        <span class="bp-spacer"></span>
+        <button id="look-defaults" class="bbtn" type="button">Standard look</button>
+        <button id="look-cancel" class="bbtn" type="button">Cancel</button>
+        <button id="look-save" class="bbtn bible-add" type="button">Save</button>
+      </div>
+      <div class="look-body">
+        <div class="look-preview-col">
+          <div id="look-preview" class="bible-preview look-preview" aria-label="Preview"></div>
+          <div class="seg small" role="radiogroup" aria-label="Preview layout" id="look-sample">
+            <button type="button" role="radio" data-sample="stacked" aria-checked="true">Stacked</button>
+            <button type="button" role="radio" data-sample="side" aria-checked="false">Side by side</button>
+            <button type="button" role="radio" data-sample="en" aria-checked="false">English</button>
+            <button type="button" role="radio" data-sample="km" aria-checked="false">Khmer</button>
+          </div>
+          <p class="bp-hint muted">The preview uses the verses you chose (or a sample). Long passages shrink to fit the screen.</p>
+        </div>
+        <div class="look-controls" id="look-controls">
+          <fieldset><legend>English</legend>
+            <label>Font <select data-look="en_font"></select></label>
+            <label>Weight <select data-look="en_weight"><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semibold</option><option value="700">Bold</option><option value="800">Extra bold</option></select></label>
+            <label class="bible-check"><input type="checkbox" data-look="caps"> ALL CAPITALS</label>
+          </fieldset>
+          <fieldset><legend>Khmer</legend>
+            <label>Font <select data-look="km_font"></select></label>
+            <label>Weight <select data-look="km_weight"><option value="400">Regular</option><option value="700">Bold</option></select></label>
+            <label>Size <input type="range" min="60" max="140" step="5" data-look="km_scale"> <output data-show="km_scale"></output></label>
+            <label class="bible-check"><input type="checkbox" data-look="km_digits"> Khmer verse numbers (១២)</label>
+          </fieldset>
+          <fieldset><legend>Text</legend>
+            <label>Size <input type="range" min="20" max="120" step="2" data-look="size"> <output data-show="size"></output></label>
+            <label>Line spacing <input type="range" min="90" max="200" step="5" data-look="line"> <output data-show="line"></output></label>
+            <label>Across <select data-look="align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option><option value="justify">Justified</option></select></label>
+            <label>Up and down <select data-look="valign"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label>
+            <label>Colour <input type="color" data-look="color"></label>
+            <label>Verse numbers <input type="color" data-look="number_color"></label>
+            <label class="bible-check"><input type="checkbox" data-look="shadow"> Soft shadow</label>
+          </fieldset>
+          <fieldset><legend>Background</legend>
+            <label>Behind the words <select data-look="background"><option value="theme">The service theme's background</option><option value="color">A plain colour</option></select></label>
+            <label>Colour <input type="color" data-look="bg_color"></label>
+          </fieldset>
+          <fieldset><legend>New passages start with</legend>
+            <label>Two versions <select data-look="layout"><option value="stacked">Stacked</option><option value="side">Side by side</option></select></label>
+            <label>First <select data-look="order"><option value="en">English</option><option value="km">Khmer</option></select></label>
+            <label>Reference <select data-look="reference"><option value="footer">In the footer</option><option value="slide">On each slide</option><option value="off">Off</option></select></label>
+          </fieldset>
+          <fieldset><legend>Version names</legend>
+            <p class="bp-hint muted">The short name shown on slides and in the service flow.</p>
+            <div id="look-abbrs" class="look-abbrs"></div>
+          </fieldset>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="login" class="find" role="dialog" aria-label="Sign in to OpenLP" hidden>
+  <form id="login-form" class="find-box login-box">
+    <h2>Sign in to OpenLP</h2>
+    <p class="muted">OpenLP's remote needs a username and password (OpenLP → Settings → Remote).</p>
+    <input id="login-user" autocomplete="username" placeholder="Username">
+    <input id="login-pass" type="password" autocomplete="current-password" placeholder="Password">
+    <button class="nav next" type="submit">SIGN IN</button>
+    <p id="login-error" class="error" hidden>That didn't work. Check the username and password in OpenLP.</p>
+  </form>
+</div>
+
+<div id="setlist" class="find" role="dialog" aria-labelledby="sl-title" hidden>
+  <div class="find-box setlist-box">
+    <div class="cd-head"><h2 id="sl-title">Set list</h2><button id="sl-close" class="chip small" type="button">Close</button></div>
+    <div class="sl-cols">
+      <section class="sl-col" aria-label="Songs">
+        <div class="sl-tools">
+          <input id="sl-search" class="sl-search" type="search" placeholder="Find a song" aria-label="Find a song" autocomplete="off">
+          <select id="sl-sort" class="sl-sort" aria-label="Order the songs">
+            <option value="title">A to Z</option>
+            <option value="rested">Longest since played</option>
+            <option value="popular">Most played this year</option>
+          </select>
+        </div>
+        <div id="sl-songs" class="sl-songs"></div>
+      </section>
+      <section class="sl-col" aria-label="This Sunday's set list">
+        <div class="sl-tools"><strong>This Sunday</strong><span id="sl-count" class="muted"></span><button id="sl-clear" class="link-btn small" type="button">Clear</button></div>
+        <ol id="sl-picked" class="sl-picked"></ol>
+        <ul id="sl-misses" class="sl-misses" hidden></ul>
+        <details class="sl-paste-box">
+          <summary>Paste a list from the group chat</summary>
+          <textarea id="sl-paste" rows="4" placeholder="1. Way Maker (E)&#10;2. Goodness of God&#10;3. Oceans" aria-label="Paste the worship leader's list"></textarea>
+          <button id="sl-paste-go" class="chip" type="button">Find these songs</button>
+        </details>
+      </section>
+    </div>
+    <p id="sl-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions">
+      <button id="sl-add-end" class="chip" type="button" disabled>Add at the end</button>
+      <button id="sl-add-next" class="nav next cd-primary" type="button" disabled>Add after the live item</button>
+    </div>
+  </div>
+</div>
+
+<div id="song-editor" class="find" role="dialog" aria-labelledby="se-title" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="se-title">Song</h2><button id="se-close" class="chip small" type="button">Close</button></div>
+    <div class="se-grid">
+      <label>Title <input id="se-name" autocomplete="off"></label>
+      <label>Other title <input id="se-alt" autocomplete="off" placeholder="optional, also found by search"></label>
+      <label>Writers <input id="se-authors" autocomplete="off" placeholder="separate with commas"></label>
+      <label>CCLI number <input id="se-ccli" autocomplete="off" inputmode="numeric"></label>
+      <label class="wide">Copyright <input id="se-copy" autocomplete="off"></label>
+    </div>
+    <div class="se-head"><strong>Sections</strong><span class="muted">A line with only <code>[---]</code> splits a section into two slides. Chords in [G] stay off the projector.</span></div>
+    <div id="se-sections" class="se-sections"></div>
+    <div class="se-row-actions"><button id="se-add" class="chip" type="button">+ Add a section</button></div>
+    <label class="se-order">Order (what's sung, in order) <input id="se-order" autocomplete="off" placeholder="e.g. v1 c1 v2 c1 b1 c1"></label>
+    <div id="se-order-chips" class="se-order-chips" aria-label="Add a section to the order"></div>
+    <p id="se-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions"><button id="se-save" class="nav next cd-primary" type="button">Save song</button></div>
+  </div>
+</div>
+
+<div id="sections-dialog" class="find" role="dialog" aria-labelledby="sx-heading" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="sx-heading">Sections</h2><button id="sx-close" class="chip small" type="button">Close</button></div>
+    <p class="muted sx-help">Put a heading above any item, like your order of service: a name, the time it starts and who leads it.
+      Click a heading in Service flow to fold it away. The sections are saved inside the service file.</p>
+    <datalist id="sx-ideas"></datalist>
+    <div id="sx-list" class="sx-list"></div>
+    <p id="sx-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions">
+      <button id="sx-auto" class="chip" type="button" title="Remove every heading and let ALLive guess the sections again">Back to automatic</button>
+      <button id="sx-save" class="nav next cd-primary" type="button">Save sections</button>
+    </div>
+  </div>
+</div>
+
+<div id="custom-dialog" class="find" role="dialog" aria-labelledby="cs-title" hidden>
+  <div class="find-box claude-box">
+    <div class="cd-head"><h2 id="cs-title">Quick slide</h2><button id="cs-close" class="chip small" type="button">Close</button></div>
+    <label class="cs-label">Name in the service <input id="cs-name" autocomplete="off" placeholder="e.g. Phones off"></label>
+    <label class="cs-label">Words <textarea id="cs-text" rows="6" placeholder="Please silence your phones&#10;&#10;(a blank line starts a new slide)"></textarea></label>
+    <p id="cs-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions">
+      <button id="cs-end" class="chip" type="button">Add at the end</button>
+      <button id="cs-next" class="nav next cd-primary" type="button">Add after the live item</button>
+    </div>
+  </div>
+</div>
+
+<div id="settings" class="find" role="dialog" aria-labelledby="st-title" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="st-title">Settings</h2><button id="st-close" class="chip small" type="button">Close</button></div>
+    <section class="st-section" aria-labelledby="st-h-church">
+      <h3 id="st-h-church">For everyone (saved in OpenLP)</h3>
+      <div id="st-switches" class="st-switches"></div>
+      <label class="st-row">Seconds per slide for new loops <input id="st-delay" type="number" min="2" max="300"></label>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-screen">
+      <h3 id="st-h-screen">Projector screen</h3>
+      <div id="st-screens" class="st-screens" role="radiogroup" aria-labelledby="st-h-screen"></div>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-pins">
+      <h3 id="st-h-pins">Who can control ALLive from other devices</h3>
+      <p id="st-pin-state" class="muted"></p>
+      <div class="st-row"><input id="st-op-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Operator PIN (4–8 numbers)" aria-label="Operator PIN"><button id="st-op-save" class="chip" type="button">Set</button></div>
+      <div class="st-row"><input id="st-pr-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Presenter PIN: slides only (optional)" aria-label="Presenter PIN"><button id="st-pr-save" class="chip" type="button">Set</button><button id="st-pins-off" class="link-btn small" type="button">Remove PINs</button></div>
+      <p class="muted st-hint">The church computer can always control. Other phones, iPads and laptops can watch, and control with a PIN.</p>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-backup">
+      <h3 id="st-h-backup">Backups</h3>
+      <p id="st-backup-state" class="muted"></p>
+      <div class="st-row"><button id="st-backup" class="chip" type="button">Back up now</button></div>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-report">
+      <h3 id="st-h-report">Songs used (for the CCLI report)</h3>
+      <div class="st-row"><label>From <input id="st-from" type="date"></label><label>To <input id="st-to" type="date"></label><a id="st-report" class="chip" href="#" download>Download</a></div>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-obs">
+      <h3 id="st-h-obs">Lyrics on the livestream (OBS)</h3>
+      <div class="st-row"><code id="st-obs" class="st-code"></code><button id="st-obs-copy" class="chip small" type="button">Copy</button></div>
+      <p class="muted st-hint">In OBS: + Source → Browser, paste this address, 1920 × 1080. Lyrics show along the bottom over the camera; add ?mode=full for big centred words.</p>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-pedal">
+      <h3 id="st-h-pedal">Clicker or foot pedal</h3>
+      <p id="st-pedal" class="muted">Press the clicker or pedal now to test it.</p>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-claude">
+      <h3 id="st-h-claude">Claude (Ask Claude, set list, photo to song, Khmer drafts)</h3>
+      <p id="st-claude-state" class="muted"></p>
+      <div class="st-row"><input id="st-claude" type="password" autocomplete="off" placeholder="Paste the key (starts with sk-ant-)" aria-label="Claude API key"><button id="st-claude-save" class="chip" type="button">Save key</button><button id="st-claude-off" class="link-btn small" type="button">Switch off</button></div>
+      <p class="muted st-hint">The key stays on the church computer; it is never shown again here.</p>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-this">
+      <h3 id="st-h-this">This computer only</h3>
+      <div id="st-local" class="st-switches"></div>
+      <div class="st-row"><button id="st-tour" class="chip" type="button">Show me around</button><button id="st-keys" class="chip" type="button">Keyboard shortcuts (?)</button>
+        <label class="st-lang">Language <select id="st-lang"><option value="en">English</option><option value="km">ខ្មែរ (Khmer, draft)</option></select></label></div>
+    </section>
+    <p id="st-status" class="muted" aria-live="polite"></p>
+  </div>
+</div>
+
+<div id="keys-sheet" class="find" role="dialog" aria-labelledby="ks-title" hidden>
+  <div class="find-box claude-box">
+    <div class="cd-head"><h2 id="ks-title">Keyboard shortcuts</h2><button id="ks-close" class="chip small" type="button">Close</button></div>
+    <dl id="ks-list" class="ks-list"></dl>
+  </div>
+</div>
+
+<div id="pin-dialog" class="find" role="dialog" aria-labelledby="pin-title" hidden>
+  <div class="find-box claude-box">
+    <div class="cd-head"><h2 id="pin-title">Control from this device</h2><button id="pin-close" class="chip small" type="button">Close</button></div>
+    <p class="muted">Enter the operator PIN (everything) or the presenter PIN (slides only). Ask the sound desk.</p>
+    <form id="pin-form" class="st-row"><input id="pin-input" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" placeholder="PIN"><button class="chip" type="submit">OK</button><button id="pin-forget" class="link-btn small" type="button">Watch only</button></form>
+    <p id="pin-status" class="muted" aria-live="polite"></p>
+  </div>
+</div>
+
+<div id="tour" class="tour" role="dialog" aria-live="polite" hidden>
+  <div id="tour-ring" class="tour-ring"></div>
+  <div id="tour-box" class="tour-box"><p id="tour-text"></p><div class="tour-actions"><span id="tour-step" class="muted"></span><button id="tour-skip" class="link-btn small" type="button">Done</button><button id="tour-next" class="chip" type="button">Next</button></div></div>
+</div>
+
+<div id="runsheet" class="find" role="dialog" aria-labelledby="rs-title" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="rs-title">Run sheet</h2><button id="rs-close" class="chip small" type="button">Close</button></div>
+    <p class="muted">Minutes for each item. The Timers panel then says if the service is running late or early.</p>
+    <table class="rs-table"><thead><tr><th>Starts</th><th>Item</th><th>Minutes</th></tr></thead><tbody id="rs-rows"></tbody></table>
+    <p id="rs-total" class="muted"></p>
+  </div>
+</div>
+
+<div id="claude-dialog" class="find" role="dialog" aria-labelledby="cd-title" hidden>
+  <div class="find-box claude-box">
+    <div class="cd-head"><h2 id="cd-title">Claude</h2><button id="cd-close" class="chip small" type="button">Close</button></div>
+    <p id="cd-help" class="muted"></p>
+    <textarea id="cd-text" rows="7" hidden></textarea>
+    <input id="cd-file" type="file" accept="image/*" hidden>
+    <div id="cd-pick" class="cd-pick" hidden></div>
+    <div id="cd-result" class="cd-result" hidden></div>
+    <p id="cd-status" class="muted" hidden></p>
+    <div class="cd-actions">
+      <button id="cd-secondary" class="chip" type="button" hidden></button>
+      <button id="cd-primary" class="nav next cd-primary" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<div id="band-pop" class="layout-pop band-pop" role="dialog" aria-label="Band" hidden>
+  <span class="label muted">Band chord charts</span>
+  <p class="band-help">Musicians open this on any phone, tablet or laptop on the church Wi-Fi. It shows this service's songs with chords and follows the screen.</p>
+  <div class="band-link-row"><code id="band-link"></code><button id="band-copy" class="chip small" type="button">Copy</button></div>
+  <div class="band-actions">
+    <a id="band-view" class="chip" target="_blank" rel="noopener" href="band.html">Open Band view</a>
+    <a id="band-pack" class="chip" href="/api/sunday-prep/band/pack">Download for home</a>
+  </div>
+  <p class="band-help muted">"Download for home" saves one file with this service's charts. Send it to the band's group chat: it opens on any device, even offline.</p>
+</div>
+
+<div id="themes" class="layout-pop theme-pop" role="dialog" aria-label="Projector theme" hidden>
+  <div class="tp-head"><span class="label muted">Projector theme</span><span id="theme-level" class="muted"></span></div>
+  <div id="theme-grid" class="theme-grid" role="listbox" aria-label="Themes"></div>
+  <p id="theme-note" class="lp-hint muted"></p>
+  <div class="tp-actions"><button id="theme-edit" class="chip small" type="button">Edit this theme…</button><button id="theme-copy" class="chip small" type="button">New theme from this…</button></div>
+</div>
+
+<div id="theme-editor" class="find" role="dialog" aria-labelledby="te-title" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="te-title">Theme</h2><button id="te-close" class="chip small" type="button">Close</button></div>
+    <label id="te-newname-row" class="cs-label" hidden>Name of the new theme <input id="te-newname" autocomplete="off"></label>
+    <div id="te-preview" class="te-preview" aria-hidden="true"><div id="te-sample">WAY MAKER, MIRACLE WORKER<br>PROMISE KEEPER, LIGHT IN THE DARKNESS</div></div>
+    <div class="te-grid">
+      <fieldset><legend>Words</legend>
+        <label>Font <input id="te-font" list="te-fonts" autocomplete="off"></label>
+        <datalist id="te-fonts"><option value="Arial"><option value="Helvetica Neue"><option value="Montserrat"><option value="Open Sans"><option value="Roboto"><option value="Lato"><option value="Georgia"><option value="Khmer OS"><option value="Kantumruy Pro"><option value="Noto Sans Khmer"></datalist>
+        <label>Size <input id="te-size" type="number" min="8" max="200"></label>
+        <label>Colour <input id="te-color" type="color"></label>
+        <label>Line spacing <input id="te-line" type="number" min="-50" max="100"></label>
+        <label class="te-check"><input id="te-bold" type="checkbox"> Bold</label>
+        <label class="te-check"><input id="te-italics" type="checkbox"> Italic</label>
+        <label>Across <select id="te-align"><option value="0">Left</option><option value="2">Centre</option><option value="1">Right</option><option value="3">Justify</option></select></label>
+        <label>Up and down <select id="te-valign"><option value="0">Top</option><option value="1">Middle</option><option value="2">Bottom</option></select></label>
+      </fieldset>
+      <fieldset><legend>Outline and shadow</legend>
+        <label class="te-check"><input id="te-outline" type="checkbox"> Outline</label>
+        <label>Outline colour <input id="te-outline-color" type="color"></label>
+        <label>Outline size <input id="te-outline-size" type="number" min="0" max="20"></label>
+        <label class="te-check"><input id="te-shadow" type="checkbox"> Shadow</label>
+        <label>Shadow colour <input id="te-shadow-color" type="color"></label>
+        <label>Shadow size <input id="te-shadow-size" type="number" min="0" max="30"></label>
+      </fieldset>
+      <fieldset><legend>Background</legend>
+        <label>Background <select id="te-bg"><option value="solid">One colour</option><option value="gradient">Gradient</option><option value="image">Picture</option><option value="transparent">Transparent</option></select></label>
+        <label>Colour <input id="te-bg-color" type="color"></label>
+        <label>Gradient from <input id="te-g1" type="color"></label>
+        <label>Gradient to <input id="te-g2" type="color"></label>
+        <label>Footer size <input id="te-footer-size" type="number" min="6" max="80"></label>
+        <label>Footer colour <input id="te-footer-color" type="color"></label>
+      </fieldset>
+    </div>
+    <p id="te-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions"><button id="te-save" class="nav next cd-primary" type="button">Save theme</button></div>
+  </div>
+</div>
+
+<div id="layout" class="layout-pop" role="dialog" aria-label="Layout and theme" hidden>
+  <div class="lp-section">
+    <span class="label muted">Theme</span>
+    <div class="seg" role="radiogroup" aria-label="Theme">
+      <button role="radio" data-theme-choice="auto" aria-checked="false">Auto</button>
+      <button role="radio" data-theme-choice="dark" aria-checked="true">Dark</button>
+      <button role="radio" data-theme-choice="light" aria-checked="false">Light</button>
+    </div>
+  </div>
+  <div class="lp-section">
+    <label class="lp-check"><input type="checkbox" id="simple-mode"> Simple mode: big buttons, fewer panels (for new volunteers)</label>
+  </div>
+  <div class="lp-section">
+    <span class="label muted">Show</span>
+    <label class="lp-check"><input type="checkbox" data-panel="library"> Libraries</label>
+    <label class="lp-check"><input type="checkbox" data-panel="preroll"> Pre-roll</label>
+    <label class="lp-check"><input type="checkbox" data-panel="upnext"> Up next</label>
+    <label class="lp-check"><input type="checkbox" data-panel="strip"> Slide strip</label>
+    <label class="lp-check"><input type="checkbox" data-panel="outputs"> Output preview</label>
+    <label class="lp-check"><input type="checkbox" data-panel="ready"> Sunday check</label>
+    <label class="lp-check"><input type="checkbox" data-panel="timers"> Timers</label>
+    <label class="lp-check"><input type="checkbox" data-panel="claude"> Ask Claude</label>
+  </div>
+  <p class="lp-hint muted">Drag the edges between columns to resize. Saved on this computer only.</p>
+  <button id="layout-reset" class="link" type="button">Reset to the standard layout</button>
+</div>
+
+<div id="menu" class="menu" role="menu" hidden></div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="app.js"></script>
+<script src="claude.js"></script>
+<script src="ready.js"></script>
+<script src="setlist.js"></script>
+<script src="safety.js"></script>
+<script src="control.js"></script>
+<script src="settings.js"></script>
+<script src="a11y.js"></script>
+<script src="i18n.js"></script>
+<script src="capability.js"></script>
+<script src="themes.js"></script>
+<script src="bible-fit.js"></script>
+<script src="bible.js"></script>
+</body>
+</html>

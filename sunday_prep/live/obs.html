@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lyrics for the livestream</title>
+<!-- Abundant Life: lyrics for OBS (or any streaming software). Add it as a Browser Source, 1920 x 1080:
+       http://<church computer>:4316/stage/abundant-life/obs.html
+     Options: ?mode=full (big, centred) · &size=56 (text size) · &band=0 (no dark band) · &caps=1 (CAPITALS)
+     The background is see-through, so the camera picture shows behind the words. -->
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, "Khmer Sangam MN", "Khmer OS", sans-serif; }
+  #box { position: absolute; left: 0; right: 0; bottom: 6vh; display: flex; justify-content: center; transition: opacity .25s ease; }
+  body.full #box { top: 0; bottom: 0; align-items: center; }
+  #words { max-width: 88vw; padding: 1.2vh 2.4vw; color: #fff; font-weight: 700; text-align: center; line-height: 1.25;
+    font-size: var(--size, 5vh); white-space: pre-line; text-shadow: 0 2px 6px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9);
+    border-radius: 10px; }
+  body.band #words { background: rgba(0,0,0,.55); }
+  body.caps #words { text-transform: uppercase; }
+  .hidden { opacity: 0; }
+</style>
+</head>
+<body>
+<div id="box" class="hidden"><div id="words"></div></div>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  if (params.get('mode') === 'full') document.body.classList.add('full');
+  if (params.get('band') !== '0') document.body.classList.add('band');
+  if (params.get('caps') === '1') document.body.classList.add('caps');
+  var size = parseFloat(params.get('size'));
+  if (size > 8 && size < 300) document.documentElement.style.setProperty('--size', size + 'px');
+  var box = document.getElementById('box'), words = document.getElementById('words');
+  var blanked = false, text = '';
+  var WORD_ITEMS = /^(songs|bibles|custom)$/;
+
+  function show() {
+    var on = !!text && !blanked;
+    if (on) words.textContent = text;
+    box.className = on ? '' : 'hidden';
+  }
+  function plain(s) {
+    return String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/\[[^\]]*\]/g, '')
+      .split('\n').map(function (l) { return l.trim(); }).filter(Boolean).join('\n');
+  }
+  function poll() {
+    fetch('/api/v2/controller/live-items', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (item) {
+      item = item && item.results ? item.results : item;
+      var slides = (item && item.slides) || [];
+      var s = null;
+      for (var i = 0; i < slides.length; i++) { if (slides[i].selected) { s = slides[i]; break; } }
+      text = s && WORD_ITEMS.test(String(item.name || '')) ? plain(s.text || s.html) : '';
+      show();
+    }).catch(function () { /* OpenLP restarting: try again */ });
+  }
+  // blank / desktop / theme on the projector: nothing on the stream either
+  function connect() {
+    var ws;
+    try { ws = new WebSocket('ws://' + location.hostname + ':4317'); } catch (e) { setTimeout(connect, 5000); return; }
+    ws.onmessage = function (ev) {
+      try {
+        var r = JSON.parse(ev.data); r = r && r.results ? r.results : r;
+        blanked = !!(r && (r.blank || r.theme || r.display));
+        show();
+        poll();
+      } catch (e) { /* not for us */ }
+    };
+    ws.onclose = function () { setTimeout(connect, 3000); };
+  }
+  connect();
+  poll();
+  setInterval(poll, 700);
+})();
+</script>
+</body>
+</html>

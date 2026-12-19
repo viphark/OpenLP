@@ -1,0 +1,105 @@
+# Builds the Abundant Life Live desktop app (desktop/) on real Mac and Windows machines.
+# Run it from the Actions tab (Run workflow), or it runs by itself when desktop/ changes.
+# The finished apps are attached to the run as downloads ("Artifacts").
+#
+# Publishing an update (every installed app finds it within a few hours and updates itself):
+#   raise "version" in desktop/package.json and merge into main. When main gets a version that has no release yet,
+#   the release job below publishes the Mac zips and the Windows installer as release allive-v<version>.
+#   Pushing a tag allive-v<version>, or Run workflow with "publish" ticked, does the same.
+name: Desktop app
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this build as an update (if its version has no release yet)
+        type: boolean
+        default: false
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'allive-v*'
+    paths:
+      - 'desktop/**'
+      - 'sunday_prep/**'
+      - '.github/workflows/desktop-app.yml'
+
+jobs:
+  mac:
+    runs-on: macos-latest  # the built app still runs on Big Sur: that depends on Electron 37, not the build machine
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      # ad-hoc signed ("-"): opens on Apple Silicon and Intel Macs after the one-time Gatekeeper fix
+      - run: npx electron-builder --mac zip --x64 --arm64 --publish never -c.mac.identity=-
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abundant-life-live-mac
+          path: desktop/dist/*.zip
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npx electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abundant-life-live-windows
+          path: desktop/dist/*.exe
+
+  release:
+    if: >-
+      startsWith(github.ref, 'refs/tags/allive-v') ||
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish)
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version to publish
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="allive-v$(node -p "require('./desktop/package.json').version")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "tag ${GITHUB_REF_NAME} but package.json says $tag"; exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already published: nothing to do (raise the version in desktop/package.json for a new update)"
+            echo "new=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.v.outputs.new == 'yes'
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish the release
+        if: steps.v.outputs.new == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: gh release create "$TAG" out/*.zip out/*.exe --target "$GITHUB_SHA" --title "Abundant Life Live ${TAG#allive-v}" --generate-notes

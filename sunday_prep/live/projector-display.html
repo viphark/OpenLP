@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Display Window</title>
+  <link type="text/css" rel="stylesheet" href="/api/sunday-prep/display/reveal.css">
+  <link type="text/css" rel="stylesheet" href="/api/sunday-prep/display/display.css">
+  <!-- the fonts Bible passages use, and shrinking a passage that is too long for the screen -->
+  <link type="text/css" rel="stylesheet" href="fonts.css">
+  <style>html, body { background: transparent !important; cursor: none; }</style>
+  <script>
+    // OpenLP's display page talks to OpenLP through "displayWatcher"; in Chrome nobody needs to hear back.
+    window.displayWatcher = {
+      setInitialised: function () {}, pleaseRepaint: function () {}, dispatchEvent: function () {},
+      getWindowTitle: function () { return Promise.resolve(''); }
+    };
+  </script>
+  <script type="text/javascript" src="/api/sunday-prep/display/reveal.js"></script>
+  <script type="text/javascript" src="/api/sunday-prep/display/display-init.js"></script>
+  <script type="text/javascript" src="/api/sunday-prep/display/display.js"></script>
+  <script>
+    // Pictures and backgrounds come through Sunday Prep (only files OpenLP itself has put on the projector).
+    Display._getFileUrl = function (url) {
+      if (!url) return url;
+      var library = 'openlp-library://local-file/';
+      if (url.indexOf(library) === 0) url = 'file://' + url.slice(library.length);
+      if (url.indexOf('file://') === 0) return '/api/sunday-prep/file?u=' + encodeURIComponent(url);
+      if (url.indexOf('openlp://display/') === 0) return '/api/sunday-prep/display/' + url.slice(17);
+      return url;
+    };
+    window.sundayPrepReady = true;
+  </script>
+  <script type="text/javascript" src="bible-fit.js"></script>
+</head>
+<body>
+  <div class="alert-container">
+    <div id="alert-background" class="hide"><div id="alert-text" class="hide"></div></div>
+  </div>
+  <div class="reveal">
+    <div class="slides"></div>
+    <div class="footer"></div>
+  </div>
+</body>
+</html>

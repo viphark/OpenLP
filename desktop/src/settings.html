@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'">
+  <title>OpenLP address</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="settings">
+  <form id="form">
+    <h1>OpenLP address</h1>
+    <div class="row">
+      <label>Computer <input id="host" required pattern="[A-Za-z0-9._\-]+" spellcheck="false"></label>
+      <label class="port">Port <input id="port" type="number" min="1" max="65535" required></label>
+    </div>
+    <p class="small">Usually <b>localhost</b> and <b>4316</b>: OpenLP on this computer. The port is in OpenLP under <i>Settings → Remote</i>.</p>
+    <label class="check"><input id="startOpenLP" type="checkbox"> Start OpenLP when this app opens</label>
+    <label>OpenLP program
+      <span class="pick"><input id="openlpPath" spellcheck="false"><button type="button" id="choose">Choose…</button></span>
+    </label>
+    <p class="small">Leave empty for the usual place (<span id="default"></span>).</p>
+    <div class="buttons">
+      <button type="button" id="cancel">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+  <script src="settings-page.js"></script>
+</body>
+</html>

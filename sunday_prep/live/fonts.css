@@ -1,0 +1,13 @@
+/* The fonts Bible passages use (SIL Open Font License; see fonts/README.txt). */
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:block;src:url(fonts/inter-latin-400-normal.woff2) format('woff2');}
+@font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:block;src:url(fonts/inter-latin-600-normal.woff2) format('woff2');}
+@font-face{font-family:'Inter';font-style:normal;font-weight:700;font-display:block;src:url(fonts/inter-latin-700-normal.woff2) format('woff2');}
+@font-face{font-family:'Inter';font-style:normal;font-weight:800;font-display:block;src:url(fonts/inter-latin-800-normal.woff2) format('woff2');}
+@font-face{font-family:'Kantumruy Pro';font-style:normal;font-weight:400;font-display:block;src:url(fonts/kantumruy-pro-khmer-400-normal.woff2) format('woff2');}
+@font-face{font-family:'Kantumruy Pro';font-style:normal;font-weight:700;font-display:block;src:url(fonts/kantumruy-pro-khmer-700-normal.woff2) format('woff2');}
+@font-face{font-family:'Noto Sans Khmer';font-style:normal;font-weight:400;font-display:block;src:url(fonts/noto-sans-khmer-khmer-400-normal.woff2) format('woff2');}
+@font-face{font-family:'Noto Sans Khmer';font-style:normal;font-weight:700;font-display:block;src:url(fonts/noto-sans-khmer-khmer-700-normal.woff2) format('woff2');}
+@font-face{font-family:'Battambang';font-style:normal;font-weight:400;font-display:block;src:url(fonts/battambang-khmer-400-normal.woff2) format('woff2');}
+@font-face{font-family:'Battambang';font-style:normal;font-weight:700;font-display:block;src:url(fonts/battambang-khmer-700-normal.woff2) format('woff2');}
+@font-face{font-family:'Hanuman';font-style:normal;font-weight:400;font-display:block;src:url(fonts/hanuman-khmer-400-normal.woff2) format('woff2');}
+@font-face{font-family:'Hanuman';font-style:normal;font-weight:700;font-display:block;src:url(fonts/hanuman-khmer-700-normal.woff2) format('woff2');}

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Abundant Life Projector</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: none; }
+    #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+    #display { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+    [hidden] { display: none !important; }
+    .watch body { cursor: default; }
+  </style>
+</head>
+<body>
+  <!-- Videos sit underneath; OpenLP's own display page sits on top and turns see-through while a video plays,
+       exactly like OpenLP's projector window does over its video window. -->
+  <video id="video" playsinline preload="auto" hidden></video>
+  <iframe id="display" title="Projector" allowtransparency="true"></iframe>
+  <script src="projector.js"></script>
+</body>
+</html>

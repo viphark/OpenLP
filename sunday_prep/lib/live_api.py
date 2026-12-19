@@ -1,0 +1,2407 @@
+"""
+The Abundant Life Live screen: a web page served by OpenLP's own web server, opened in Google Chrome.
+
+OpenLP already has a remote-control web server (Settings > Remote, normally port 4316) and pushes live changes over a
+websocket (normally port 4317). The Live screen uses those for next/previous, blanking, searching and so on. This module
+adds the few things OpenLP's API is missing, under /api/sunday-prep/:
+
+    GET  /status            church name, ports, loop timing, service file name
+    GET  /service           every service item with its type, slide count and a small thumbnail
+    GET  /item/<id>         one service item with all its slides (text or thumbnails)
+    POST /go                {"id": item id, "slide": n}   make an item live at a given slide
+    POST /sections          {"breaks": [{"id", "title", "time", "who"}], "clear_others": bool}   flow headings
+    POST /add               {"plugin": "songs", "id": ..., "where": "next" | "end"}   add a search result to the service
+
+and puts the screen's files in OpenLP's "stages" folder, so it is served at  http://<mac>:4316/stage/abundant-life/
+Requests that change anything need OpenLP's remote login if that is switched on (same as OpenLP's own remote).
+"""
+import logging
+import re
+import shutil
+import tempfile
+import sys
+import uuid
+from pathlib import Path
+
+if 'PySide6' in sys.modules:
+    from PySide6 import QtCore
+    Signal = QtCore.Signal
+else:
+    from PyQt5 import QtCore
+    Signal = QtCore.pyqtSignal
+
+from . import bible_look
+
+log = logging.getLogger(__name__)
+
+STAGE_NAME = 'abundant-life'
+URL_PREFIX = '/api/sunday-prep'
+FILES = Path(__file__).resolve().parent.parent / 'live'
+ADDABLE = ('songs', 'bibles', 'media', 'presentations', 'images', 'custom')
+
+_state = {'registered': False, 'bridge': None, 'status': None, 'active': lambda: True, 'claude_key': lambda: '',
+          'folder': lambda: None, 'settings': None}
+
+PRESENTATION_SUFFIXES = ('.pdf', '.pptx', '.ppt', '.pps', '.ppsx', '.key', '.odp')
+UPLOAD_LIMIT = 500 * 1024 * 1024
+
+
+# ----- things that must happen on OpenLP's main (Qt) thread ------------------------------------------------------
+
+class _Bridge(QtCore.QObject):
+    """Web requests arrive on the web server's thread; these signals hand the work to OpenLP's main thread."""
+    go = Signal(str, int)
+    add = Signal(str, str, str)
+    run = Signal(object)  # a job {'fn': ...}; the web thread waits for it (see on_main)
+    later = Signal(object)  # a function to run on the main thread without waiting (e.g. opens an OpenLP dialog)
+
+    def __init__(self):
+        super().__init__()
+        self.go.connect(self.on_go)
+        self.add.connect(self.on_add)
+        blocking = getattr(QtCore.Qt, 'ConnectionType', QtCore.Qt).BlockingQueuedConnection
+        self.run.connect(self.on_run, blocking)
+        self.later.connect(self.on_later)
+
+    def on_run(self, job):
+        try:
+            job['result'] = job['fn']()
+        except Exception as error:
+            job['error'] = error
+
+    def on_later(self, fn):
+        try:
+            fn()
+        except Exception:
+            log.exception('Sunday Prep Live: background job failed')
+
+    def on_go(self, item_id, slide):
+        try:
+            go_live(item_id, slide)
+        except Exception:
+            log.exception('Sunday Prep Live: could not go live')
+
+    def on_add(self, plugin_name, item_id, where):
+        try:
+            add_to_service(plugin_name, item_id, where)
+        except Exception:
+            log.exception('Sunday Prep Live: could not add to the service')
+
+
+def on_main(fn):
+    """Run fn on OpenLP's main thread and return its result (call from the web server's thread)."""
+    if QtCore.QThread.currentThread() is QtCore.QCoreApplication.instance().thread():
+        return fn()
+    job = {'fn': fn}
+    _state['bridge'].run.emit(job)
+    if 'error' in job:
+        raise job['error']
+    return job.get('result')
+
+
+def _registry():
+    from openlp.core.common.registry import Registry
+    return Registry()
+
+
+def _find(item_id):
+    """(index, service_item) for a service item id, or (-1, None)."""
+    for index, entry in enumerate(_registry().get('service_manager').service_items):
+        if str(entry['service_item'].unique_identifier) == str(item_id):
+            return index, entry['service_item']
+    return -1, None
+
+
+def _live_index():
+    live = _registry().get('live_controller').service_item
+    if live is None:
+        return -1
+    return _find(live.unique_identifier)[0]
+
+
+def go_live(item_id, slide=0):
+    """Make a service item live at a slide (main thread)."""
+    registry = _registry()
+    live_controller = registry.get('live_controller')
+    current = live_controller.service_item
+    slide = max(0, int(slide))
+    if current is not None and str(current.unique_identifier) == str(item_id):
+        live_controller.slidecontroller_live_set.emit([slide])  # already live: just change slide
+        return True
+    index, _ = _find(item_id)
+    if index < 0:
+        return False
+    service_manager = registry.get('service_manager')
+    service_manager.service_manager_list.setCurrentItem(service_manager.service_manager_list.topLevelItem(index))
+    service_manager.make_live(row=slide)
+    return True
+
+
+def add_songs(song_ids, where='next'):
+    """Add library songs in this order, just after the live item ('next') or at the end (main thread)."""
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('songs')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return 0
+    live = _live_index()
+    added = 0
+    for song_id in song_ids:
+        position = live + 1 + added if (where == 'next' and live >= 0) else -1
+        plugin.media_item.add_to_service(plugin.media_item.create_item_from_id(int(song_id)), remote=True,
+                                         position=position)
+        added += 1
+    return added
+
+
+def song_library():
+    """[(id, title, alternate title)] of every song in the library (main thread)."""
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('songs')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return []
+    return [(int(song_id), str(title), str(alternate or '')) for song_id, title, alternate
+            in plugin.media_item.search('', False)]
+
+
+KHMER = re.compile('[ក-៿]')
+CHORD = re.compile(r'\[([A-G][#b]?)(m(?!aj))?[^\]\s\[<]*\]')  # not the "[CDATA[" in OpenLP's song XML
+TAGS = re.compile(r'\[[^\]]*\]|\{/?[a-z0-9]+\}', re.IGNORECASE)
+
+
+def song_key(lyrics):
+    """'G' or 'Em' from the first chord written in the lyrics ([G]...), or None for songs without chords."""
+    match = CHORD.search(lyrics or '')
+    return (match.group(1) + (match.group(2) or '')) if match else None
+
+
+def _songs_plugin():
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('songs')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return None
+    return plugin
+
+
+def _song_summary(song):
+    from openlp.plugins.songs.lib.openlyricsxml import SongXML
+    verses = {}
+    try:
+        for attrib, text in SongXML().get_verses(song.lyrics):
+            verses[f'{attrib.get("type", "v").lower()}{attrib.get("label", "1")}'] = text
+    except Exception:
+        verses = {}
+    order = [tag.lower() for tag in (song.verse_order or '').split() if tag.lower() in verses] or list(verses)
+    first = TAGS.sub('', verses[order[0]]) if order else ''
+    lines = [line.strip() for line in first.splitlines() if line.strip()][:2]
+    authors = []
+    for author_song in getattr(song, 'authors_songs', None) or []:
+        author = getattr(author_song, 'author', None)
+        if author is not None and author.display_name and author.display_name not in authors:
+            authors.append(str(author.display_name))
+    words = (song.title or '') + ' ' + (song.lyrics or '')
+    return {
+        'id': int(song.id), 'title': str(song.title), 'authors': authors, 'key': song_key(song.lyrics),
+        'first': '\n'.join(lines), 'language': 'khmer' if KHMER.search(words) else 'english',
+        'folders': sorted(str(topic.name) for topic in (song.topics or [])),
+        'added': song.create_date.isoformat() if getattr(song, 'create_date', None) else None,
+    }
+
+
+def song_catalog():
+    """Every library song with what the Live screen shows on its card (main thread)."""
+    from openlp.plugins.songs.lib.db import Song
+    plugin = _songs_plugin()
+    if plugin is None:
+        return None
+    songs = plugin.manager.get_all_objects(Song, Song.temporary.is_(False)) or []
+    return sorted((_song_summary(song) for song in songs), key=lambda s: s['title'].lower())
+
+
+def song_folders():
+    """OpenLP's song Topics, used as folders (main thread)."""
+    from openlp.plugins.songs.lib.db import Topic
+    plugin = _songs_plugin()
+    if plugin is None:
+        return []
+    return sorted(str(topic.name) for topic in plugin.manager.get_all_objects(Topic))
+
+
+def create_folder(name):
+    """A new song folder: an OpenLP Topic (main thread). Returns the folder's name."""
+    from openlp.plugins.songs.lib.db import Topic
+    plugin = _songs_plugin()
+    name = ' '.join(str(name).split())[:100]
+    if plugin is None or not name:
+        return None
+    existing = plugin.manager.get_object_filtered(Topic, Topic.name == name)
+    if existing is None:
+        topic = Topic()
+        topic.name = name
+        plugin.manager.save_object(topic)
+    return name
+
+
+def file_song(song_id, folder, add=True):
+    """Put a song in a folder (OpenLP Topic), or take it out (main thread)."""
+    from openlp.plugins.songs.lib.db import Song, Topic
+    plugin = _songs_plugin()
+    if plugin is None:
+        return False
+    song = plugin.manager.get_object(Song, int(song_id))
+    topic = plugin.manager.get_object_filtered(Topic, Topic.name == str(folder))
+    if song is None or topic is None:
+        return False
+    if add and topic not in song.topics:
+        song.topics.append(topic)
+    elif not add and topic in song.topics:
+        song.topics.remove(topic)
+    plugin.manager.save_object(song)
+    return True
+
+
+def open_song_editor():
+    """Open OpenLP's New Song window on the computer (runs after the web request has answered)."""
+    plugin = _songs_plugin()
+    if plugin is None:
+        return False
+    _state['bridge'].later.emit(plugin.media_item.on_new_click)
+    return True
+
+
+def list_services():
+    """The services that have a template next to the open service file, e.g. Morning and Afternoon (main thread)."""
+    from .autorun import service_label, service_name, weekly_path
+    from .folders import upcoming_sunday
+    manager = _registry().get('service_manager')
+    current_file = manager.file_name()
+    current = service_name(Path(str(current_file))) if current_file else None
+    services = []
+    if current_file:
+        folder = Path(str(current_file)).parent
+        try:
+            templates = sorted(p for p in folder.iterdir() if p.suffix.lower() == '.osz' and service_label(p))
+        except OSError:
+            templates = []
+        for template in templates:
+            weekly = weekly_path(template, upcoming_sunday())
+            services.append({'label': service_label(template), 'prepared': weekly.exists(),
+                             'file': (weekly if weekly.exists() else template).name})
+    return {'current': current, 'modified': bool(manager.is_modified()), 'services': services}
+
+
+def open_service(label):
+    """Open this week's service for a label (or its template, which Sunday Prep then prepares) (main thread)."""
+    from .autorun import service_label, weekly_path
+    from .folders import upcoming_sunday
+    manager = _registry().get('service_manager')
+    if manager.is_modified():
+        return 'unsaved'
+    current_file = manager.file_name()
+    if not current_file:
+        return 'missing'
+    folder = Path(str(current_file)).parent
+    for template in folder.glob('*.osz'):
+        if service_label(template) == label:
+            weekly = weekly_path(template, upcoming_sunday())
+            manager.load_file(weekly if weekly.exists() else template)
+            return 'prepared' if weekly.exists() else 'template'
+    return 'missing'
+
+
+def presentation_folder():
+    """Where presentations sent from the Live screen are kept: "Presentations" in the Sunday folder if there is one."""
+    try:
+        sunday = _state['folder']()
+    except Exception:
+        sunday = None
+    if sunday and Path(sunday).is_dir():
+        return Path(sunday) / 'Presentations'
+    from openlp.core.common.applocation import AppLocation
+    return AppLocation.get_directory(AppLocation.DataDir) / 'sunday_prep' / 'presentations'
+
+
+def _presentations_plugin():
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('presentations')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return None
+    return plugin
+
+
+def presentation_types():
+    """File types this computer's OpenLP can show, e.g. ['pdf', 'pptx'] (main thread)."""
+    plugin = _presentations_plugin()
+    if plugin is None:
+        return []
+    types = []
+    for controller in plugin.media_item.controllers.values():
+        if controller.enabled():
+            types += [t for t in list(controller.supports) + list(controller.also_supports) if t not in types]
+    return types
+
+
+def register_presentation(path):
+    """
+    Add a file to OpenLP's Presentations library, like Load in its Presentations panel but without the folder
+    question (main thread). Returns 'added', 'exists', 'off' or 'unsupported'.
+    """
+    plugin = _presentations_plugin()
+    if plugin is None:
+        return 'off'
+    media_item = plugin.media_item
+    if media_item.find_controller_by_type(Path(path)) is None:
+        return 'unsupported'
+    Item = media_item.item_class
+    if media_item.manager.get_object_filtered(Item, Item.file_path == str(path)) is not None:
+        return 'exists'
+    item = Item(name=str(path), file_path=str(path))
+    try:
+        from openlp.core.common import sha256_file_hash
+        item.file_hash = sha256_file_hash(Path(path))
+    except Exception:
+        pass
+    media_item.manager.save_object(item)
+
+    def refresh():  # redraw OpenLP's panel (and make the slide pictures) after the web request has answered
+        media_item.load_list(media_item.manager.get_all_objects(Item, order_by_ref=Item.file_path))
+    _state['bridge'].later.emit(refresh)
+    return 'added'
+
+
+def _upload_target(folder, name):
+    """A free file name in the folder: "Sermon.pdf", then "Sermon (2).pdf"..."""
+    target = folder / name
+    n = 2
+    while target.exists():
+        target = folder / f'{Path(name).stem} ({n}){Path(name).suffix}'
+        n += 1
+    return target
+
+
+def song_sections(song_id):
+    """(title, [(heading, text)]) of a library song, in the order sung (main thread)."""
+    from openlp.plugins.songs.lib.db import Song
+    from openlp.plugins.songs.lib.openlyricsxml import SongXML
+    from .claude import heading
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('songs')
+    song = plugin.manager.get_object(Song, int(song_id)) if plugin is not None else None
+    if song is None:
+        return None, []
+    verses = {}
+    for attrib, text in SongXML().get_verses(song.lyrics):
+        verses[f'{attrib.get("type", "v").lower()}{attrib.get("label", "1")}'] = text
+    order = [tag.lower() for tag in (song.verse_order or '').split()] or list(verses)
+    seen, sections = set(), []
+    for tag in order + list(verses):
+        if tag in verses and tag not in seen:  # each section once; the verse order is kept when saved
+            seen.add(tag)
+            sections.append((heading(tag), verses[tag]))
+    return song.title, sections
+
+
+def save_song_text(text, source):
+    """Parse song text (title, headings, lyrics) and add it to the library (main thread)."""
+    from .lyrics import parse_lyrics
+    from .openlp_songs import check_songs_available, save_song, songs_with_title
+    check_songs_available()
+    parsed = parse_lyrics(text)
+    if not parsed.title or not parsed.verses:
+        raise ValueError('it needs a title on the first line and some lyrics')
+    duplicates = songs_with_title(parsed.title)
+    song_id = save_song(parsed, source)
+    return {'id': song_id, 'title': parsed.title, 'duplicates': duplicates}
+
+
+def preview_song_text(text):
+    from .lyrics import parse_lyrics
+    parsed = parse_lyrics(text)
+    return {'title': parsed.title, 'preview': parsed.preview(), 'notes': list(parsed.notes),
+            'sections': len(parsed.verses)}
+
+
+def service_summary():
+    """A few lines describing the open service and what's live, for Ask Claude (main thread)."""
+    lines = []
+    for item in describe_service():
+        mark = '  <- LIVE NOW' if item['live'] else ''
+        lines.append(f'- {item["title"]} ({item["kind"]}, {item["slides"]} slides){mark}')
+    return '\n'.join(lines) or '(no service open)'
+
+
+def add_to_service(plugin_name, item_id, where='next'):
+    """Add a search result to the service, just after the live item ('next') or at the end (main thread)."""
+    plugin = _registry().get('plugin_manager').get_plugin_by_name(plugin_name)
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return False
+    media_item = plugin.media_item
+    if plugin_name == 'songs':
+        try:
+            item_id = int(item_id)
+        except (TypeError, ValueError):
+            return False
+    item = media_item.create_item_from_id(item_id)
+    position = -1
+    if where == 'next':
+        live = _live_index()
+        position = live + 1 if live >= 0 else -1
+    elif where.startswith('at:'):  # dropped at a place in Service flow
+        position = min(max(0, int(where[3:])), len(_registry().get('service_manager').service_items))
+    media_item.add_to_service(item, remote=True, position=position)
+    return True
+
+
+# ----- describing service items ----------------------------------------------------------------------------------
+
+def item_kind(service_item):
+    name = str(service_item.name)
+    try:
+        if service_item.is_media():
+            return 'video'
+        if service_item.is_text():
+            return {'songs': 'song', 'bibles': 'bible', 'custom': 'custom'}.get(name, 'text')
+        if service_item.is_image():
+            return 'images'
+        if service_item.is_command():
+            return 'presentation'
+    except Exception:
+        pass
+    return 'other'
+
+
+def _first_slide(service_item):
+    try:
+        slides = service_item.to_dict(True, 0)['slides']
+        return slides[0] if slides else {}
+    except Exception:
+        return {}
+
+
+SEARCHABLE = ('songs', 'bibles', 'media', 'presentations', 'images', 'custom')
+
+
+def search_library(plugin_name, text):
+    """A plugin's own search, run on OpenLP's main thread so it never reads the database while OpenLP writes to it."""
+    plugin = _registry().get('plugin_manager').get_plugin_by_name(plugin_name)
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return []
+    return plugin.media_item.search(text, False) or []
+
+
+def remove_item(item_id):
+    """Take an item out of the service, like Delete in OpenLP's Service panel (main thread)."""
+    manager = _registry().get('service_manager')
+    index, _ = _find(item_id)
+    if index < 0:
+        return False
+    entry = manager.service_items.pop(index)
+    _hand_on_break(manager, entry['service_item'], index)
+    manager.repaint_service_list(max(index - 1, 0) if manager.service_items else -1, -1)
+    manager.set_modified()
+    manager.servicemanager_changed.emit()
+    return True
+
+
+# ----- section breaks in the service flow -------------------------------------------------------------------------
+# A break is kept as the first line of the service item's notes ("Section: Christmas Worship | 11:05 AM | Heston"),
+# so it is saved in the service file, moves with its item, and reads sensibly in OpenLP's own Notes and printout.
+
+SECTION_PREFIX = 'Section:'
+SECTION_MAX = 60
+
+
+def section_of(notes):
+    """{'title', 'time', 'who'} from an item's notes, or None."""
+    first = str(notes or '').split('\n', 1)[0].strip()
+    if not first.startswith(SECTION_PREFIX):
+        return None
+    parts = [p.strip() for p in first[len(SECTION_PREFIX):].split('|')]
+    if not parts[0]:
+        return None
+    return {'title': parts[0], 'time': parts[1] if len(parts) > 1 else '', 'who': parts[2] if len(parts) > 2 else ''}
+
+
+def notes_without_section(notes):
+    text = str(notes or '')
+    if section_of(text) is None:
+        return text
+    return text.split('\n', 1)[1] if '\n' in text else ''
+
+
+def _clean_part(value):
+    return ' '.join(str(value or '').replace('|', '/').split())[:SECTION_MAX]
+
+
+def notes_with_section(notes, title, time='', who=''):
+    rest = notes_without_section(notes)
+    title = _clean_part(title)
+    if not title:
+        return rest
+    parts = [title, _clean_part(time), _clean_part(who)]
+    while parts and not parts[-1]:
+        parts.pop()
+    line = SECTION_PREFIX + ' ' + ' | '.join(parts)
+    return line + ('\n' + rest if rest else '')
+
+
+def _hand_on_break(manager, item, index):
+    """item has just left position index (moved or removed): its section break stays where it was, on the item that
+    now holds that place, so moving or removing the first item of a section doesn't take the heading with it."""
+    brk = section_of(item.notes)
+    if brk is None:
+        return
+    item.notes = notes_without_section(item.notes)
+    if index < len(manager.service_items):
+        heir = manager.service_items[index]['service_item']
+        if section_of(heir.notes) is None:
+            heir.notes = notes_with_section(heir.notes, brk['title'], brk['time'], brk['who'])
+
+
+def set_sections(breaks, clear_others=False):
+    """Put section breaks on service items (main thread). breaks: [{'id', 'title', 'time', 'who'}]; an empty
+    title removes that item's break. clear_others: every other item loses its break. Returns how many changed."""
+    manager = _registry().get('service_manager')
+    wanted = {str(b.get('id')): b for b in breaks if isinstance(b, dict)}
+    changed = 0
+    for index, entry in enumerate(manager.service_items):
+        item = entry['service_item']
+        key = str(item.unique_identifier)
+        if key in wanted:
+            b = wanted[key]
+            new = notes_with_section(item.notes, b.get('title'), b.get('time'), b.get('who'))
+        elif clear_others:
+            new = notes_without_section(item.notes)
+        else:
+            continue
+        if new != (item.notes or ''):
+            item.notes = new
+            changed += 1
+            try:
+                manager.repaint_service_list(index, -1)
+            except Exception:
+                log.debug('Sunday Prep Live: service list not repainted', exc_info=True)
+    if changed:
+        manager.set_modified()
+        manager.servicemanager_changed.emit()
+    return changed
+
+
+def move_item(item_id, to_index):
+    """Move an item to a new position in the service, like OpenLP's up/down buttons (main thread)."""
+    manager = _registry().get('service_manager')
+    index, _ = _find(item_id)
+    if index < 0:
+        return False
+    to_index = max(0, min(int(to_index), len(manager.service_items) - 1))
+    if to_index != index:
+        entry = manager.service_items.pop(index)
+        _hand_on_break(manager, entry['service_item'], index)
+        manager.service_items.insert(to_index, entry)
+        manager.repaint_service_list(to_index, -1)
+        manager.set_modified()
+        manager.servicemanager_changed.emit()
+    return True
+
+
+LEVELS = {1: 'global', 2: 'service', 3: 'song'}
+
+
+def list_themes():
+    """OpenLP's themes with their thumbnails, which one is in use, and the theme level (main thread)."""
+    import base64
+    r = _registry()
+    manager, settings = r.get('theme_manager'), r.get('settings')
+    level = LEVELS.get(int(settings.value('themes/theme level') or 1), 'global')
+    global_theme = settings.value('themes/global theme') or ''
+    service_theme = settings.value('servicemanager/service theme') or ''
+    current = service_theme if level != 'global' and service_theme else global_theme
+    themes = []
+    for name in sorted(manager.get_theme_names(), key=str.lower):
+        thumbnail = None
+        path = manager.thumb_path / f'{name}.png'
+        try:
+            if path.is_file():
+                thumbnail = 'data:image/png;base64,' + base64.b64encode(path.read_bytes()).decode()
+        except OSError:
+            pass
+        themes.append({'name': name, 'thumbnail': thumbnail})
+    live = r.get('live_controller').service_item
+    own = getattr(live, 'theme', None) if live is not None and level == 'song' else None
+    return {'level': level, 'current': current, 'global': global_theme, 'themes': themes,
+            'live_item': getattr(live, 'title', None) if live is not None else None, 'live_item_theme': own or None}
+
+
+def set_theme(name):
+    """Use a theme for the service, the way OpenLP's own theme menus do (main thread). Returns the new list."""
+    r = _registry()
+    manager, settings = r.get('theme_manager'), r.get('settings')
+    if name not in manager.get_theme_names():
+        raise ValueError(name)
+    level = LEVELS.get(int(settings.value('themes/theme level') or 1), 'global')
+    if level == 'global':
+        settings.setValue('themes/global theme', name)
+        manager.on_update_global_theme()
+    else:  # service level, or song level where it's the theme for songs that don't have their own
+        settings.setValue('servicemanager/service theme', name)
+        r.get('service_manager').on_service_theme_change()
+    # OpenLP only uses the new theme when the next item goes live; redraw the live words now. Not for videos or
+    # presentations, which would restart.
+    live = r.get('live_controller')
+    item = live.service_item
+    if item is not None and item.is_text():
+        try:
+            live.refresh_service_item()
+        except Exception:
+            log.exception('Sunday Prep Live: could not redraw the live item with the new theme')
+    return list_themes()
+
+
+def describe_service():
+    registry = _registry()
+    live = registry.get('live_controller').service_item
+    live_id = str(live.unique_identifier) if live is not None else None
+    items = []
+    for entry in registry.get('service_manager').service_items:
+        service_item = entry['service_item']
+        first = _first_slide(service_item)
+        try:
+            count = len(service_item.get_frames())
+        except Exception:
+            count = 0
+        try:
+            loops = bool(service_item.is_capable(_capability('CanLoop')) and service_item.timed_slide_interval)
+        except Exception:
+            loops = False
+        items.append({
+            'id': str(service_item.unique_identifier),
+            'title': str(service_item.get_display_title()),
+            'plugin': str(service_item.name),
+            'kind': item_kind(service_item),
+            'slides': count,
+            'loops': loops,
+            'loop_seconds': getattr(service_item, 'timed_slide_interval', 0) or 0,
+            'notes': notes_without_section(service_item.notes),
+            'section_break': section_of(service_item.notes),
+            'live': str(service_item.unique_identifier) == live_id,
+            'thumb': first.get('img'),
+            'first_text': first.get('text') if not first.get('img') else None,
+            'valid': bool(service_item.is_valid),
+            'aspect': _item_aspect(service_item),
+        })
+    return items
+
+
+def describe_item(item_id):
+    index, service_item = _find(item_id)
+    if service_item is None:
+        # still on the projector after being removed from the service: describe what's on screen
+        live = _registry().get('live_controller').service_item
+        if live is None or str(live.unique_identifier) != str(item_id):
+            return None
+        service_item = live
+    data = service_item.to_dict()
+    data['id'] = str(service_item.unique_identifier)
+    data['index'] = index
+    data['kind'] = item_kind(service_item)
+    data['title'] = str(service_item.get_display_title())
+    live_controller = _registry().get('live_controller')
+    live = live_controller.service_item
+    data['live'] = live is not None and str(live.unique_identifier) == data['id']
+    data['live_slide'] = live_controller.selected_row if data['live'] else None
+    data['loop_seconds'] = getattr(service_item, 'timed_slide_interval', 0) or 0
+    if str(service_item.name) == 'songs' and getattr(service_item, 'edit_id', None):
+        data['song_id'] = int(service_item.edit_id) if str(service_item.edit_id).isdigit() else None
+        try:
+            from openlp.plugins.songs.lib.db import Song
+            song = _songs_plugin().manager.get_object(Song, int(service_item.edit_id))
+            if song is not None:
+                summary = _song_summary(song)
+                data['key'] = summary['key']
+                data['authors'] = summary['authors']
+        except Exception:
+            log.debug('Sunday Prep Live: no song details', exc_info=True)
+    data['aspect'] = _item_aspect(service_item)
+    return data
+
+
+_aspects = {}
+
+
+def _item_aspect(service_item):
+    """Real slide shape of a presentation item (cached per file and modification time), else None."""
+    try:
+        if item_kind(service_item) != 'presentation' or not service_item.slides:
+            return None
+        path = Path(str(service_item.get_frame_path(0)))
+        key = (str(path), path.stat().st_mtime)
+    except Exception:
+        return None
+    if key not in _aspects:
+        _aspects[key] = slide_aspect(path)
+    return _aspects[key]
+
+
+def slide_aspect(path):
+    """Width / height of a PowerPoint deck's slides, or None.
+
+    OpenLP's PowerPoint controller saves every slide picture at 320x240 whatever the deck's shape, so a widescreen
+    deck's pictures come out squashed. The deck itself knows its real size (ppt/presentation.xml, <p:sldSz>).
+    """
+    import zipfile
+    try:
+        if Path(path).suffix.lower() not in ('.pptx', '.ppsx'):
+            return None
+        with zipfile.ZipFile(path) as deck:
+            xml = deck.read('ppt/presentation.xml')[:20000].decode('utf-8', 'replace')
+        size = re.search(r'<p:sldSz\b[^>]*?\bcx="(\d+)"[^>]*?\bcy="(\d+)"', xml)
+        if size and int(size.group(2)):
+            return round(int(size.group(1)) / int(size.group(2)), 4)
+    except Exception:
+        log.debug('Sunday Prep Live: no slide size for %s', path, exc_info=True)
+    return None
+
+
+SLIDE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+               '.bmp': 'image/bmp', '.webp': 'image/webp', '.tif': 'image/tiff', '.tiff': 'image/tiff'}
+
+
+def slide_file(item_id, index):
+    """The full-size picture of one slide, or None.
+
+    OpenLP's web API only sends thumbnails (88 pixels tall for pictures and PDF pages), which look blurred on the
+    big Live screen. Pictures and PDF pages have the full-size file on disk; PowerPoint and Keynote only have
+    OpenLP's own slide picture, so that is the best there is for them.
+    """
+    service_item = _find(item_id)[1]
+    if service_item is None:
+        live = _registry().get('live_controller').service_item
+        if live is None or str(live.unique_identifier) != str(item_id):
+            return None
+        service_item = live
+    if index < 0 or index >= len(service_item.slides):
+        return None
+    try:
+        if service_item.is_image():
+            path = Path(str(service_item.get_frame_path(index)))
+        else:
+            image = service_item.slides[index].get('image')
+            path = Path(str(image)) if image else None
+    except Exception:
+        log.debug('Sunday Prep Live: no slide file', exc_info=True)
+        return None
+    if path is None or path.suffix.lower() not in SLIDE_TYPES or not path.is_file():
+        return None
+    return path
+
+
+# ----- pictures at the size the page shows them ----------------------------------------------------------------
+# Full-size files can be 4000-pixel photos: decoding those on every slide change makes the Live screen lag on an
+# older Mac. The page asks for the width it needs; the picture is made once, kept in memory, and sent as a JPEG.
+PICTURE_WIDTHS = (240, 480, 960, 1920)
+_pictures = {}
+_PICTURES_KEPT = 160
+
+
+def _qt_gui():
+    if 'PySide6' in sys.modules:
+        from PySide6 import QtGui
+    else:
+        from PyQt5 import QtGui
+    return QtGui
+
+
+def _jpeg(image, quality=85):
+    """QImage -> JPEG bytes, see-through parts on black (as on the projector)."""
+    QtGui = _qt_gui()
+    if image.hasAlphaChannel():
+        flat = QtGui.QImage(image.size(), QtGui.QImage.Format_RGB32)
+        flat.fill(QtCore.Qt.black)
+        painter = QtGui.QPainter(flat)
+        painter.drawImage(0, 0, image)
+        painter.end()
+        image = flat
+    data = QtCore.QByteArray()
+    buffer = QtCore.QBuffer(data)
+    buffer.open(QtCore.QIODevice.WriteOnly)
+    image.save(buffer, 'JPEG', quality)
+    buffer.close()
+    return bytes(data)
+
+
+def picture_width(asked):
+    """The smallest of PICTURE_WIDTHS that is at least what the page asked for (None: the original file)."""
+    try:
+        asked = int(asked)
+    except (TypeError, ValueError):
+        return None
+    if asked <= 0:
+        return None
+    return next((w for w in PICTURE_WIDTHS if w >= asked), PICTURE_WIDTHS[-1])
+
+
+def sized_picture(path, width):
+    """JPEG bytes of the picture at most width pixels wide (never made bigger), or None if it can't be read.
+    Safe on the web server's thread: QImage needs no screen."""
+    path = Path(path)
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    key = (str(path), stamp, width)
+    if key in _pictures:
+        return _pictures[key]
+    QtGui = _qt_gui()
+    reader = QtGui.QImageReader(str(path))
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if size.isValid() and size.width() > width:
+        reader.setScaledSize(QtCore.QSize(width, max(1, round(size.height() * width / size.width()))))
+    image = reader.read()
+    if image.isNull():
+        return None
+    if image.width() > width:
+        image = image.scaledToWidth(width, QtCore.Qt.SmoothTransformation)
+    data = _jpeg(image)
+    if len(_pictures) >= _PICTURES_KEPT:
+        _pictures.pop(next(iter(_pictures)))
+    _pictures[key] = data
+    return data
+
+
+def picture_response(path, asked_width):
+    """The original file, or a smaller JPEG when the page asked for a width."""
+    from flask import Response, send_file
+    width = picture_width(asked_width)
+    if width is not None:
+        data = sized_picture(path, width)
+        if data is not None:
+            response = Response(data, mimetype='image/jpeg')
+            response.headers['Cache-Control'] = 'private, max-age=300'
+            return response
+    return send_file(str(path), mimetype=SLIDE_TYPES[Path(path).suffix.lower()], max_age=300)
+
+
+_preview = {'key': None, 'data': None}
+
+
+def projector_preview(width=480):
+    """A small JPEG of what the projector shows now, made on OpenLP's main thread (call it through on_main).
+
+    OpenLP's own /api/v2/core/live-image takes a full-size screenshot from the web server's thread, which is slow
+    on an older Mac and not safe there (macOS window code belongs on the main thread)."""
+    live = _registry().get('live_controller')
+    try:
+        loaded = live.is_slide_loaded()
+    except Exception:
+        loaded = True
+    key = (getattr(live, 'slide_count', None), str(getattr(live, 'current_hide_mode', None)),
+           id(getattr(live, 'service_item', None)))
+    if not loaded:
+        return 'wait'  # the slide is still changing (transition): ask again in a moment
+    if _preview['key'] == key and _preview['data']:
+        return _preview['data']
+    try:
+        pixmap = live._capture_maindisplay()
+    except Exception:
+        log.debug('Sunday Prep Live: no projector picture', exc_info=True)
+        return None
+    if pixmap is None or pixmap.isNull():
+        return None
+    image = pixmap.toImage()
+    if image.width() > width:
+        image = image.scaledToWidth(width, QtCore.Qt.SmoothTransformation)
+    data = _jpeg(image, 80)
+    _preview.update(key=key, data=data)
+    return data
+
+
+# ----- the Bible window: versions, books, chapters, and passages with their own slide settings ------------------
+
+_bible_books = {}
+
+
+def _bibles_plugin():
+    plugin = _registry().get('plugin_manager').get_plugin_by_name('bibles')
+    if plugin is None or not plugin.is_active() or plugin.media_item is None:
+        return None
+    return plugin
+
+
+def bible_versions():
+    """Installed Bibles (OpenLP → File → Import → Bible adds more), with the one OpenLP uses by default."""
+    plugin = _bibles_plugin()
+    if plugin is None:
+        return {'versions': [], 'primary': None, 'off': True}
+    manager = plugin.manager
+    versions = []
+    for name in sorted(manager.get_bibles()):
+        try:
+            meta = manager.get_meta_data(name, 'name')
+            label = meta.value if meta and meta.value else name
+        except Exception:
+            label = name
+        versions.append({'name': name, 'label': label, 'abbr': bible_look.abbreviation(name, label),
+                         'guess': bible_look.guess_abbreviation(name, label), 'lang': _bible_language(name, label)})
+    primary = str(_registry().get('settings').value('bibles/primary bible') or '')
+    return {'versions': versions, 'primary': primary if primary in manager.get_bibles() else
+            (versions[0]['name'] if versions else None)}
+
+
+def bible_books(version):
+    """The version's books in Bible order: Old Testament (book ids 1-39), New (40-66), then any others."""
+    plugin = _bibles_plugin()
+    if plugin is None or version not in plugin.manager.get_bibles():
+        return None
+    if version not in _bible_books:
+        books = []
+        for book in plugin.manager.get_books(version):
+            ref = int(book['book_reference_id'])
+            if not book['chapters']:
+                continue
+            books.append({'id': ref, 'name': book['name'], 'chapters': int(book['chapters']),
+                          'testament': 'old' if ref <= 39 else 'new' if ref <= 66 else 'other'})
+        _bible_books[version] = sorted(books, key=lambda b: b['id'])
+    return _bible_books[version]
+
+
+def bible_chapter(version, book_id, chapter):
+    """Every verse of one chapter, for reading and choosing verses."""
+    plugin = _bibles_plugin()
+    books = bible_books(version)
+    if books is None:
+        return None
+    book = next((b for b in books if b['id'] == int(book_id)), None)
+    if book is None or not 1 <= int(chapter) <= book['chapters']:
+        return None
+    verses = plugin.manager.get_verses(version, [(str(book['id']), int(chapter), 1, -1)], False)
+    copyright = ''
+    try:
+        meta = plugin.manager.get_meta_data(version, 'copyright')
+        copyright = meta.value if meta else ''
+    except Exception:
+        pass
+    return {'version': version, 'book': book, 'chapter': int(chapter), 'copyright': copyright,
+            'verses': [{'n': int(v.verse), 'text': str(v.text)} for v in verses]}
+
+
+def _ranges(numbers):
+    """[1, 2, 3, 7, 8] -> [(1, 3), (7, 8)]"""
+    ranges = []
+    for n in sorted(set(numbers)):
+        if ranges and n == ranges[-1][1] + 1:
+            ranges[-1] = (ranges[-1][0], n)
+        else:
+            ranges.append((n, n))
+    return ranges
+
+
+_bible_langs = {}
+
+
+def _bible_language(version, label=''):
+    """'km' for a Khmer Bible (its words, or failing that its name), else 'en'."""
+    if version not in _bible_langs:
+        lang = None
+        plugin = _bibles_plugin()
+        try:
+            for ref in (('43', 1, 1, 3), ('1', 1, 1, 3), ('19', 23, 1, 3), ('40', 1, 1, 3)):
+                found = plugin.manager.get_verses(version, [ref], False) if plugin else None
+                if found:
+                    lang = 'km' if bible_look.is_khmer(' '.join(str(v.text) for v in found)) else 'en'
+                    break
+        except Exception:
+            log.debug('Sunday Prep Live: Bible language not found', exc_info=True)
+        if lang is None:
+            lang = 'km' if re.search('khmer|ខ្មែរ', f'{version} {label}', re.I) else 'en'
+        _bible_langs[version] = lang
+    return _bible_langs[version]
+
+
+def _version_label(manager, name):
+    try:
+        meta = manager.get_meta_data(name, 'name')
+        return meta.value if meta and meta.value else name
+    except Exception:
+        return name
+
+
+def _copyright(manager, name):
+    try:
+        meta = manager.get_meta_data(name, 'copyright')
+        return str(meta.value).strip() if meta and meta.value else ''
+    except Exception:
+        return ''
+
+
+def bible_reference(book, chapter, verses):
+    """'1 Corinthians', 10, [12, 13, 14, 16] -> '1 Corinthians 10:12–14, 16'"""
+    parts = [str(a) if a == b else f'{a}\u2013{b}' for a, b in _ranges(verses)]
+    return f'{book} {chapter}:{", ".join(parts)}'
+
+
+def _group_verses(numbers, per_slide):
+    """Verse numbers in slides of per_slide verses (0: about as many as fit, by length)."""
+    numbers = list(numbers)
+    if per_slide > 0:
+        return [numbers[i:i + per_slide] for i in range(0, len(numbers), per_slide)]
+    return [[n] for n in numbers]
+
+
+def add_bible_passage(version, book_id, chapter, verses, where='next', per_slide=1, numbers=True, second=None,
+                      layout=None, order=None, reference_mode=None, slides=None, groups=None):
+    """Add chosen verses as one service item of ours: English and Khmer stacked or side by side, in the Bible look.
+
+    per_slide: verses on each slide (1-6); the Live screen sends groups (lists of verse numbers per slide) when it
+    fitted them to the screen itself. second: another installed version shown with each verse.
+    slides: the slides as edited on the Live screen ([{blocks:[{lang, text}]}]); used instead of the Bible text.
+    Returns the new item's id, or None.
+    """
+    plugin = _bibles_plugin()
+    books = bible_books(version)
+    if plugin is None or books is None or not verses:
+        return None
+    manager = plugin.manager
+    bibles = manager.get_bibles()
+    second = second if second and second in bibles and second != version else None
+    look = bible_look.load_look()
+    layout = layout if layout in ('stacked', 'side') else look['layout']
+    order = order if order in ('en', 'km') else look['order']
+    reference_mode = reference_mode if reference_mode in ('footer', 'slide', 'off') else look['reference']
+    book = next((b for b in books if b['id'] == int(book_id)), None)
+    if book is None:
+        return None
+    wanted = sorted(set(int(v) for v in verses))
+    refs = [(str(int(book_id)), int(chapter), a, b) for a, b in _ranges(wanted)]
+    texts = {}
+    versions = [version] + ([second] if second else [])
+    for name in versions:
+        found = manager.get_verses(name, refs, False) or []
+        texts[name] = {int(v.verse): str(v.text) for v in found}
+    if not texts[version]:
+        return None
+    wanted = [n for n in wanted if n in texts[version]]
+    if slides:
+        slides = bible_look.clean_slides(slides)
+    if not slides:
+        if groups:
+            chosen = set(wanted)
+            groups = [[int(n) for n in g if int(n) in chosen] for g in groups][:200]
+            groups = [g for g in groups if g]
+        if not groups:
+            groups = _group_verses(wanted, max(0, min(6, int(per_slide))))
+        rows = []
+        for group in groups:
+            parts = []
+            for name in versions:
+                pairs = [(n, texts[name][n]) for n in group if n in texts[name]]
+                if pairs:
+                    parts.append({'lang': _bible_language(name, _version_label(manager, name)), 'verses': pairs})
+            rows.append(parts)
+        slides = bible_look.verses_to_slides(rows, order)
+    if not numbers:
+        for slide in slides:
+            for block in slide['blocks']:
+                block['text'] = re.sub(r'\s*\[\[\d+\]\]\s*', ' ', block['text']).strip()
+    if not slides:
+        return None
+    abbrs = [bible_look.abbreviation(name, _version_label(manager, name)) for name in versions]
+    reference = bible_reference(book['name'], int(chapter), wanted)
+    shown = '{} ({})'.format(reference, ' \u00b7 '.join(abbrs))
+    footer = [shown] + [c for c in dict.fromkeys(_copyright(manager, name) for name in versions) if c]
+    meta = {'version': version, 'second': second, 'book': int(book_id), 'book_name': book['name'],
+            'chapter': int(chapter), 'verses': wanted, 'abbrs': abbrs, 'order': order}
+    service_item = bible_look.build_item(slides, title=shown, footer=footer, layout=layout,
+                                         reference_mode=reference_mode, reference=shown, meta=meta, look=look)
+    manager_ui = _registry().get('service_manager')
+    position = -1
+    if where in ('next', 'now'):
+        live = _live_index()
+        position = live + 1 if live >= 0 else -1
+    elif str(where).startswith('at:'):
+        position = min(max(0, int(str(where)[3:])), len(manager_ui.service_items))
+    manager_ui.add_service_item(service_item, position=position)
+    item_id = str(service_item.unique_identifier)
+    if where == 'now':
+        go_live(item_id, 0)
+    return item_id
+
+
+def edit_bible_item(item_id, slides, layout=None, reference_mode=None):
+    """Change the slides (and how they are laid out) of a Bible passage of ours already in the service."""
+    index, service_item = _find(item_id)
+    if service_item is None:
+        live = _registry().get('live_controller').service_item
+        if live is not None and str(live.unique_identifier) == str(item_id):
+            service_item = live
+    if service_item is None or not bible_look.is_ours(service_item):
+        return None
+    slides = bible_look.clean_slides(slides)
+    if not slides:
+        return False
+    data = service_item.data_string[bible_look.DATA_KEY]
+    data['slides'] = slides
+    if layout in ('stacked', 'side'):
+        data['layout'] = layout
+    if reference_mode in ('footer', 'slide', 'off'):
+        if reference_mode != data.get('reference_mode'):
+            data['reference_mode'] = reference_mode
+            footer = [data.get('reference', '')] if reference_mode == 'footer' else []
+            service_item.raw_footer = footer
+            service_item.footer_html = ''
+    bible_look.fill_item(service_item)
+    _registry().get('service_manager').set_modified()
+    bible_look.refresh_items([service_item])
+    return True
+
+
+def bible_look_info():
+    """The look, the HTML it draws with, and the fonts to choose from."""
+    look = bible_look.load_look()
+    installed = []
+    try:
+        if 'PySide6' in sys.modules:
+            from PySide6.QtGui import QFontDatabase
+            families = QFontDatabase.families()
+        else:
+            from PyQt5.QtGui import QFontDatabase
+            families = QFontDatabase().families()
+        installed = sorted({str(f) for f in families if not str(f).startswith('.')})[:600]
+    except Exception:
+        log.debug('Sunday Prep Live: installed fonts not listed', exc_info=True)
+    theme = None
+    try:
+        data = _registry().get('theme_manager').get_theme_data(bible_look.THEME_NAME)
+        theme = {'width': data.font_main_width, 'height': data.font_main_height, 'x': data.font_main_x,
+                 'y': data.font_main_y, 'override': bool(data.font_main_override)}
+    except Exception:
+        pass
+    return {'look': look, 'defaults': bible_look.DEFAULT_LOOK, 'tags': bible_look.tag_html(look),
+            'fonts': {'english': bible_look.ENGLISH_FONTS, 'khmer': bible_look.KHMER_FONTS,
+                      'installed': installed},
+            'theme': theme}
+
+
+def set_bible_look(look, abbreviations=None):
+    if abbreviations is not None:
+        bible_look.save_abbreviations(abbreviations)
+    bible_look.apply_look(look)
+    return bible_look_info()
+
+
+# ----- pre-roll from the Sunday folder, when the service has none ----------------------------------------------
+
+def preroll_images():
+    """This week's announcement pictures in the Sunday folder (the same ones Prepare this Sunday would use)."""
+    folder = _state['folder']()
+    if folder is None or not Path(str(folder)).is_dir():
+        return None, []
+    from .autorun import service_name
+    from .builder import ANNOUNCEMENTS
+    from .folders import find_images
+    try:
+        current = _registry().get('service_manager').file_name()
+        service = service_name(Path(str(current))) if current else None
+    except Exception:
+        service = None
+    root = Path(str(folder))
+    images = find_images(root / ANNOUNCEMENTS.folder, None, service)
+    if not images and ANNOUNCEMENTS.old_folder:
+        images = find_images(root / ANNOUNCEMENTS.old_folder, None, service)
+    return root / ANNOUNCEMENTS.folder, images
+
+
+def start_preroll(slide=0):
+    """Put the announcement loop at the top of the service (or use the one already there) and start it."""
+    from .builder import ANNOUNCEMENTS, find_existing
+    manager = _registry().get('service_manager')
+    existing = find_existing(manager.service_items, ANNOUNCEMENTS)
+    if existing < 0:
+        _, images = preroll_images()
+        if not images:
+            return None
+        from .openlp_items import make_image_item
+        delay = int(_registry().get('settings').value('sunday_prep/loop delay') or 8)
+        manager.add_service_item(make_image_item(images, ANNOUNCEMENTS.title, True, delay), position=0)
+        existing = find_existing(manager.service_items, ANNOUNCEMENTS)
+    if existing < 0:
+        return None
+    item = manager.service_items[existing]['service_item']
+    item_id = str(item.unique_identifier)
+    go_live(item_id, max(0, min(int(slide), len(item.slides) - 1)))
+    return item_id
+
+
+def set_loop_seconds(item_id, seconds, every=False):
+    """
+    How long each slide of a looping item stays up (main thread). ``every``: all the loops in this service, and the
+    loops Sunday Prep makes from now on. A loop that is playing now carries on at the new speed.
+    """
+    seconds = max(2, min(int(seconds), 300))
+    registry = _registry()
+    manager = registry.get('service_manager')
+    changed = []
+    for entry in manager.service_items:
+        item = entry['service_item']
+        loops = bool(getattr(item, 'timed_slide_interval', 0)) or getattr(item, 'auto_play_slides_loop', False)
+        if str(item.unique_identifier) == str(item_id) or (every and loops):
+            item.timed_slide_interval = seconds
+            changed.append(item)
+    if not changed:
+        return 0
+    if every:
+        registry.get('settings').setValue('sunday_prep/loop delay', seconds)
+    manager.set_modified(True)
+    live = registry.get('live_controller')
+    on_screen = live.service_item
+    if on_screen is not None and any(i.unique_identifier == on_screen.unique_identifier for i in changed):
+        try:
+            live.service_item.timed_slide_interval = seconds
+            live.delay_spin_box.setValue(seconds)
+            if live.play_slides_loop.isChecked() or live.play_slides_once.isChecked():
+                live.on_stop_loop()
+                live.on_toggle_loop()  # restart the timer at the new speed
+        except Exception:
+            log.exception('Sunday Prep Live: loop speed not applied to the live loop')
+    return len(changed)
+
+
+# ----- live video (OpenLP 3.1's web API has no media control) ----------------------------------------------------
+
+def _live_video():
+    """(media_controller, live_controller) when the live item is a video/audio file, else (None, None)."""
+    registry = _registry()
+    live = registry.get('live_controller')
+    item = getattr(live, 'service_item', None) if live is not None else None
+    if item is None or not item.is_media():
+        return None, None
+    return registry.get('media_controller'), live
+
+
+def media_state():
+    """Where the live video is: playing or not, position and length in milliseconds, volume, loop."""
+    media, live = _live_video()
+    if live is None:
+        return {'video': False}
+    info = live.media_info
+    position = int(getattr(info, 'timer', 0) or 0)
+    player = getattr(live, 'vlc_media_player', None)
+    try:
+        if player is not None and player.get_time() >= 0:
+            position = int(player.get_time())
+    except Exception:
+        pass
+    length = int(getattr(info, 'end_time', 0) or getattr(info, 'length', 0) or 0)
+    start = int(getattr(info, 'start_time', 0) or 0)
+    try:
+        from openlp.core.ui.media import get_volume, is_looping_playback
+        volume, loop = int(get_volume(live) or 0), bool(is_looping_playback(live))
+    except Exception:
+        volume, loop = None, False
+    return {'video': True, 'playing': bool(getattr(info, 'is_playing', False)),
+            'position': max(0, min(position, length) if length else position), 'start': start, 'length': length,
+            'volume': volume, 'loop': loop, 'id': str(live.service_item.unique_identifier)}
+
+
+def media_action(action, value=None):
+    """play | pause | stop | seek (ms) | volume (0-100) | loop on the live video. False when nothing to control."""
+    media, live = _live_video()
+    if live is None or media is None:
+        return False
+    if action == 'play':
+        return media.media_play(live) is not False
+    if action == 'pause':
+        return bool(media.media_pause(live))
+    if action == 'stop':
+        return bool(media.media_stop(live))
+    if action == 'seek':
+        length = int(getattr(live.media_info, 'end_time', 0) or 0)
+        target = max(0, int(value))
+        media.media_seek(live, min(target, length) if length else target)
+        return True
+    if action == 'volume':
+        media.media_volume(live, max(0, min(100, int(value))))
+        return True
+    if action == 'loop':
+        from openlp.core.ui.media import is_looping_playback
+        if value is None or bool(value) != bool(is_looping_playback(live)):
+            media.media_loop(live)
+        return True
+    return False
+
+
+def _capability(name):
+    from openlp.core.lib.serviceitem import ItemCapabilities
+    return getattr(ItemCapabilities, name)
+
+
+# ----- the web endpoints -----------------------------------------------------------------------------------------
+
+def _blueprint():
+    from flask import Blueprint, Response, abort, jsonify, request
+    from openlp.core.api.lib import login_required
+
+    views = Blueprint('sunday-prep-live', __name__)
+
+    @views.before_request
+    def roles_guard():
+        # Roles: with PINs set in Settings, another device needs the operator PIN to change things (the presenter PIN
+        # only moves slides and plays videos); without a PIN it can look but not touch. The church computer itself
+        # is always the operator.
+        if request.method != 'POST':
+            return None
+        role = request_role()
+        if role == 'operator' or (role == 'presenter' and request.path.rstrip('/').endswith(PRESENTER_ALLOWED)):
+            return None
+        return jsonify({'error': 'This device can only watch. Enter the operator PIN (top left) to control.'
+                        if role == 'viewer' else 'The presenter PIN can move slides only.'}), 403
+
+    @views.route('/role')
+    def role_route():
+        return jsonify({'role': request_role(), 'pins': roles_configured()})
+
+    def active():
+        if not _state['active']():
+            abort(404)
+
+    @views.before_app_request
+    def keep_openlp_behind():
+        # a remote (Abundant Life Live, a phone, the stage screen) changing what's shown: OpenLP stays behind
+        if request.method == 'POST':
+            try:
+                from . import quiet_loops
+                quiet_loops.quiet_for()
+            except Exception:
+                pass
+
+    @views.route('/status')
+    def status():
+        active()
+        settings = _registry().get('settings_thread')
+        data = {'church': 'Abundant Life', 'stage': STAGE_NAME,
+                'api_port': settings.value('api/port'), 'ws_port': settings.value('api/websocket port'),
+                'login_required': bool(settings.value('api/authentication enabled')),
+                'bible_version': str(settings.value('bibles/primary bible') or ''), 'lan': lan_address()}
+        if _state['status'] is not None:
+            try:
+                data.update(_state['status']())
+            except Exception:
+                log.exception('Sunday Prep Live: status')
+        return jsonify(data)
+
+    @views.route('/service')
+    def service():
+        active()
+        return jsonify(describe_service())
+
+    @views.route('/item/<item_id>')
+    def item(item_id):
+        active()
+        data = describe_item(item_id)
+        if data is None:
+            abort(404)
+        from openlp.core.common.json import OpenLPJSONEncoder
+        import json
+        return Response(json.dumps(data, cls=OpenLPJSONEncoder), mimetype='application/json')
+
+    @views.route('/slide/<item_id>/<int:index>')
+    def slide(item_id, index):
+        # a plain picture (like OpenLP's own /api/v2/core/live-image), so <img> can load it without a token
+        active()
+        path = on_main(lambda: slide_file(item_id, index))
+        if path is None:
+            abort(404)
+        return picture_response(path, request.args.get('w'))
+
+    @views.route('/projector-preview')
+    def projector_preview_route():
+        # what the projector shows now, small, for the Live screen's Projector box
+        active()
+        data = on_main(projector_preview)
+        if data == 'wait':
+            return Response(status=202)
+        if data is None:
+            return Response(status=204)
+        response = Response(data, mimetype='image/jpeg')
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    @views.route('/bible/versions')
+    def bible_versions_route():
+        active()
+        return jsonify(on_main(bible_versions))
+
+    @views.route('/bible/books')
+    def bible_books_route():
+        active()
+        version = request.args.get('version', '')
+        books = on_main(lambda: bible_books(version))
+        if books is None:
+            abort(404)
+        return jsonify(books)
+
+    @views.route('/bible/chapter')
+    def bible_chapter_route():
+        active()
+        version = request.args.get('version', '')
+        try:
+            book_id, chapter = int(request.args.get('book', '')), int(request.args.get('chapter', ''))
+        except ValueError:
+            abort(400)
+        data = on_main(lambda: bible_chapter(version, book_id, chapter))
+        if data is None:
+            abort(404)
+        return jsonify(data)
+
+    @views.route('/bible/add', methods=['POST'])
+    @login_required
+    def bible_add_route():
+        active()
+        data = request.get_json(silent=True) or {}
+        try:
+            args = dict(version=str(data['version']), book_id=int(data['book']), chapter=int(data['chapter']),
+                        verses=[int(v) for v in data['verses']][:200], where=str(data.get('where', 'next')),
+                        per_slide=int(data.get('per_slide', 1)), numbers=bool(data.get('numbers', True)),
+                        second=str(data.get('second') or '') or None, layout=data.get('layout'),
+                        order=data.get('order'), reference_mode=data.get('reference'),
+                        slides=data.get('slides') if isinstance(data.get('slides'), list) else None,
+                        groups=[[int(n) for n in g] for g in data['groups']][:200]
+                        if isinstance(data.get('groups'), list) else None)
+        except (KeyError, TypeError, ValueError):
+            abort(400)
+        if args['where'] not in ('next', 'now', 'end') and not re.fullmatch(r'at:\d+', args['where']):
+            abort(400)
+        item_id = on_main(lambda: add_bible_passage(**args))
+        if item_id is None:
+            return jsonify({'result': 'none'}), 404
+        return jsonify({'result': 'added', 'id': item_id})
+
+    @views.route('/bible/look', methods=['GET'])
+    def bible_look_route():
+        active()
+        return jsonify(on_main(bible_look_info))
+
+    @views.route('/bible/look', methods=['POST'])
+    @login_required
+    def bible_look_save_route():
+        active()
+        data = request.get_json(silent=True) or {}
+        look = data.get('look') if isinstance(data.get('look'), dict) else {}
+        abbreviations = data.get('abbreviations') if isinstance(data.get('abbreviations'), dict) else None
+        return jsonify(on_main(lambda: set_bible_look(look, abbreviations)))
+
+    @views.route('/bible/look/tags', methods=['POST'])
+    def bible_look_tags_route():
+        # the HTML a look would draw with, for the Live screen's preview while choosing (nothing is saved)
+        active()
+        data = request.get_json(silent=True) or {}
+        look = bible_look.clean_look(data.get('look') if isinstance(data.get('look'), dict) else {})
+        return jsonify({'look': look, 'tags': bible_look.tag_html(look)})
+
+    @views.route('/bible/edit', methods=['POST'])
+    @login_required
+    def bible_edit_route():
+        active()
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data.get('slides'), list):
+            abort(400)
+        done = on_main(lambda: edit_bible_item(str(data.get('id', '')), data['slides'], data.get('layout'),
+                                               data.get('reference')))
+        if done is None:
+            abort(404)
+        if not done:
+            abort(400)
+        return jsonify({'result': 'edited'})
+
+    @views.route('/preroll')
+    def preroll():
+        active()
+        folder, images = on_main(preroll_images)
+        return jsonify({'folder': str(folder) if folder else None,
+                        'files': [{'name': p.name, 'version': int(p.stat().st_mtime)} for p in images]})
+
+    @views.route('/preroll/<int:index>')
+    def preroll_picture(index):
+        # a plain picture like /slide, so the tiles' <img> can load it
+        active()
+        _, images = on_main(preroll_images)
+        if index < 0 or index >= len(images) or images[index].suffix.lower() not in SLIDE_TYPES:
+            abort(404)
+        return picture_response(images[index], request.args.get('w'))
+
+    @views.route('/preroll/start', methods=['POST'])
+    @login_required
+    def preroll_start():
+        active()
+        data = request.get_json(silent=True) or {}
+        try:
+            slide = int(data.get('slide', 0))
+        except (TypeError, ValueError):
+            abort(400)
+        item_id = on_main(lambda: start_preroll(slide))
+        if item_id is None:
+            return jsonify({'result': 'none'}), 404
+        return jsonify({'result': 'started', 'id': item_id})
+
+    @views.route('/media')
+    def media():
+        active()
+        return jsonify(on_main(media_state))
+
+    @views.route('/media', methods=['POST'])
+    @login_required
+    def media_control():
+        active()
+        data = request.get_json(silent=True) or {}
+        action = str(data.get('action', ''))
+        if action not in ('play', 'pause', 'stop', 'seek', 'volume', 'loop'):
+            abort(400)
+        value = data.get('value')
+        if action in ('seek', 'volume'):
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                abort(400)
+        if not on_main(lambda: media_action(action, value)):
+            return jsonify({'result': 'nothing to control'}), 409
+        return jsonify(on_main(media_state))
+
+    @views.route('/go', methods=['POST'])
+    @login_required
+    def go():
+        active()
+        data = request.get_json(silent=True) or {}
+        item_id = str(data.get('id', ''))
+        try:
+            uuid.UUID(item_id)
+            slide = int(data.get('slide', 0))
+        except (ValueError, TypeError):
+            abort(400)
+        _state['bridge'].go.emit(item_id, slide)
+        return '', 204
+
+    @views.route('/loop', methods=['POST'])
+    @login_required
+    def loop_speed():
+        active()
+        data = request.get_json(silent=True) or {}
+        try:
+            seconds = int(data.get('seconds', 0))
+        except (TypeError, ValueError):
+            abort(400)
+        if seconds < 2 or seconds > 300:
+            abort(400)
+        changed = on_main(lambda: set_loop_seconds(str(data.get('id', '')), seconds, bool(data.get('all'))))
+        return jsonify({'changed': changed, 'seconds': seconds})
+
+    @views.route('/add', methods=['POST'])
+    @login_required
+    def add():
+        active()
+        data = request.get_json(silent=True) or {}
+        plugin = str(data.get('plugin', ''))
+        where = str(data.get('where', 'next'))
+        if 'position' in data:
+            try:
+                where = 'at:' + str(max(0, int(data['position'])))
+            except (TypeError, ValueError):
+                abort(400)
+        if plugin not in ADDABLE or not (where in ('next', 'end') or where.startswith('at:')) \
+                or data.get('id') in (None, ''):
+            abort(400)
+        _state['bridge'].add.emit(plugin, str(data['id']), where)
+        return '', 204
+
+    @views.route('/search/<plugin_name>')
+    def search(plugin_name):
+        active()
+        if plugin_name not in SEARCHABLE:
+            abort(404)
+        text = request.args.get('text', '')
+        from openlp.core.common.json import OpenLPJSONEncoder
+        import json
+        results = on_main(lambda: search_library(plugin_name, text))
+        return Response(json.dumps(results, cls=OpenLPJSONEncoder), mimetype='application/json')
+
+    @views.route('/remove', methods=['POST'])
+    @login_required
+    def remove():
+        active()
+        item_id = str((request.get_json(silent=True) or {}).get('id', ''))
+        if not on_main(lambda: remove_item(item_id)):
+            abort(404)
+        return '', 204
+
+    @views.route('/move', methods=['POST'])
+    @login_required
+    def move():
+        active()
+        data = request.get_json(silent=True) or {}
+        item_id = str(data.get('id', ''))
+        try:
+            to_index = int(data.get('to'))
+        except (TypeError, ValueError):
+            abort(400)
+        if not on_main(lambda: move_item(item_id, to_index)):
+            abort(404)
+        return '', 204
+
+    @views.route('/sections', methods=['POST'])
+    @login_required
+    def sections():
+        active()
+        data = request.get_json(silent=True) or {}
+        breaks = data.get('breaks')
+        if not isinstance(breaks, list) or len(breaks) > 500:
+            abort(400)
+        changed = on_main(lambda: set_sections(breaks, bool(data.get('clear_others'))))
+        return jsonify({'changed': changed})
+
+    @views.route('/themes')
+    def themes():
+        active()
+        return jsonify(on_main(list_themes))
+
+    @views.route('/theme', methods=['POST'])
+    @login_required
+    def theme():
+        active()
+        name = str((request.get_json(silent=True) or {}).get('name', ''))
+        try:
+            return jsonify(on_main(lambda: set_theme(name)))
+        except ValueError:
+            abort(400)
+
+    @views.route('/songs')
+    def songs():
+        active()
+        songs = on_main(song_catalog)
+        if songs is None:
+            return jsonify({'songs': [], 'folders': [], 'available': False})
+        return jsonify({'songs': songs, 'folders': on_main(song_folders), 'available': True})
+
+    @views.route('/folder', methods=['POST'])
+    @login_required
+    def folder():
+        active()
+        wanted = str((request.get_json(silent=True) or {}).get('name', ''))  # read here: the main thread has no request
+        name = on_main(lambda: create_folder(wanted))
+        if not name:
+            abort(400)
+        return jsonify({'name': name})
+
+    @views.route('/file-song', methods=['POST'])
+    @login_required
+    def file_song_route():
+        active()
+        data = request.get_json(silent=True) or {}
+        try:
+            song_id = int(data.get('id'))
+        except (TypeError, ValueError):
+            abort(400)
+        if not on_main(lambda: file_song(song_id, str(data.get('folder', '')), bool(data.get('add', True)))):
+            abort(404)
+        return '', 204
+
+    @views.route('/new-song', methods=['POST'])
+    @login_required
+    def new_song():
+        active()
+        if not on_main(open_song_editor):
+            abort(404)
+        return '', 204
+
+    @views.route('/upload-presentation', methods=['POST'])
+    @login_required
+    def upload_presentation():
+        active()
+        upload = request.files.get('file')
+        if upload is None or not upload.filename:
+            abort(400)
+        if (request.content_length or 0) > UPLOAD_LIMIT:
+            return jsonify({'result': 'too-big'}), 413
+        name = Path(upload.filename.replace('\\', '/')).name.strip()
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', name).lstrip('.') or 'Presentation.pdf'
+        if Path(name).suffix.lower() not in PRESENTATION_SUFFIXES:
+            return jsonify({'result': 'unsupported', 'types': on_main(presentation_types)}), 415
+        folder = presentation_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        target = _upload_target(folder, name)
+        upload.save(str(target))
+        result = on_main(lambda: register_presentation(target))
+        if result in ('off', 'unsupported'):
+            target.unlink(missing_ok=True)
+            return jsonify({'result': result, 'types': on_main(presentation_types)}), 415
+        return jsonify({'result': result, 'id': str(target), 'name': target.name})
+
+    # ----- libraries: folders inside folders, and many files at once (library.py) -----
+    from . import library
+
+    def _json():
+        return request.get_json(silent=True) or {}
+
+    @views.route('/library/<plugin_name>')
+    def library_browse(plugin_name):
+        active()
+        if plugin_name not in library.FOLDER_PLUGINS:
+            abort(404)
+        data = on_main(lambda: library.browse(plugin_name))
+        if data is None:
+            return jsonify({'available': False, 'folders': [], 'items': []})
+        data['available'] = True
+        return jsonify(data)
+
+    @views.route('/library/<plugin_name>/folder', methods=['POST'])
+    @login_required
+    def library_folder(plugin_name):
+        active()
+        data = _json()
+        name, parent = data.get('name', ''), data.get('parent')
+        if plugin_name == 'songs':
+            path = library.song_folder_path(parent, name)
+            made = on_main(lambda: create_folder(path)) if path else None
+            return (jsonify({'id': made, 'name': made}), 200) if made else ('', 400)
+        folder_id = on_main(lambda: library.make_folder(plugin_name, name, parent))
+        if folder_id is None:
+            abort(400)
+        return jsonify({'id': folder_id, 'name': library.clean_name(name)})
+
+    @views.route('/library/<plugin_name>/rename', methods=['POST'])
+    @login_required
+    def library_rename(plugin_name):
+        active()
+        data = _json()
+        if plugin_name == 'songs':
+            new = on_main(lambda: library.rename_song_folder(data.get('id'), data.get('name')))
+            return jsonify({'id': new}) if new else ('', 400)
+        if not on_main(lambda: library.rename_folder(plugin_name, data.get('id'), data.get('name'))):
+            abort(400)
+        return '', 204
+
+    @views.route('/library/<plugin_name>/delete-folder', methods=['POST'])
+    @login_required
+    def library_delete_folder(plugin_name):
+        active()
+        folder_id = _json().get('id')
+        if plugin_name == 'songs':
+            done = on_main(lambda: library.delete_song_folder(folder_id))
+        else:
+            done = on_main(lambda: library.delete_folder(plugin_name, folder_id))
+        if not done:
+            abort(404)
+        return '', 204
+
+    @views.route('/library/<plugin_name>/move', methods=['POST'])
+    @login_required
+    def library_move(plugin_name):
+        active()
+        data = _json()
+        items = [str(i) for i in (data.get('items') or [])][:500]
+        folders = list(data.get('folders') or [])[:500]
+        moved = on_main(lambda: library.move(plugin_name, items, folders, data.get('to')))
+        return jsonify({'moved': moved})
+
+    @views.route('/library/upload', methods=['POST'])
+    @login_required
+    def library_upload():
+        """One file (the Live screen sends several one after another), into the library and folder asked for."""
+        active()
+        upload = request.files.get('file')
+        if upload is None or not upload.filename:
+            abort(400)
+        if (request.content_length or 0) > UPLOAD_LIMIT:
+            return jsonify({'result': 'too-big'}), 413
+        wanted = request.form.get('plugin') or None
+        folder = request.form.get('folder') or None
+        name = Path(upload.filename.replace('\\', '/')).name.strip()
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', name).lstrip('.') or 'File'
+        plugin_name = on_main(lambda: library.plugin_for_file(name, wanted))
+        if plugin_name is None:
+            return jsonify({'result': 'unsupported', 'name': name}), 415
+        if plugin_name == 'songs':
+            target = Path(tempfile.mkdtemp(prefix='sunday-prep-song-')) / name
+            upload.save(str(target))
+            try:
+                saved = on_main(lambda: library.import_song_file(target, folder if wanted == 'songs' else ''))
+            except ValueError as error:
+                return jsonify({'result': 'not-a-song', 'name': name, 'message': str(error)}), 422
+            finally:
+                shutil.rmtree(target.parent, ignore_errors=True)
+            return jsonify({'result': 'added', 'plugin': 'songs', 'id': saved['id'], 'name': saved['title'],
+                            'duplicates': len(saved.get('duplicates') or [])})
+        store = library.storage_folder(plugin_name)
+        store.mkdir(parents=True, exist_ok=True)
+        target = _upload_target(store, name)
+        upload.save(str(target))
+        folder_for = folder if plugin_name == wanted else None  # a picture sent to Videos goes to Images' top
+        result = on_main(lambda: library.add_file(plugin_name, target, folder_for))
+        if result in ('off', 'unsupported'):
+            target.unlink(missing_ok=True)
+            return jsonify({'result': result, 'name': name}), 415
+        return jsonify({'result': result, 'plugin': plugin_name, 'id': str(target), 'name': target.name})
+
+    @views.route('/services')
+    def services():
+        active()
+        return jsonify(on_main(list_services))
+
+    @views.route('/open-service', methods=['POST'])
+    @login_required
+    def open_service_route():
+        active()
+        label = str((request.get_json(silent=True) or {}).get('label', ''))
+        if not label:
+            abort(400)
+        return jsonify({'result': on_main(lambda: open_service(label))})
+
+    from . import projector
+    projector.add_routes(views, active)
+    _claude_routes(views, active)
+    _setlist_routes(views, active)
+    _band_routes(views, active)
+    _recovery_routes(views, active)
+    _control_routes(views, active)
+    return views
+
+
+def _timings_path():
+    from openlp.core.common.applocation import AppLocation
+    return AppLocation.get_directory(AppLocation.DataDir) / 'sunday_prep' / 'timings.json'
+
+
+def _timings():
+    """Rehearsal timings: {song id: [{'slide': n, 'at': ms from the start of the song}]}"""
+    import json
+    try:
+        data = json.loads(_timings_path().read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_timings(data):
+    import json
+    path = _timings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data), encoding='utf-8')
+    tmp.replace(path)
+
+
+def _history():
+    from openlp.core.common.applocation import AppLocation
+    from .setlist import SongHistory
+    return SongHistory(AppLocation.get_directory(AppLocation.DataDir) / 'sunday_prep' / 'song_history.json')
+
+
+def _setlist_routes(views, active):
+    """The set list builder: songs with when they were last played, matching a pasted list, adding to the service."""
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import setlist
+
+    @views.route('/setlist/songs')
+    def setlist_songs():
+        active()
+        library = on_main(song_library)
+        played = _history().summary()
+        songs = []
+        for song_id, title, alternate in library:
+            seen = played.get(setlist.norm(title)) or (played.get(setlist.norm(alternate)) if alternate else None) or {}
+            songs.append({'id': song_id, 'title': title, 'last': seen.get('last'), 'days': seen.get('days'),
+                          'year': seen.get('year', 0), 'total': seen.get('total', 0)})
+        return jsonify({'songs': songs})
+
+    @views.route('/setlist/played', methods=['POST'])
+    @login_required
+    def setlist_played():
+        active()
+        title = str((request.get_json(silent=True) or {}).get('title', ''))
+        return jsonify({'recorded': _history().record(title)})
+
+    @views.route('/setlist/match', methods=['POST'])
+    @login_required
+    def setlist_match():
+        active()
+        text = str((request.get_json(silent=True) or {}).get('text', ''))[:20000]
+        return jsonify({'lines': setlist.match_lines(text, on_main(song_library))})
+
+    @views.route('/setlist/add', methods=['POST'])
+    @login_required
+    def setlist_add():
+        active()
+        data = request.get_json(silent=True) or {}
+        ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
+        where = 'end' if data.get('where') == 'end' else 'next'
+        return jsonify({'added': on_main(lambda: add_songs(ids, where))})
+
+
+def band_pack_html(items, when):
+    """band.html with its style, script and this Sunday's songs inside it: one file that works offline at home."""
+    import html as html_lib
+    import json
+    folder = FILES
+    page = (folder / 'band.html').read_text(encoding='utf-8')
+    css = (folder / 'band.css').read_text(encoding='utf-8')
+    script = (folder / 'band.js').read_text(encoding='utf-8')
+    data = json.dumps({'items': items, 'when': when}, ensure_ascii=False).replace('</', '<\\/')
+    page = page.replace('<link rel="stylesheet" href="band.css">', '<style>\n' + css + '\n</style>')
+    script = script.replace('</script', '<\\/script')
+    page = page.replace('<script src="band.js"></script>',
+                        '<script>window.BAND_PACK = ' + data + ';</script>\n<script>\n' + script + '\n</script>')
+    return page.replace('<title>Band</title>', '<title>Band pack · ' + html_lib.escape(when) + '</title>')
+
+
+def _band_routes(views, active):
+    """Band view: the service's songs with chords for musicians, a chart editor, and a take-home copy."""
+    from flask import Response, jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import band
+    from .folders import upcoming_sunday
+    from .lyrics import parse_lyrics
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep band')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    @views.route('/band/set')
+    def band_set():
+        active()
+        return jsonify({'items': on_main(band.service_set), 'now': on_main(band.now)})
+
+    @views.route('/band/now')
+    def band_now():
+        active()
+        return jsonify(on_main(band.now))
+
+    @views.route('/band/chart-preview', methods=['POST'])
+    def band_chart_preview():
+        def work(data):
+            parsed = parse_lyrics(str(data.get('text', ''))[:50000], keep_chords=True)
+            return {'sections': [{'tag': tag, 'name': band.tag_name(tag), 'lines': text.splitlines()}
+                                 for tag, text in parsed.verses],
+                    'order': parsed.order, 'notes': parsed.notes}
+        return answer(work)
+
+    @views.route('/band/chart', methods=['POST'])
+    @login_required
+    def band_chart():
+        return answer(lambda data: on_main(lambda: band.save_chart(int(data.get('song_id', 0)),
+                                                                   str(data.get('text', ''))[:50000])))
+
+    @views.route('/band/practice', methods=['POST'])
+    @login_required
+    def band_practice():
+        return answer(lambda data: on_main(lambda: band.set_practice_link(int(data.get('song_id', 0)),
+                                                                          str(data.get('url', ''))[:500])))
+
+    @views.route('/band/pack')
+    def band_pack():
+        active()
+        sunday = upcoming_sunday()
+        when = f'{sunday:%A} {sunday.day} {sunday:%B %Y}'
+        page = band_pack_html(on_main(band.service_set), when)
+        name = f'Band pack {sunday:%Y-%m-%d}.html'
+        return Response(page, mimetype='text/html',
+                        headers={'Content-Disposition': f'attachment; filename="{name}"'})
+
+
+def _control_routes(views, active):
+    """Full control without OpenLP's window: service files, song editing, custom slides, messages."""
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import control
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep control')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    @views.route('/service-file')
+    def service_file_state():
+        active()
+        return jsonify(on_main(control.service_state))
+
+    @views.route('/service-file/save', methods=['POST'])
+    @login_required
+    def service_file_save():
+        def work(data):
+            saved = on_main(lambda: control.save_service(str(data.get('name') or '') or None))
+            if not saved:
+                raise ValueError('OpenLP couldn\'t save the service (a file may be missing)')
+            return {'saved': saved}
+        return answer(work)
+
+    @views.route('/service-file/new', methods=['POST'])
+    @login_required
+    def service_file_new():
+        return answer(lambda data: {'result': on_main(lambda: control.new_service(bool(data.get('discard'))))})
+
+    @views.route('/service-file/open', methods=['POST'])
+    @login_required
+    def service_file_open():
+        def work(data):
+            index, discard = int(data.get('index', -1)), bool(data.get('discard'))
+            return {'result': on_main(lambda: control.open_service_file(index, discard))}
+        return answer(work)
+
+    @views.route('/song-edit/<int:song_id>')
+    def song_edit_get(song_id):
+        return answer(lambda data: on_main(lambda: control.song_for_editing(song_id)))
+
+    @views.route('/song-edit', methods=['POST'])
+    @login_required
+    def song_edit_save():
+        return answer(lambda data: on_main(lambda: control.save_song(data)))
+
+    @views.route('/custom-slides', methods=['POST'])
+    @login_required
+    def custom_slides():
+        return answer(lambda data: on_main(lambda: control.add_custom_slides(
+            data.get('title', ''), data.get('slides') or [], 'end' if data.get('where') == 'end' else 'next')))
+
+    @views.route('/theme-edit/<path:name>')
+    def theme_edit_get(name):
+        return answer(lambda data: on_main(lambda: control.theme_for_editing(name)))
+
+    @views.route('/theme-edit', methods=['POST'])
+    @login_required
+    def theme_edit_save():
+        return answer(lambda data: on_main(lambda: control.save_theme_edit(
+            str(data.get('name', '')), data.get('fields') or {}, str(data.get('new_name') or '') or None)))
+
+    @views.route('/settings')
+    def settings_get():
+        def work(data):
+            if _state['settings'] is None:
+                raise ValueError('settings aren\'t available')
+            return dict(on_main(_state['settings']['get']), screens=on_main(control.screens))
+        return answer(work)
+
+    @views.route('/settings', methods=['POST'])
+    @login_required
+    def settings_set():
+        def work(data):
+            name, value = str(data.get('name', '')), data.get('value')
+            if name == 'screen':
+                return {'note': on_main(lambda: control.set_projector_screen(int(value)))}
+            if _state['settings'] is None:
+                raise ValueError('settings aren\'t available')
+            return {'note': on_main(lambda: _state['settings']['set'](name, value))}
+        return answer(work)
+
+    @views.route('/backup')
+    def backup_get():
+        from . import backup
+        return answer(lambda data: {'last': on_main(lambda: backup.backup_status(_state['folder']()))})
+
+    @views.route('/backup', methods=['POST'])
+    @login_required
+    def backup_now():
+        from . import backup
+        return answer(lambda data: {'last': on_main(lambda: backup.openlp_backup(_state['folder'](), force=True))})
+
+    @views.route('/report/songs')
+    def report_songs():
+        from datetime import date
+        from flask import Response
+        from . import backup
+        active()
+        try:
+            start = date.fromisoformat(request.args.get('from', ''))
+            end = date.fromisoformat(request.args.get('to', ''))
+        except ValueError:
+            return jsonify({'error': 'choose the dates'}), 400
+        text = backup.songs_report(_history().load(), on_main(backup.library_for_report), start, end)
+        name = f'Songs used {start.isoformat()} to {end.isoformat()}.csv'
+        return Response('\ufeff' + text, mimetype='text/csv',
+                        headers={'Content-Disposition': f'attachment; filename="{name}"'})
+
+    @views.route('/timings/<int:song_id>')
+    def timings_get(song_id):
+        active()
+        return jsonify({'steps': _timings().get(str(song_id), [])})
+
+    @views.route('/timings', methods=['POST'])
+    @login_required
+    def timings_save():
+        def work(data):
+            song_id = int(data.get('song_id', 0))
+            steps = []
+            for step in (data.get('steps') or [])[:500]:
+                slide, at = int(step.get('slide', -1)), int(step.get('at', -1))
+                if slide >= 0 and 0 <= at <= 30 * 60 * 1000:
+                    steps.append({'slide': slide, 'at': at})
+            if song_id <= 0 or len(steps) < 2:
+                raise ValueError('nothing to keep: move through at least two slides while recording')
+            all_timings = _timings()
+            all_timings[str(song_id)] = steps
+            _save_timings(all_timings)
+            return {'saved': len(steps)}
+        return answer(work)
+
+    @views.route('/desktop/status')
+    def desktop_status():
+        from . import desktop
+        active()
+        return jsonify(on_main(desktop.status))
+
+    @views.route('/desktop/hello', methods=['POST'])
+    def desktop_hello():
+        # the Abundant Life Live app on this computer only (never a phone on the Wi-Fi)
+        from . import desktop
+        from .projector import is_local_address
+        active()
+        if not is_local_address(request.remote_addr):
+            return jsonify({'error': 'only the app on this computer'}), 403
+        data = request.get_json(silent=True) or {}
+        if data.get('goodbye'):
+            return jsonify(on_main(desktop.goodbye))
+        if data.get('show_openlp'):
+            return jsonify(on_main(desktop.show_openlp))
+        return jsonify(on_main(lambda: desktop.hello(bool(data.get('hide_openlp')), str(data.get('version', '')))))
+
+    @views.route('/message', methods=['POST'])
+    @login_required
+    def message():
+        return answer(lambda data: on_main(lambda: control.show_message(data.get('text', ''))))
+
+
+def _recovery_routes(views, active):
+    """After a crash: what can be put back, and putting it back."""
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import recovery
+
+    @views.route('/recovery')
+    def recovery_offer():
+        active()
+        return jsonify({'offer': on_main(recovery.offer)})
+
+    @views.route('/recovery/restore', methods=['POST'])
+    @login_required
+    def recovery_restore():
+        active()
+        go = bool((request.get_json(silent=True) or {}).get('go_live', True))
+        try:
+            return jsonify(on_main(lambda: recovery.restore(go)))
+        except Exception as error:
+            log.exception('Sunday Prep recovery')
+            return jsonify({'restored': False, 'error': str(error)}), 500
+
+    @views.route('/recovery/dismiss', methods=['POST'])
+    @login_required
+    def recovery_dismiss():
+        active()
+        on_main(recovery.dismiss)
+        return jsonify({'ok': True})
+
+
+def _claude_routes(views, active):
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import claude
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except claude.ClaudeError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep Claude')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    def key():
+        return _state['claude_key']() or ''
+
+    @views.route('/claude/status')
+    def claude_status():
+        active()
+        return jsonify({'ready': bool(key())})
+
+    @views.route('/claude/ask', methods=['POST'])
+    @login_required
+    def claude_ask():
+        return answer(lambda data: {'answer': claude.ask(key(), str(data.get('question', '')),
+                                                         on_main(service_summary))})
+
+    @views.route('/claude/setlist', methods=['POST'])
+    @login_required
+    def claude_setlist():
+        return answer(lambda data: {'songs': claude.match_setlist(key(), str(data.get('text', '')),
+                                                                  on_main(song_library))})
+
+    @views.route('/claude/add-songs', methods=['POST'])
+    @login_required
+    def claude_add_songs():
+        def work(data):
+            ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
+            where = 'end' if data.get('where') == 'end' else 'next'
+            return {'added': on_main(lambda: add_songs(ids, where))}
+        return answer(work)
+
+    @views.route('/claude/photo', methods=['POST'])
+    @login_required
+    def claude_photo():
+        def work(data):
+            text = claude.photo_to_lyrics(key(), str(data.get('image', '')))
+            return dict(preview_song_text(text), text=text)
+        return answer(work)
+
+    @views.route('/claude/khmer', methods=['POST'])
+    @login_required
+    def claude_khmer():
+        def work(data):
+            title, sections = on_main(lambda: song_sections(int(data.get('song_id', 0))))
+            if not title:
+                raise claude.ClaudeError('That song isn\'t in the library.')
+            text = claude.khmer_draft(key(), title, sections)
+            return dict(preview_song_text(text), text=text)
+        return answer(work)
+
+    @views.route('/claude/preview', methods=['POST'])
+    def claude_preview():
+        return answer(lambda data: preview_song_text(str(data.get('text', ''))))
+
+    @views.route('/claude/save-song', methods=['POST'])
+    @login_required
+    def claude_save_song():
+        def work(data):
+            sources = {'photo': 'a photo (Claude)', 'khmer': 'a Khmer draft (Claude)'}
+            source = sources.get(data.get('source'), 'Claude')
+            try:
+                return on_main(lambda: save_song_text(str(data.get('text', '')), source))
+            except ValueError as error:
+                raise claude.ClaudeError(f'Couldn\'t save the song: {error}.')
+        return answer(work)
+
+
+def stage_folder():
+    from openlp.core.common.applocation import AppLocation
+    return AppLocation.get_section_data_path('stages') / STAGE_NAME
+
+
+def deploy_files():
+    """Copy the screen's files into OpenLP's stages folder (only what changed)."""
+    target = stage_folder()
+    target.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for source in list(FILES.iterdir()) + list((FILES / 'fonts').glob('*')):
+        if not source.is_file():
+            continue
+        destination = target / source.relative_to(FILES)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if not destination.exists() or destination.read_bytes() != source.read_bytes():
+            shutil.copyfile(source, destination)
+            copied += 1
+    return copied
+
+
+PRESENTER_ALLOWED = ('/go', '/media')
+
+
+def _pins():
+    settings = _registry().get('settings_thread') or _registry().get('settings')
+    return (str(settings.value('sunday_prep/operator pin') or '').strip(),
+            str(settings.value('sunday_prep/presenter pin') or '').strip())
+
+
+def roles_configured():
+    return bool(_pins()[0])
+
+
+def request_role():
+    """'operator', 'presenter' or 'viewer' for the device making this request."""
+    from flask import request
+    from .projector import is_local_address
+    operator, presenter = _pins()
+    if not operator or is_local_address(request.remote_addr):
+        return 'operator'
+    pin = str(request.headers.get('X-AL-Pin', '')).strip()
+    if pin and pin == operator:
+        return 'operator'
+    if pin and presenter and pin == presenter:
+        return 'presenter'
+    return 'viewer'
+
+
+def lan_address():
+    """This computer's address on the church Wi-Fi (e.g. 192.168.1.20), for phones and tablets, or None."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(('10.255.255.255', 1))  # no packet is sent; it only picks the network the Wi-Fi uses
+            address = probe.getsockname()[0]
+        return None if address.startswith('127.') else address
+    except OSError:
+        return None
+
+
+def url(host='localhost', page=''):
+    port = _registry().get('settings').value('api/port')
+    return f'http://{host}:{port}/stage/{STAGE_NAME}/{page}'
+
+
+def register_routes():
+    """Add the endpoints to OpenLP's web server. Must happen before the server answers its first request."""
+    if _state['registered']:
+        return True
+    try:
+        from openlp.core.api import app  # OpenLP's Flask app (its register_blueprint helper drops the prefix)
+        app.register_blueprint(_blueprint(), url_prefix=URL_PREFIX)
+    except Exception:
+        log.exception('Sunday Prep Live: could not add to OpenLP\'s web server')
+        return False
+    _state['registered'] = True
+    return True
+
+
+def install(is_active=None, status=None, claude_key=None, folder=None, settings=None):
+    """Set up the Live screen: web endpoints, main-thread bridge and screen files. Call on the main thread."""
+    if settings is not None:
+        _state['settings'] = settings  # {'get': fn() -> dict, 'set': fn(name, value) -> message or None}
+    if is_active is not None:
+        _state['active'] = is_active
+    if status is not None:
+        _state['status'] = status
+    if claude_key is not None:
+        _state['claude_key'] = claude_key
+    if folder is not None:
+        _state['folder'] = folder
+    if _state['bridge'] is None:
+        _state['bridge'] = _Bridge()
+    ok = register_routes()
+    try:
+        deploy_files()
+    except Exception:
+        log.exception('Sunday Prep Live: could not copy the Live screen files')
+        return False
+    return ok
+
+
+def open_in_chrome(host='localhost', page=''):
+    """Open the Live screen (or another page) in its own Google Chrome window (Mac), or the default browser."""
+    import subprocess
+    from openlp.core.common.platform import is_macosx
+    address = url(host, page)
+    if is_macosx():
+        try:
+            done = subprocess.run(['open', '-na', 'Google Chrome', '--args', f'--app={address}'],
+                                  capture_output=True, timeout=15)
+            if done.returncode == 0:
+                return 'chrome'
+            log.warning('Sunday Prep Live: Google Chrome did not open (%s)', done.stderr.decode(errors='replace'))
+        except Exception:
+            log.exception('Sunday Prep Live: could not start Google Chrome')
+    if 'PySide6' in sys.modules:
+        from PySide6 import QtGui
+    else:
+        from PyQt5 import QtGui
+    QtGui.QDesktopServices.openUrl(QtCore.QUrl(address))
+    return 'browser'
