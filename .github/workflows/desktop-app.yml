@@ -27,7 +27,7 @@ on:
 
 jobs:
   mac:
-    runs-on: macos-14
+    runs-on: macos-latest  # the built app still runs on Big Sur: that depends on Electron 37, not the build machine
     defaults:
       run:
         working-directory: desktop
