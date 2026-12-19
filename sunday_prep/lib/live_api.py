@@ -9,6 +9,7 @@ adds the few things OpenLP's API is missing, under /api/sunday-prep/:
     GET  /service           every service item with its type, slide count and a small thumbnail
     GET  /item/<id>         one service item with all its slides (text or thumbnails)
     POST /go                {"id": item id, "slide": n}   make an item live at a given slide
+    POST /video-loop        {"id": item id, "on": bool}   this video plays again when it ends (saved in the service)
     POST /sections          {"breaks": [{"id", "title", "time", "who"}], "clear_others": bool}   flow headings
     POST /add               {"plugin": "songs", "id": ..., "where": "next" | "end"}   add a search result to the service
 
@@ -539,6 +540,77 @@ def notes_with_section(notes, title, time='', who=''):
     return line + ('\n' + rest if rest else '')
 
 
+# A video that plays again when it ends is marked by a line "Loop: on" in its notes (saved in the service file).
+# OpenLP itself has one loop switch for every live video; ALLive sets it from this mark each time a video goes live,
+# so a walk-in loop keeps looping and the karaoke videos after it don't.
+LOOP_LINE = 'Loop: on'
+
+
+def _is_loop_line(line):
+    return line.strip().lower() == LOOP_LINE.lower()
+
+
+def item_loops(notes):
+    return any(_is_loop_line(line) for line in str(notes or '').split('\n'))
+
+
+def notes_with_loop(notes, on):
+    lines = [line for line in str(notes or '').split('\n') if not _is_loop_line(line)]
+    if lines == ['']:
+        lines = []
+    if on:
+        at = 1 if lines and section_of(lines[0]) is not None else 0
+        lines.insert(at, LOOP_LINE)
+    return '\n'.join(lines)
+
+
+def user_notes(notes):
+    """The operator's own notes, without ALLive's section and loop lines."""
+    return '\n'.join(line for line in notes_without_section(notes).split('\n') if not _is_loop_line(line)).strip()
+
+
+def apply_item_loop(service_item):
+    """A video is going live (main thread): OpenLP's live loop switch follows this video's own Loop mark."""
+    try:
+        if service_item is None or not service_item.is_media():
+            return
+        settings = _registry().get('settings')
+        want = item_loops(service_item.notes)
+        if bool(settings.value('media/live loop')) != want:
+            settings.setValue('media/live loop', want)
+    except Exception:
+        log.debug('Sunday Prep Live: video loop not set', exc_info=True)
+
+
+def set_item_loop(item_id, on):
+    """Mark a video in the service to loop (or not), and loop the live one straight away if it's this video."""
+    registry = _registry()
+    index, service_item = _find(item_id)
+    live = registry.get('live_controller')
+    live_item = getattr(live, 'service_item', None)
+    if service_item is None and live_item is not None and str(live_item.unique_identifier) == str(item_id):
+        service_item = live_item
+    if service_item is None or not service_item.is_media():
+        return False
+    new = notes_with_loop(service_item.notes, on)
+    if new != (service_item.notes or ''):
+        service_item.notes = new
+        manager = registry.get('service_manager')
+        if index >= 0:
+            try:
+                manager.repaint_service_list(index, -1)
+            except Exception:
+                log.debug('Sunday Prep Live: service list not repainted', exc_info=True)
+        manager.set_modified()
+        manager.servicemanager_changed.emit()
+    if live_item is not None and str(live_item.unique_identifier) == str(item_id):
+        media = registry.get('media_controller')
+        from openlp.core.ui.media import is_looping_playback
+        if bool(on) != bool(is_looping_playback(live)):
+            media.media_loop(live)
+    return True
+
+
 def _hand_on_break(manager, item, index):
     """item has just left position index (moved or removed): its section break stays where it was, on the item that
     now holds that place, so moving or removing the first item of a section doesn't take the heading with it."""
@@ -675,7 +747,8 @@ def describe_service():
             'slides': count,
             'loops': loops,
             'loop_seconds': getattr(service_item, 'timed_slide_interval', 0) or 0,
-            'notes': notes_without_section(service_item.notes),
+            'notes': user_notes(service_item.notes),
+            'loop_video': bool(service_item.is_media() and item_loops(service_item.notes)),
             'section_break': section_of(service_item.notes),
             'live': str(service_item.unique_identifier) == live_id,
             'thumb': first.get('img'),
@@ -1318,9 +1391,9 @@ def media_action(action, value=None):
         return True
     if action == 'loop':
         from openlp.core.ui.media import is_looping_playback
-        if value is None or bool(value) != bool(is_looping_playback(live)):
-            media.media_loop(live)
-        return True
+        on = (not is_looping_playback(live)) if value is None else bool(value)
+        # remembered for this video (saved in the service file), not for every video
+        return set_item_loop(str(live.service_item.unique_identifier), on)
     return False
 
 
@@ -1559,6 +1632,15 @@ def _blueprint():
         if not on_main(lambda: media_action(action, value)):
             return jsonify({'result': 'nothing to control'}), 409
         return jsonify(on_main(media_state))
+
+    @views.route('/video-loop', methods=['POST'])
+    @login_required
+    def video_loop():
+        active()
+        data = request.get_json(silent=True) or {}
+        if not on_main(lambda: set_item_loop(str(data.get('id', '')), bool(data.get('on')))):
+            abort(404)
+        return jsonify({'loop': bool(data.get('on'))})
 
     @views.route('/go', methods=['POST'])
     @login_required

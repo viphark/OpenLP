@@ -2,7 +2,8 @@
 from types import SimpleNamespace
 
 from sunday_prep.lib import live_api
-from sunday_prep.lib.live_api import notes_with_section, notes_without_section, section_of
+from sunday_prep.lib.live_api import (item_loops, notes_with_loop, notes_with_section, notes_without_section,
+                                      section_of, user_notes)
 
 
 def test_read_a_break():
@@ -80,3 +81,32 @@ def test_moving_the_first_item_leaves_the_heading(monkeypatch):
     assert manager.notes() == ['Section: Worship', '', 'Section: Sermon', '']
     assert live_api.remove_item('id2')
     assert manager.notes() == ['Section: Worship', '', 'Section: Sermon']
+
+
+def test_video_loop_mark_lives_with_the_section_and_notes():
+    notes = notes_with_section('Start at 0:05', 'Welcoming', '11:00 AM')
+    looped = notes_with_loop(notes, True)
+    assert looped == 'Section: Welcoming | 11:00 AM\nLoop: on\nStart at 0:05'
+    assert item_loops(looped) and section_of(looped)['title'] == 'Welcoming'
+    assert user_notes(looped) == 'Start at 0:05'
+    assert notes_with_loop(looped, True) == looped
+    assert notes_with_loop(looped, False) == notes
+    assert notes_with_loop('', True) == 'Loop: on' and notes_with_loop('Loop: on', False) == ''
+    # renaming the section keeps the loop
+    assert item_loops(notes_with_section(looped, 'Welcome'))
+    assert not item_loops('Play once') and not item_loops(None)
+
+
+def test_live_loop_follows_each_video(monkeypatch):
+    settings = {'media/live loop': True}
+    fake = SimpleNamespace(value=settings.get, setValue=settings.__setitem__)
+    monkeypatch.setattr(live_api, '_registry', lambda: SimpleNamespace(get=lambda name: fake))
+    video = SimpleNamespace(is_media=lambda: True, notes='')
+    live_api.apply_item_loop(video)
+    assert settings['media/live loop'] is False  # a karaoke video after a looping one plays once
+    video.notes = 'Loop: on'
+    live_api.apply_item_loop(video)
+    assert settings['media/live loop'] is True
+    song = SimpleNamespace(is_media=lambda: False, notes='')
+    live_api.apply_item_loop(song)
+    assert settings['media/live loop'] is True  # songs don't touch it

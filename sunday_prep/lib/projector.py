@@ -258,6 +258,8 @@ def _before_process_item(controller, result, service_item=None, *args, **kwargs)
     """
     if not _controller_is_live(controller) or service_item is None:
         return
+    from . import live_api
+    live_api.apply_item_loop(service_item)  # this video's own loop choice, before OpenLP loads it
     try:
         external = bool(service_item.is_capable(_capability('ProvidesOwnDisplay')) and not service_item.is_media())
     except Exception:
