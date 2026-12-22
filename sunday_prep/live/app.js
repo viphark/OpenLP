@@ -758,11 +758,11 @@
     const text = slideText(current);
     const picture = current && current.img;
     setScreen('live', picture, picture ? '' : (live.kind === 'video' ? '▶ ' + cleanTitle(live.title) : text), live.aspect,
-      fullSlide(live, index), bibleHtml(live, current));
+      fullSlide(live, index), bibleHtml(live, current), bibleLook(live));
     $('live-edit').hidden = !isOurBible(live);
     $('live-loop').hidden = !live.loop_seconds;
     $('live-song-edit').hidden = !(live.kind === 'song' && live.song_id);
-    $('live-song-edit').onclick = () => window.AbundantLife.control.editSong(live.song_id);
+    $('live-song-edit').onclick = () => window.AbundantLife.control.editSong(live.song_id, { item: live.id });
     if (live.loop_seconds) {
       $('live-loop').textContent = 'Loop · ' + live.loop_seconds + 's';
       $('live-loop').onclick = (e) => { e.stopPropagation(); loopEditor($('live-loop'), live.id, live.loop_seconds); };
@@ -800,7 +800,7 @@
     }
     if (!state.previewId) {
       setScreen('next', nextSlide && nextSlide.img, nextSlide ? slideText(nextSlide) : (atEnd ? 'End of service' : ''), nextAspect,
-        nextFull, bibleHtml(nextItemData, nextSlide));
+        nextFull, bibleHtml(nextItemData, nextSlide), bibleLook(nextItemData));
       $('next-label').textContent = nextLabel;
     }
     $('conf-tag').textContent = live.kind === 'song' && tag ? tag.toUpperCase() : '';
@@ -901,12 +901,14 @@
   function bibleHtml(item, slide) {
     return item && item.kind === 'bible' && slide && slide.html && slide.html.includes('al-bible') && window.AbundantBible ? slide.html : '';
   }
+  // the look of its own a passage may have (undefined: the usual one)
+  const bibleLook = (item) => (isOurBible(item) && item.data.sunday_prep_bible.look) || undefined;
   function bibleStage(item, slide) {
     const html = bibleHtml(item, slide);
-    return html ? window.AbundantBible.stage(html, { footer: false }) : null;
+    return html ? window.AbundantBible.stage(html, { footer: false, look: bibleLook(item) }) : null;
   }
 
-  function setScreen(which, image, text, aspect, full, html) {
+  function setScreen(which, image, text, aspect, full, html, look) {
     const img = $(which + '-image');
     img.dataset.full = full && image ? full : '';
     if (image) {
@@ -921,7 +923,7 @@
     fitAspect(img, image ? aspect : null);
     const box = $(which + '-text');
     box.classList.toggle('staged', !image && !!html);
-    if (!image && html) box.replaceChildren(window.AbundantBible.stage(html, { footer: false }));
+    if (!image && html) box.replaceChildren(window.AbundantBible.stage(html, { footer: false, look }));
     else box.textContent = image ? '' : (text || '');
   }
 
@@ -993,7 +995,7 @@
     const index = Math.max(0, Math.min(state.previewSlide || 0, slides.length - 1));
     const slide = slides[index];
     setScreen('next', slide && slide.img, slide ? (data.kind === 'video' ? '▶ ' + cleanTitle(data.title) : slideText(slide)) : '', data.aspect,
-      fullSlide(data, index), bibleHtml(data, slide));
+      fullSlide(data, index), bibleHtml(data, slide), bibleLook(data));
     $('next-label').textContent = cleanTitle(data.title) + (slides.length > 1 ? ' · slide ' + (index + 1) + ' of ' + slides.length : '');
     const kindName = { song: 'Song', bible: 'Bible', custom: 'Custom slide', images: 'Images', video: 'Video', presentation: 'Presentation' }[data.kind] || '';
     $('preview-meta').replaceChildren(el('strong', { text: cleanTitle(data.title) }),
@@ -1246,6 +1248,13 @@
       sub: [kind, plugin === 'custom' ? null : folderOf(file) || null].filter(Boolean).join(' · ') };
   }
 
+  // A typed reference: the Bible window's own passage (the version, look and settings used there last)
+  async function findBible(text) {
+    const passage = window.AbundantBible ? await window.AbundantBible.lookupReference(text).catch(() => null) : null;
+    if (passage) return [{ plugin: 'bibles', id: passage.title, title: passage.title, sub: 'Bible · ' + passage.label, passage }];
+    return [];
+  }
+
   async function loadCatalog(force) {
     if (state.library.catalog && !force) return state.library.catalog;
     try {
@@ -1292,7 +1301,7 @@
     let rows = [];
     if (tab === 'bibles') {
       crumb([{ text: 'Bible' }, { text: text || (state.status.bible_version || 'type a reference, e.g. John 3:16-18') }]);
-      rows = text && hasPlugin('bibles') ? (await search('bibles', text)).map((r) => rowFor('bibles', r)) : [];
+      rows = text && hasPlugin('bibles') ? await findBible(text) : [];
       $('lib-count').textContent = '';
       if (!text && hasPlugin('bibles') && state.status.bibles && window.AbundantBible) {
         if (seq !== state.library.seq) return;
@@ -1325,7 +1334,7 @@
         if (state.status.bibles === null || !hasPlugin('bibles')) message = 'The Bibles plugin is switched off. In OpenLP: Settings → Manage Plugins → Bibles → Active.';
         else if (state.status.bibles === 0) message = 'No Bible is installed in OpenLP yet. In OpenLP: File → Import → Bible… (choose Web Download for a free translation), then come back.';
         else if (!text) message = 'Type a Bible reference above, e.g. Psalm 103:1-5';
-        else message = 'Couldn’t find “' + text + '”. Check the book name and numbers, e.g. John 3:16-18. OpenLP searches the Bible selected in its own Bibles panel.';
+        else message = 'Couldn’t find “' + text + '”. Check the book name and numbers, e.g. John 3:16-18. To look for words, open the Bible window.';
       } else if (tab === 'custom' && !hasPlugin('custom')) message = 'The Custom Slides plugin is switched off in OpenLP.';
       else if (tab === 'presentations') {
         message = !hasPlugin('presentations') ? 'The Presentations plugin is switched off. In OpenLP: Settings → Manage Plugins → Presentations → Active.'
@@ -1608,7 +1617,8 @@
       { label: 'Add ' + place.words, action: () => addNext(row) },
       { label: 'Add at the end', action: () => addTo(row, 'end', 'at the end') }];
     if (row.plugin === 'songs' && row.song) {
-      items.push({ label: 'Edit song…', action: () => window.AbundantLife.control.editSong(Number(row.id)) });
+      items.push({ label: 'Edit song…', action: () => window.AbundantLife.control.editSong(Number(row.id)) },
+        { label: 'Delete song…', action: () => window.AbundantLife.control.deleteSong(Number(row.id), row.title) });
       items.push('sep', { heading: 'Folders' });
       for (const folder of allSongFolders()) {
         const has = (row.song.folders || []).includes(folder);
@@ -1761,13 +1771,14 @@
     return { where: 'next', words: live ? 'after ' + cleanTitle(live.title) : 'to the service' };
   }
   function addTo(row, where, words) {
-    act(post('/api/sunday-prep/add', { plugin: row.plugin, id: row.id, where }).then(() => {
+    act((row.passage ? window.AbundantBible.addReference(row.passage, where) : post('/api/sunday-prep/add', { plugin: row.plugin, id: row.id, where })).then(() => {
+      if (row.passage) refreshService();
       toast('Added “' + row.title + '” ' + words, window.AbundantFlow && window.AbundantFlow.undoChoice());
     }), 'Could not add that');
   }
   function addNext(row) { const place = placeNext(); addTo(row, place.where, place.words); }
   function showNow(row) {
-    act(post('/api/v2/plugins/' + row.plugin + '/live', { id: row.id }).then(() => toast('Showing “' + row.title + '”')), 'Could not show that');
+    act((row.passage ? window.AbundantBible.addReference(row.passage, 'now') : post('/api/v2/plugins/' + row.plugin + '/live', { id: row.id })).then(() => toast('Showing “' + row.title + '”')), 'Could not show that');
   }
 
   // ----- quick find (⌘F) -----------------------------------------------------------------------------------------
@@ -1806,7 +1817,7 @@
     const looksLikeReference = /\d/.test(text) && /[a-z]/i.test(text);
     const jobs = [
       search('songs', text).then((r) => r.slice(0, 8).map((x) => rowFor('songs', x))),
-      looksLikeReference && hasPlugin('bibles') ? search('bibles', text).then((r) => r.slice(0, 2).map((x) => rowFor('bibles', x))) : Promise.resolve([]),
+      looksLikeReference && hasPlugin('bibles') ? findBible(text) : Promise.resolve([]),
       ...['media', 'presentations', 'images'].filter(hasPlugin).map((p) => search(p, text).then((r) => r.slice(0, 4).map((x) => rowFor(p, x)))),
     ];
     const groups = await Promise.all(jobs);
@@ -2079,7 +2090,7 @@
     hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary(),
     // for flow.js (changing the service flow)
     renderFlow: () => renderFlow(), groupOf: (id) => groupOf(id), groupItems: (key) => groupItems(key), openSections: (id, start) => openSections(id, start),
-    cleanTitle: (title) => cleanTitle(title), placeNext: () => placeNext(), setVideoLoop: (item, on) => setVideoLoop(item, on),
+    songFolders: () => allSongFolders(), libraryFolder: () => (state.library.tab === 'songs' ? state.library.folder : null), cleanTitle: (title) => cleanTitle(title), placeNext: () => placeNext(), setVideoLoop: (item, on) => setVideoLoop(item, on),
     askRemove: (item, row) => askRemove(item, row), clearDropMarks: () => clearDropMarks(), markDrop: (e, node) => markDrop(e, node), closeMenu: () => closeMenu() };
   start();
 })();

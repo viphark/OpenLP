@@ -18,6 +18,9 @@
   const named = (id) => { const item = state.service.find((i) => i.id === id); return item ? AL.cleanTitle(item.title) : ''; };
   const many = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
 
+  // a presenter (their own PIN) moves slides only; someone watching changes nothing
+  const mayChange = () => !/role-(viewer|presenter)/.test(document.documentElement.className);
+
   // ----- asking OpenLP ------------------------------------------------------------------------------------------------
   // Returns what changed, or null after saying what went wrong
   async function run(action, data, quiet) {
@@ -56,6 +59,7 @@
   function clearPicks() { picks.clear(); lastPick = null; picking = false; AL.renderFlow(); }
   // true when the click was for picking, so it doesn't preview
   function click(e, id) {
+    if (!mayChange()) return false;
     if (e.shiftKey && lastPick && state.service.some((i) => i.id === lastPick)) {
       const a = state.service.findIndex((i) => i.id === lastPick);
       const b = state.service.findIndex((i) => i.id === id);
@@ -146,6 +150,7 @@
         'sep', { label: 'Stop picking', action: clearPicks }];
     }
     const items = [{ heading: AL.cleanTitle(item.title) }, { text: 'Show now', action: () => AL.goLive(item.id, 0) }];
+    if (!mayChange()) return items;
     if (item.kind === 'bible') {
       items.push({ text: 'Edit Bible slides…', action: () => window.AbundantBible && window.AbundantBible.editItem(item.id) });
       if (item.our_bible) items.push({ text: 'Change verses or version…', action: () => window.AbundantBible.repick(item.id) });
@@ -168,6 +173,7 @@
   }
   // the extra lines of a heading's menu
   function sectionItems(first, key) {
+    if (!mayChange()) return [];
     const inside = AL.groupItems(key);
     const all = sections();
     const at = all.findIndex((s) => s.first.id === key);
@@ -191,7 +197,7 @@
   const flow = $('flow');
   let drag = null;
   flow.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('.del, .more, .fh-more, .add-here, .empty')) return;
+    if (e.button !== 0 || !mayChange() || e.target.closest('.del, .more, .fh-more, .add-here, .empty')) return;
     if (e.pointerType !== 'mouse' && !e.target.closest('.grip, .fh-chev')) return;
     const node = e.target.closest('.flow-item, .flow-head');
     if (!node) return;
@@ -288,7 +294,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && drag && drag.on) { e.stopPropagation(); endDrag(false); return; }
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName) || (document.activeElement && document.activeElement.isContentEditable);
-    if (typing || document.querySelector('.find:not([hidden])') || (window.AbundantBible && window.AbundantBible.isOpen())) return;
+    if (typing || !mayChange() || document.querySelector('.find:not([hidden])') || (window.AbundantBible && window.AbundantBible.isOpen())) return;
     const key = e.key.toLowerCase();
     if ((e.metaKey || e.ctrlKey) && !e.altKey && (key === 'z' || (key === 'y' && !MAC))) {
       e.preventDefault();

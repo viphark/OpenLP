@@ -562,7 +562,8 @@ def window_phase():
                     if result['window_failed']:
                         finish(2)
                         return
-                    desktop_phase()
+                    # not from inside this answer: OpenLP can't measure slides until it is over
+                    QtCore.QTimer.singleShot(0, desktop_phase)
 
                 QtCore.QTimer.singleShot(6000, lambda: window.view.page().runJavaScript(probe, reopened))
                 return
