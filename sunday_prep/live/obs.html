@@ -40,8 +40,10 @@
     if (on) words.textContent = text;
     box.className = on ? '' : 'hidden';
   }
+  // chords such as [G] or [F#m7/C#] are left out; other words in brackets are part of the lyrics
+  var CHORD = /\[[A-G][#b♯♭]?(?:maj|min|dim|aug|sus|add|m|M|[0-9#b♯♭+°()\/-]|[A-G])*\]/g;
   function plain(s) {
-    return String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/\[[^\]]*\]/g, '')
+    return String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(CHORD, '')
       .split('\n').map(function (l) { return l.trim(); }).filter(Boolean).join('\n');
   }
   function poll() {
@@ -55,9 +57,10 @@
     }).catch(function () { /* OpenLP restarting: try again */ });
   }
   // blank / desktop / theme on the projector: nothing on the stream either
+  var port = 4317, open = false, last = 0;
   function connect() {
     var ws;
-    try { ws = new WebSocket('ws://' + location.hostname + ':4317'); } catch (e) { setTimeout(connect, 5000); return; }
+    try { ws = new WebSocket('ws://' + location.hostname + ':' + port); } catch (e) { setTimeout(connect, 5000); return; }
     ws.onmessage = function (ev) {
       try {
         var r = JSON.parse(ev.data); r = r && r.results ? r.results : r;
@@ -66,11 +69,13 @@
         poll();
       } catch (e) { /* not for us */ }
     };
-    ws.onclose = function () { setTimeout(connect, 3000); };
+    ws.onopen = function () { open = true; };
+    ws.onclose = function () { open = false; setTimeout(connect, 3000); };
   }
-  connect();
+  fetch('/api/sunday-prep/status').then(function (r) { return r.json(); }).then(function (s) { port = s.ws_port || port; }).catch(function () {}).then(connect);
   poll();
-  setInterval(poll, 700);
+  // OpenLP says when something changes; without that connection, ask often
+  setInterval(function () { var now = Date.now(); if (now - last >= (open ? 2500 : 700)) { last = now; poll(); } }, 350);
 })();
 </script>
 </body>

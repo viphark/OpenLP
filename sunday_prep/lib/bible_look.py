@@ -184,8 +184,10 @@ def save_named_look(name, look):
     make_theme(looks[same], theme_of(same))
     items = [i for i in our_items() if i.data_string[DATA_KEY].get('look_name') == same]
     for item in items:
+        item.data_string[DATA_KEY]['look'] = dict(looks[same])  # the copy that goes along in the service file
         fill_item(item)
     if items:
+        _registry().get('service_manager').set_modified()
         refresh_items(items)
     return same
 

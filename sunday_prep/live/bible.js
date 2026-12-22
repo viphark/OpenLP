@@ -46,7 +46,8 @@
     const base = { perSlide: 0, numbers: true, second: '', third: '', layout: '', order: '', reference: '', lines: null, look: '' };
     try { return Object.assign(base, JSON.parse(store.get(OPTIONS_KEY) || '{}')); } catch (e) { return base; }
   }
-  function saveOptions() { store.set(OPTIONS_KEY, JSON.stringify(bible.options)); }
+  // (not while changing one passage in the service: its settings are its own)
+  function saveOptions() { if (!bible.replace) store.set(OPTIONS_KEY, JSON.stringify(bible.options)); }
   const squash = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9ក-៿]/g, '');
 
   // ----- data ------------------------------------------------------------------------------------------------------
@@ -91,11 +92,8 @@
   }
 
   async function loadLook(force) {
-    if (bible.look && !force) return bible.look;
-    try {
-      bible.look = await api('/api/sunday-prep/bible/look');
-    } catch (e) {
-      if (!bible.look) bible.look = null;
+    if (!bible.look || force) {
+      try { bible.look = await api('/api/sunday-prep/bible/look'); } catch (e) { /* keep the last */ }
     }
     const look = bible.look && bible.look.look;
     if (look) {
@@ -765,7 +763,7 @@
     const top = list.scrollTop;
     list.replaceChildren(...slides.map((slide, i) => {
       const thumb = el('div', { class: 'bp-thumb' });
-      const refresh = () => { const { look, tags } = editingLook(); thumb.replaceChildren(stage(slideHtml(readSlide(), { ref: editing.reference, layout: editing.layout, reference: editing.refMode, look, tags }), { look, footer: editing.refMode === 'footer' ? editing.reference : '' })); };
+      const refresh = () => { if (bible.editing !== editing) return; const { look, tags } = editingLook(); thumb.replaceChildren(stage(slideHtml(readSlide(), { ref: editing.reference, layout: editing.layout, reference: editing.refMode, look, tags }), { look, footer: editing.refMode === 'footer' ? editing.reference : '' })); };
       const blocks = slide.blocks.map((block) => {
         const box = editorFor(block);
         box.addEventListener('input', () => { editing.changed = true; clearTimeout(box.timer); box.timer = setTimeout(refresh, 250); });
@@ -898,14 +896,14 @@
     const info = await passageInService(id);
     if (!info) return;
     const versions = info.versions || [info.version, info.second].filter(Boolean);
-    const own = info.reference && info.abbrs && info.reference !== info.title ? info.reference : '';
+    bible.replace = { id, title: info.title };
     await openPassage({ version: info.version, versions: versions.slice(1), parts: info.parts || [{ book: info.book, chapter: info.chapter, verses: info.verses }] });
     Object.assign(bible.options, { layout: info.layout || bible.options.layout, reference: info.reference_mode || bible.options.reference, look: info.look_name || '' });
     if (info.order) bible.options.order = info.order;
     if (typeof info.numbers === 'boolean') bible.options.numbers = info.numbers;
     if (typeof info.per_slide === 'number') bible.options.lines = !!info.verse_lines;
-    bible.replace = { id, title: info.title };
-    bible.refText = info.parts ? own : '';
+    if ([0, 1, 2, 3, 4, 5, 6, 8, 10, 12].includes(info.per_slide)) bible.options.perSlide = info.per_slide;
+    bible.refText = info.reference_own ? info.reference : '';
     renderFoot();
   }
 
@@ -1136,7 +1134,7 @@
   async function setVersion(name) {
     bible.version = name;
     if (bible.options.second === name) { bible.options.second = ''; saveOptions(); }
-    store.set('al-bible-version', name);
+    if (!bible.replace) store.set('al-bible-version', name);
     renderVersions();
     await loadBooks();
     // the same verses in the new version's books
@@ -1174,7 +1172,15 @@
   }
 
   function close() {
-    if (bible.replace) { bible.replace = null; clearChosen(); bible.options = readOptions(); if (bible.look) loadLook(); renderVersions(); if (bible.view === 'read') render(); }
+    if (bible.replace) {  // back to the usual settings
+      bible.replace = null;
+      clearChosen();
+      bible.options = readOptions();
+      loadLook();
+      const usual = store.get('al-bible-version');
+      if (usual && usual !== bible.version && bible.versions.some((v) => v.name === usual)) setVersion(usual);
+      else { renderVersions(); if (bible.view === 'read') render(); }
+    }
     $('bible').hidden = true;
     $('bible-edit').hidden = true;
     $('bible-look').hidden = true;

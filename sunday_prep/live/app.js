@@ -45,7 +45,7 @@
     if (choice) box.append(el('button', { class: 'chip small toast-do', type: 'button', text: choice.label, onclick: () => { box.hidden = true; choice.action(); } }));
     box.hidden = false;
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => { box.hidden = true; }, choice ? 7000 : 2600);
+    toast.timer = setTimeout(() => { box.hidden = true; }, choice ? 7000 : Math.max(2600, Math.min(5000, message.length * 55)));
   }
   function plain(html) {
     const div = document.createElement('div');
@@ -1258,7 +1258,10 @@
   async function loadCatalog(force) {
     if (state.library.catalog && !force) return state.library.catalog;
     try {
-      const data = await api('/api/sunday-prep/songs');
+      // OpenLP only sends the list again when something in it is different
+      const data = await api('/api/sunday-prep/songs' + (state.library.catalog && state.library.rev ? '?have=' + encodeURIComponent(state.library.rev) : ''));
+      if (data.same) return state.library.catalog;
+      state.library.rev = data.rev || '';
       state.library.catalog = data.songs || [];
       state.library.folders = data.folders || [];
       state.library.byId = new Map(state.library.catalog.map((song) => [song.id, song]));
@@ -1978,9 +1981,9 @@
     setTimeout(pollFallback, 4000);
     loadLibrary();
     setInterval(async () => {
-      const before = state.library.catalog ? state.library.catalog.length : -1;
+      const before = state.library.catalog;
       await loadCatalog(true);
-      if (state.library.tab === 'songs' && state.library.catalog.length !== before && document.activeElement !== $('lib-search')) loadLibrary();
+      if (state.library.tab === 'songs' && state.library.catalog !== before && document.activeElement !== $('lib-search')) loadLibrary();
     }, 60000);
   }
 

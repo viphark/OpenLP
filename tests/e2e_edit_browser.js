@@ -356,7 +356,7 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === 
       await page.click('#look-save-as');
       await page.fill('#menu .menu-input', 'Psalm reading');
       await page.locator('#menu button[type="submit"]').click();
-      check('look_kept', await waitFor(async () => (await page.inputValue('#look-name')) === 'Psalm reading') || await page.inputValue('#look-name'));
+      check('look_saved', await waitFor(async () => (await page.inputValue('#look-name')) === 'Psalm reading') || await page.inputValue('#look-name'));
       await shot('bible-look');
       await page.click('#look-cancel');
       check('look_no_question', await waitFor(() => page.locator('#bible-look').isHidden()));
@@ -387,6 +387,9 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === 
       await page.click('#bible-next');
       check('repicked', await waitFor(async () => { const i = (await service())[at]; return i.id === psalm.id && i.title.startsWith('John 3:16–17 (KJV') && i.notes === 'Read by two people' && i.minutes === 3; }) || (await service())[at]);
       check('window_closed', await waitFor(() => page.locator('#bible').isHidden()));
+      // changing one passage leaves the usual settings alone, and a new name doesn't stop the reference following the verses
+      check('usual_version_kept', (await page.evaluate(() => localStorage.getItem('al-bible-version'))) === 'ESV');
+      check('reference_follows', (await api('/api/sunday-prep/item/' + psalm.id)).data.sunday_prep_bible.reference.startsWith('John 3:16–17 (KJV'));
       // on the projector: the look's colour, and the words
       await post('/api/sunday-prep/go', { id: psalm.id, slide: 0 });
       check('live_in_its_look', await waitFor(async () => (await page.locator('#live-text .al-frame').evaluate((n) => n.style.background)).includes('32, 48, 80')));
@@ -399,6 +402,22 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === 
       await page.keyboard.press('Enter');
       const found = await added(before);
       check('find_added', !!found && found.kind === 'bible' && found.our_bible && found.title.startsWith('Genesis 1:1–2'));
+      // a picture from OpenLP's Images behind the words
+      await page.evaluate(async () => {
+        const c = document.createElement('canvas'); c.width = 960; c.height = 540;
+        const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 960, 540); g.addColorStop(0, '#0B3D2E'); g.addColorStop(1, '#5A189A'); x.fillStyle = g; x.fillRect(0, 0, 960, 540);
+        const form = new FormData(); form.append('plugin', 'images'); form.append('file', await new Promise((r) => c.toBlob(r, 'image/png')), 'Hills.png');
+        await fetch('/api/sunday-prep/library/upload', { method: 'POST', body: form });
+      });
+      const look0 = await api('/api/sunday-prep/bible/look');
+      if (look0.pictures.length) {
+        const saved = look0.saved.find((l) => l.name === 'Psalm reading');
+        await post('/api/sunday-prep/bible/looks', { name: 'Psalm reading', look: { ...saved.look, background: 'image', bg_image: look0.pictures[0].id } });
+        await page.reload();
+        check('picture_behind_words', await waitFor(async () => (await page.locator('#live-text .al-frame').evaluate((n) => n.style.background)).includes('library-picture')));
+        await shot('bible-picture');
+      }
+      check('pictures_listed', look0.pictures.length > 0);
       // a saved look can go away again
       await post('/api/sunday-prep/bible/looks', { name: 'Psalm reading', delete: true });
       check('look_deleted', (await api('/api/sunday-prep/item/' + psalm.id)).theme === 'Abundant Life Bible');

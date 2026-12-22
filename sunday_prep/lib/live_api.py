@@ -23,6 +23,7 @@ import shutil
 import tempfile
 import sys
 import uuid
+import zlib
 from pathlib import Path
 
 if 'PySide6' in sys.modules:
@@ -186,6 +187,24 @@ def song_catalog():
         return None
     songs = plugin.manager.get_all_objects(Song, Song.temporary.is_(False)) or []
     return sorted((_song_summary(song) for song in songs), key=lambda s: s['title'].lower())
+
+
+def song_rev():
+    """A mark that changes with the library's songs and folders, much quicker to get than the songs (main thread)."""
+    from sqlalchemy import text
+    plugin = _songs_plugin()
+    if plugin is None:
+        return ''
+    try:
+        found = plugin.manager.session.execute(text(
+            'SELECT (SELECT COUNT(*) FROM songs), (SELECT MAX(last_modified) FROM songs), (SELECT MAX(id) FROM songs), '
+            '(SELECT GROUP_CONCAT(name) FROM topics), (SELECT COUNT(*) FROM songs_topics), '
+            '(SELECT SUM(song_id * 1000003 + topic_id) FROM songs_topics), '
+            '(SELECT GROUP_CONCAT(display_name) FROM authors), (SELECT COUNT(*) FROM authors_songs)')).one()
+    except Exception:
+        log.exception('Sunday Prep Live: song list mark')
+        return ''
+    return str(zlib.crc32(repr(tuple(found)).encode('utf-8')))
 
 
 def song_folders():
@@ -777,11 +796,12 @@ _firsts = {}  # {item id: (rev, its first slide)}
 
 def _item_rev(service_item):
     """Changes when anything the Live screen shows of this item changes, so it only asks again for those."""
-    import zlib
     raw = [service_item.title, service_item.notes, service_item.theme, service_item.raw_footer,
            getattr(service_item, 'timed_slide_interval', 0), len(getattr(service_item, '_rendered_slides', None) or [])]
     raw += [(s.get('text') or s.get('title'), s.get('verse'), str(s.get('path') or s.get('image') or ''))
             for s in service_item.slides]
+    if bible_look.is_ours(service_item):
+        raw.append(sorted((service_item.data_string[bible_look.DATA_KEY].get('look') or {}).items()))
     return format(zlib.crc32(repr(raw).encode('utf-8', 'replace')), 'x')
 
 
@@ -1255,7 +1275,7 @@ def make_bible_item(version, parts, *, others=(), per_slide=1, numbers=True, lay
     meta = {'version': version, 'second': versions[1] if len(versions) > 1 else None, 'versions': versions,
             'parts': parts, 'book': first['book'], 'book_name': names[first['book']], 'chapter': first['chapter'],
             'verses': first['verses'], 'abbrs': abbrs, 'order': order, 'numbers': bool(numbers),
-            'verse_lines': bool(verse_lines), 'per_slide': int(per_slide)}
+            'verse_lines': bool(verse_lines), 'per_slide': int(per_slide), 'reference_own': text != shown}
     return bible_look.build_item(slides, title=shown, footer=footer, layout=layout, reference_mode=reference_mode,
                                  reference=text, meta=meta, look=settings, look_called=look if chosen_look else None)
 
@@ -1338,6 +1358,7 @@ def edit_bible_item(item_id, slides, layout=None, reference_mode=None, reference
         if reference is not None and ' '.join(str(reference).split()):
             data['reference'] = ' '.join(str(reference).split())[:200]
             data['footer'][0] = data['reference']
+            data['reference_own'] = data['reference'] != service_item.title
         if reference_mode in ('footer', 'slide', 'off'):
             data['reference_mode'] = reference_mode
         service_item.raw_footer = list(data['footer']) if data.get('reference_mode') == 'footer' else []
@@ -1989,10 +2010,13 @@ def _blueprint():
     @views.route('/songs')
     def songs():
         active()
+        rev = on_main(song_rev)
+        if rev and rev == request.args.get('have'):
+            return jsonify({'same': True, 'rev': rev, 'available': True})
         songs = on_main(song_catalog)
         if songs is None:
             return jsonify({'songs': [], 'folders': [], 'available': False})
-        return jsonify({'songs': songs, 'folders': on_main(song_folders), 'available': True})
+        return jsonify({'songs': songs, 'folders': on_main(song_folders), 'available': True, 'rev': rev})
 
     @views.route('/folder', methods=['POST'])
     @login_required

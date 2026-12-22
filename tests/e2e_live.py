@@ -30,6 +30,8 @@ from openlp.core.version import get_version  # noqa: E402
 
 # E2E_PORT: other ports, so two of these can run side by side.
 # E2E_ONLY=edit: only the editing checks (service flow, songs, Bible passages; e2e_edit_browser.js).
+# E2E_ONLY=early: the Live screen, projector and Claude; E2E_ONLY=late: the Bible window and everything after it.
+#   early, late and edit together are all the checks, and can run at the same time on ports of their own.
 # E2E_ONLY=serve: no checks; the test service stays open for trying things by hand.
 PORT = int(os.environ.get('E2E_PORT', 14316))
 WS_PORT, CLAUDE_PORT = PORT + 1, PORT + 83
@@ -237,7 +239,9 @@ def prepare(sm, plugin, live_api):
         result['themes'] = manager.get_theme_names()
         from contrib.plugins.sunday_prep.lib import projector
         projector.set_enabled(True)  # Chrome may draw the projector (nothing polls until phase 2)
-        if ONLY:
+        if ONLY == 'late':
+            bible_phase()
+        elif ONLY in ('edit', 'serve'):
             edit_phase()
         else:
             start_browser()
@@ -366,7 +370,7 @@ def claude_done():
         result['claude_requests'] = len(claude_requests)
         result['claude_failed'] = [k for k, v in checks.items() if v is not True]
         ok = process.returncode == 0 and not result['claude_failed'] and not c.get('page_errors')
-        if ok:
+        if ok and ONLY != 'early':
             bible_phase()
             return
         finish(0 if ok else 2)

@@ -1,7 +1,7 @@
 {
   "name": "abundant-life-live",
   "productName": "Abundant Life Live",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "description": "Abundant Life Live as its own app: the Live control screen, the projector and the stage screen, with OpenLP behind it.",
   "main": "src/main.js",
   "private": true,

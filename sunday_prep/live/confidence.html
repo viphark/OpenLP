@@ -129,7 +129,7 @@ var SETTINGS = {
     '2026-10-18': ['11:00']   // combined service
   },
 
-  websocketPort: 4317  // OpenLP's live-update port (leave as is)
+  websocketPort: 4317  // OpenLP's live-update port, if ALLive can't tell
 };
 /* Add ?chords=1 to the end of the address to turn chords on for one screen only.
    Add ?start=11:00 to force a start time for today only. */
@@ -478,7 +478,8 @@ var SETTINGS = {
     ws.onclose = function () { socketOk = false; setTimeout(connect, 3000); };
     ws.onerror = function () { try { ws.close(); } catch (e) { /* ignore */ } };
   }
-  connect();
+  getJSON('/api/sunday-prep/status').then(function (s) { SETTINGS.websocketPort = (s && s.ws_port) || SETTINGS.websocketPort; })
+    .catch(function () { /* the usual port */ }).then(connect);
   refresh();
   setInterval(function () { if (!socketOk) refresh(); }, 1500);
   setInterval(refresh, 10000); /* safety net even when live updates work */
