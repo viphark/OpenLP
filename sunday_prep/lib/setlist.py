@@ -47,14 +47,31 @@ class SongHistory:
             return False
         plays.append({'d': day, 't': title})
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix('.tmp')
-            tmp.write_text(json.dumps({'plays': plays[-MAX_PLAYS:]}, ensure_ascii=False), encoding='utf-8')
-            tmp.replace(self.path)
+            self._write(plays)
         except OSError:
             log.exception('Sunday Prep: could not save the song history')
             return False
         return True
+
+    def merge(self, others):
+        """Songs sung on other computers too: [{'d', 't'}]. Returns how many were new."""
+        plays = self.load()
+        known = {(p['d'], norm(p['t'])) for p in plays}
+        new = []
+        for p in others:
+            if re.match(r'^\d{4}-\d\d-\d\d$', str(p.get('d'))) and p.get('t') and (p['d'], norm(p['t'])) not in known:
+                known.add((p['d'], norm(p['t'])))
+                new.append({'d': p['d'], 't': p['t']})
+        if new:
+            plays = sorted(plays + new, key=lambda p: p['d'])
+            self._write(plays)
+        return len(new)
+
+    def _write(self, plays):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'plays': plays[-MAX_PLAYS:]}, ensure_ascii=False), encoding='utf-8')
+        tmp.replace(self.path)
 
     def summary(self, today=None):
         """{normalised title: {'last': 'YYYY-MM-DD', 'days': days since, 'year': plays in 365 days, 'total': n}}"""

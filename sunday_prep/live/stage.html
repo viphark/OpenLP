@@ -33,6 +33,7 @@
         <button id="service-chip" class="chip menu-chip" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch service">Service</button>
         <button id="start-chip" class="chip" type="button" title="Service start time (click to change)">--:--</button>
         <button id="sections-chip" class="chip" type="button" title="Name, time and arrange the sections of this service">Sections</button>
+        <button id="sync-chip" class="chip sync-chip" type="button" hidden></button>
       </div>
       <div id="flow" class="flow" role="list"></div>
       <div id="flow-bar" class="flow-bar" role="toolbar" aria-label="Change the service flow"></div>
@@ -541,6 +542,11 @@
       <div class="st-row"><input id="st-pr-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Presenter PIN: slides only (optional)" aria-label="Presenter PIN"><button id="st-pr-save" class="chip" type="button">Set</button><button id="st-pins-off" class="link-btn small" type="button">Remove PINs</button></div>
       <p class="muted st-hint">The church computer can always control. Other phones, iPads and laptops can watch, and control with a PIN.</p>
     </section>
+    <section class="st-section" aria-labelledby="st-h-sync">
+      <h3 id="st-h-sync">Keep computers the same</h3>
+      <div id="sync" class="sync"></div>
+      <p id="sync-say" class="muted" role="status"></p>
+    </section>
     <section class="st-section" aria-labelledby="st-h-backup">
       <h3 id="st-h-backup">Backups</h3>
       <p id="st-backup-state" class="muted"></p>
@@ -717,6 +723,7 @@
 <script src="control.js"></script>
 <script src="song-editor.js"></script>
 <script src="settings.js"></script>
+<script src="sync.js"></script>
 <script src="a11y.js"></script>
 <script src="i18n.js"></script>
 <script src="capability.js"></script>

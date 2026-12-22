@@ -2355,7 +2355,7 @@ def _control_routes(views, active):
     """Full control without OpenLP's window: service files, song editing, custom slides, messages."""
     from flask import jsonify, request
     from openlp.core.api.lib import login_required
-    from . import control, song_edit
+    from . import control, song_edit, sync
 
     def answer(work):
         active()
@@ -2366,6 +2366,8 @@ def _control_routes(views, active):
         except Exception as error:
             log.exception('Sunday Prep control')
             return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    sync.add_routes(views, answer)
 
     @views.route('/service-file')
     def service_file_state():
@@ -2406,7 +2408,11 @@ def _control_routes(views, active):
     @views.route('/song-edit', methods=['POST'])
     @login_required
     def song_edit_save():
-        return answer(lambda data: on_main(lambda: song_edit.save_song(data)))
+        def work(data):
+            saved = on_main(lambda: song_edit.save_song(data))
+            sync.nudge()
+            return saved
+        return answer(work)
 
     @views.route('/song-edit/themes')
     def song_edit_themes():

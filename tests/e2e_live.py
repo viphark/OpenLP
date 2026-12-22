@@ -420,11 +420,22 @@ def edit_phase():
         install_test_bibles()
         if ONLY == 'serve':
             (work / 'ready').write_text(result['url'])
+            browser['close'] = QtCore.QTimer()  # a file called "close": Sunday Prep stops as when OpenLP closes
+            browser['close'].timeout.connect(close_when_asked)
+            browser['close'].start(300)
             return
         start_browser('e2e_edit_browser.js', 'edit.json', then=edit_done)
     except Exception:
         result['error'] = traceback.format_exc()
         finish(1)
+
+
+def close_when_asked():
+    if (work / 'close').exists():
+        from openlp.core.common.registry import Registry
+        browser['close'].stop()
+        Registry().get('sunday_prep_plugin').finalise()
+        (work / 'closed').write_text('')
 
 
 def edit_done():

@@ -47,13 +47,15 @@ def recent_services():
             pass
     for path in settings.value('core/recent files') or []:
         add(path)
-    folder = _service_folder()
-    if folder and folder.is_dir():
-        try:
-            for path in folder.iterdir():
-                add(path)
-        except OSError:
-            pass
+    from . import sync
+    for folder in {_service_folder(), sync.services_folder()}:  # the one the computers share, too
+        if folder and folder.is_dir():
+            try:
+                for path in folder.iterdir():
+                    if not path.name.startswith('.'):
+                        add(path)
+            except OSError:
+                pass
     found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     return found[:MAX_RECENT]
 
@@ -70,15 +72,16 @@ def service_state():
 def save_service(name=None, replace=False):
     """Save the open service (to its own file, or as ``name`` in the service folder). Returns the file name, None if
     it couldn't be saved, or 'exists' if another service has that name (unless ``replace``)."""
+    from . import sync
     manager = _registry().get('service_manager')
     current = manager.file_name()
     recovery_copy = current and Path(str(current)).parent.name == 'recovery'
     if name or not current or recovery_copy:
-        folder = _service_folder()
+        folder = sync.services_folder() or _service_folder()  # where the other computers get it, too
         clean = ' '.join(re.sub(r'[\\/:*?"<>|]', ' ', str(name or 'Service')).split())[:120] or 'Service'
         if not clean.lower().endswith('.osz'):
             clean += '.osz'
-        if folder is None or recovery_copy:
+        if folder is None or folder.name == 'recovery':
             from openlp.core.common.applocation import AppLocation
             folder = AppLocation.get_directory(AppLocation.DataDir) / 'sunday_prep' / 'services'
         folder.mkdir(parents=True, exist_ok=True)
@@ -90,6 +93,7 @@ def save_service(name=None, replace=False):
         if name and current:
             manager.set_file_name(current)  # the service is still the one it was
         return None
+    sync.nudge()
     return Path(str(manager.file_name())).name
 
 

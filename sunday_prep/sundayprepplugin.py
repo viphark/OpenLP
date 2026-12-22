@@ -35,7 +35,7 @@ try:
 except Exception:
     log.exception('Sunday Prep: screen guard')
 
-__version__ = '2.4.0'
+__version__ = '2.5.0'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -68,6 +68,10 @@ Settings.extend_default_settings({
     f'{PLUGIN_NAME}/bible look': '',
     f'{PLUGIN_NAME}/bible looks': '',
     f'{PLUGIN_NAME}/bible abbreviations': '',
+    f'{PLUGIN_NAME}/sync folder': '',  # shared with the church's other computers; empty: not syncing
+    f'{PLUGIN_NAME}/sync name': '',
+    f'{PLUGIN_NAME}/sync device': '',
+    f'{PLUGIN_NAME}/sync services': '',
 })
 
 
@@ -218,6 +222,8 @@ class SundayPrepPlugin(Plugin):
         self._start_recovery()
         # today's backup of the song library, custom slides and themes, once OpenLP has settled
         self.when_screens_ready(lambda: QtCore.QTimer.singleShot(20000, self._daily_backup))
+        # the same songs and services on the church's other computers, a little after that
+        self.when_screens_ready(lambda: QtCore.QTimer.singleShot(8000, self._start_sync))
         try:
             from .lib import bible_look
             bible_look.initialise()
@@ -236,6 +242,11 @@ class SundayPrepPlugin(Plugin):
     def finalise(self):
         if self.menu:
             self.menu.menuAction().setVisible(False)
+        try:
+            from .lib import sync
+            sync.stop()  # the last changes go to the shared folder
+        except Exception:
+            log.exception('Sunday Prep: syncing not stopped')
         try:
             from .lib import desktop
             desktop.stop()  # OpenLP's own window back before it closes
@@ -326,6 +337,15 @@ class SundayPrepPlugin(Plugin):
             backup.openlp_backup(self._folder())
         except Exception:
             log.exception('Sunday Prep: daily backup failed')
+
+    def _start_sync(self):
+        if not self.is_active():
+            return
+        try:
+            from .lib import sync
+            sync.start(__version__)
+        except Exception:
+            log.exception('Sunday Prep: syncing between computers not available')
 
     def _start_recovery(self):
         """Keep a copy of the service and the slide on screen, to put back if OpenLP crashes mid-service."""
