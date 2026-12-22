@@ -115,6 +115,26 @@ Recent passages stay in the Bible tab: click one to open it again. **Esc** steps
 the KJV or WEB can be downloaded right there. ESV, NIV, NLT and The Message are copyrighted: import them only from a
 file you are licensed to use, and put the publisher's copyright line in the wizard's Copyright box.
 
+## The same songs and services on every computer
+
+Settings (the cog) → **Keep computers the same**. Songs with their backing tracks, custom slides, themes, Bible looks,
+services and when songs were last sung then stay the same on every computer that joined, through a folder called
+**ALLive Sync** in your iCloud Drive, Dropbox or OneDrive. Setting it up the first time: see the install guide.
+
+- It works by itself, about once a minute while OpenLP is open. A computer that was off catches up when OpenLP opens.
+- **While something is live, nothing changes on that computer.** Changes from others wait until the projector has been
+  still for 10 minutes. In a hurry: **Bring them in now**.
+- **Newer version** beside the service name: someone saved this service on another computer. Click it to open theirs.
+- Changed the same song on two computers at once? The later one is used, the other is in the song's **earlier
+  versions**. For a service, the other one is saved next to it: *Morning, 27 December 2026 (from MacBook Air)*.
+- Deleting a song deletes it on every computer; it stays in **Deleted songs**. Deleting a service file only deletes it
+  on that computer.
+- If many songs disappear or change at once (say, an old backup was put back), it asks before telling the others.
+- Services from the last 60 days and your templates are shared. **Save as** puts a service with the shared ones.
+- Not shared: Bibles, pictures and videos in the libraries (those inside a saved service are), which theme is the
+  default, screens, PINs and the Claude key.
+- Before closing a laptop, let the cloud app finish uploading, or the others get the changes later.
+
 ## Before Sunday
 
 Open **Morning Service Template** (or **Afternoon Service Template**). Sunday Prep fills it in and saves it as

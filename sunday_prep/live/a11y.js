@@ -78,6 +78,7 @@
     ['#next', 'NEXT and BACK (or the arrow keys, or a clicker) move through the slides.'],
     ['.display-buttons', 'Show, blank (black) or show the desktop. B on the keyboard blanks quickly.'],
     ['#library', 'Libraries: songs, Bible, videos and presentations. Search, then drag or double-click to add.'],
+    ['#sync-chip', 'Another computer has a newer version of this service, or there is a question about syncing.'],
     ['#service-chip', 'The service: switch Morning/Afternoon, Save, Open or start a new one.'],
     ['#settings-open', 'Settings: options, PINs for other devices, and these tips again.'],
   ];

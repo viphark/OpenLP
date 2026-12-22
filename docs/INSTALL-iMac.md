@@ -201,6 +201,30 @@ so it looks the same: themes, transitions, blank, images and videos. OpenLP stil
 and the next line in amber, for a screen facing the stage. From an iPad or another computer on the church Wi-Fi:
 `http://<the Mac's address>:4316/stage/abundant-life/confidence.html`.
 
+## Keep several computers the same (songs, services, themes)
+
+ALLive keeps its own folder, **ALLive Sync**, in a cloud folder that all the computers have. It needs ALLive on each
+computer, and one cloud service that runs on all of them:
+
+- **iCloud Drive** is built into every Mac, including the Big Sur iMac, and there is iCloud for Windows. Sign in to the
+  same Apple Account on each computer, or share the *ALLive Sync* folder with the others' accounts (**can make
+  changes**).
+- **Dropbox** or **OneDrive** work the same way. Check that the app still supports each computer's system.
+- **Google Drive for desktop** doesn't run on the Big Sur iMac.
+
+1. Start on the computer with the best song library (usually the church iMac). In ALLive: Settings (the cog) →
+   **Keep computers the same → Set it up…**
+2. Choose the cloud folder, check the computer's name and the folder its services are in, and press **Start**. If the
+   Mac asks whether OpenLP may use files in that folder, press **OK**. A backup of the songs is made first.
+3. Wait until the cloud app has uploaded everything.
+4. On the next computer, wait until **ALLive Sync** has arrived, then do the same. The folder says *Already used by
+   another computer*: choose it. The two libraries are put together; nothing is deleted.
+
+Don't move, rename or tidy anything inside *ALLive Sync*. On a Mac with **Optimise Mac Storage** on, right-click the
+folder in Finder and choose **Keep Downloaded** if the menu has it.
+
+The words of your songs are in that folder, so share it only with your team.
+
 ## Ask Claude (optional, needs the internet)
 
 The Live screen has an **Ask Claude** panel: volunteers can ask how to do something, paste the worship leader's set

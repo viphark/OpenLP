@@ -991,7 +991,8 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 #sync-say:empty { display: none; }
 .sync-step { margin-top: 4px; }
 .sync-path { overflow-wrap: anywhere; }
-.sync-bad { color: #F87171; }
+.sync-bad { color: var(--bad-text); }
+#st-backup-state { overflow-wrap: anywhere; }
 .sync-ask { display: flex; flex-direction: column; gap: 8px; border: 1px solid #F59E0B; border-radius: 6px; padding: 10px; }
 .sync-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .sync-browse { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 6px; padding: 10px; }

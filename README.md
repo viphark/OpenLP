@@ -25,6 +25,9 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Full control from ALLive:** move, copy, group, rename, time and undo anything in the service flow; write and edit songs
   with live slides, earlier versions and "this service only" words; Bible passages from several chapters in up to three
   versions, found by reference or by words, with editable slides and saved looks.
+- **Keep computers the same:** songs, custom slides, themes, Bible looks and services stay the same on every computer
+  through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
+  people change the same thing.
 - **Projector in Chrome (optional):** Chrome draws the projector picture with OpenLP's own display code (themes, transitions, blank, images, videos), with OpenLP's window hidden underneath; steps aside for Keynote/PowerPoint. Plus a **confidence monitor** page.
 - **Ask Claude (optional):** volunteer help from the cheat sheet, set list → service, photo of a song sheet → song, and first-draft Khmer translations, through the Claude API with the key kept in OpenLP's settings.
 - **Black between videos (Mac):** keeps the projector black instead of showing the desktop between videos (switchable).
@@ -46,6 +49,8 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/openlp_items.py` | Builds the items using OpenLP's own Images and Presentations plugins |
 | `sunday_prep/lib/live_api.py` | The Live screen's extra web endpoints (`/api/sunday-prep/…`) and opening it in Chrome |
 | `sunday_prep/lib/projector.py` | Records what OpenLP draws on the projector so Chrome can replay it; hides OpenLP's window while Chrome is in charge |
+| `sunday_prep/lib/sync_core.py` | The rules for keeping computers the same: versions, conflicts, safety stops (no OpenLP code) |
+| `sunday_prep/lib/sync.py` | Syncs OpenLP's songs, slides, themes and services by those rules |
 | `sunday_prep/lib/claude.py` | The Ask Claude features (Claude API over HTTPS) |
 | `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |
 | `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |
@@ -68,6 +73,7 @@ Against a real OpenLP source tree (tested with 3.1.2 and 3.1.5, PyQt5):
 ```
 OPENLP_SRC=/path/to/openlp pytest tests/                    # + integration tests
 OPENLP_SRC=/path/to/openlp xvfb-run python tests/e2e_openlp.py /tmp/sp-e2e   # starts real OpenLP end-to-end
+OPENLP_SRC=/path/to/openlp python tests/e2e_sync.py /tmp/sp-sync              # two OpenLPs sharing one folder
 ```
 
 The end-to-end script starts OpenLP with the plugin installed, opens a template, runs Prepare this Sunday twice,

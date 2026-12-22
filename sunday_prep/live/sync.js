@@ -85,6 +85,9 @@
         el('label', { class: 'st-switch' }, other, el('span', {}, el('strong', { text: 'Another folder…' }),
           el('span', { class: 'muted', text: 'A folder someone shared with you, or a network drive' })))),
     ];
+    if (!setup.browse && !setup.places.some((p) => p.joined)) {
+      rows.push(line('Is another computer syncing already? Then wait until its “ALLive Sync” folder has arrived here, and open this again.', 'muted st-hint'));
+    }
     if (setup.browse) {
       const b = setup.browse;
       rows.push(el('div', { class: 'sync-browse' },
@@ -200,7 +203,7 @@
   }
   function chip() {
     const button = $('sync-chip');
-    const held = now.on && now.held.find((h) => !kept.has(h.uid + h.by));
+    const held = now.on && now.held.find((h) => !kept.has(h.uid + h.when));
     const text = !now.on ? '' : held ? 'Newer version' : now.question ? 'Sync question' : '';
     button.hidden = !text;
     button.textContent = text;
@@ -210,7 +213,7 @@
       if (!held) { $('settings-open').click(); setTimeout(() => $('st-h-sync').scrollIntoView({ block: 'start' }), 400); return; }
       AL.showMenu(button, [{ heading: 'A newer version came from ' + held.by },
         { label: 'Open the newer version', action: () => openNewer(held) },
-        { label: 'Not now', action: () => { kept.add(held.uid + held.by); chip(); } }]);
+        { label: 'Not now', action: () => { kept.add(held.uid + held.when); chip(); } }]);
     };
   }
 

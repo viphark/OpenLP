@@ -4,7 +4,7 @@ computers share one through their cloud. What is changed on one has to arrive on
 
     OPENLP_SRC=/path/to/openlp-3.1.5 python tests/e2e_sync.py /tmp/some-empty-dir
 
-Starts both with tests/e2e_live.py (E2E_ONLY=serve) under xvfb-run. Prints the checks as JSON; exits 0 when all passed.
+Starts both with tests/e2e_live.py (E2E_ONLY=serve) under xvfb-run. Needs Node with Playwright. Prints the checks as JSON; exits 0 when all passed.
 E2E_KEEP=1 leaves both open afterwards.
 """
 import json
@@ -42,6 +42,13 @@ class Computer:
         except urllib.error.HTTPError as error:
             text = error.read()
             return dict(json.loads(text) if text.startswith(b'{') else {}, status=error.code)
+
+    def click(self, *what):
+        """Do it on the Live screen itself. Returns the errors."""
+        done = subprocess.run(['node', str(HERE / 'e2e_sync_browser.js'),
+                               f'http://127.0.0.1:{self.port}/stage/abundant-life/', *what],
+                              capture_output=True, text=True, timeout=90, cwd=str(work))
+        return json.loads(done.stdout or 'null') if done.returncode == 0 else [done.stdout, done.stderr]
 
     def sync(self, live=False):
         """One round, waited for."""
@@ -114,10 +121,14 @@ def run(a, b):
           a.ask('sync', {'action': 'setup', 'folder': str(a.dir / 'Data')}).get('status') == 400)
     listing = a.ask('sync/places?path=' + urllib.request.quote(str(work)))
     check('folders_to_choose', 'Cloud Drive' in listing.get('folders', []), listing)
+    state = a.ask('sync', {'action': 'setup', 'folder': str(cloud), 'name': 'iMac',
+                           'services': str(a.dir / 'Services')})
+    check('iMac_starts', state.get('on'), state)
+    a.sync()
+    errors = b.click('join', str(cloud), 'MacBook', str(b.dir / 'Services'))
+    check('joining_on_the_screen', not errors, errors)
     for c in (a, b):
-        state = c.ask('sync', {'action': 'setup', 'folder': str(cloud), 'name': c.name,
-                               'services': str(c.dir / 'Services')})
-        check(f'{c.name}_starts', state.get('on'), state)
+        check(f'{c.name}_backed_up_first', list(c.dir.rglob('*ackups/*.zip')))
     state = rounds(a, b, a, b)
     check('same_songs', a.songs() == b.songs() and len(set(a.songs())) == len(a.songs()), [a.songs(), b.songs()])
     check('songs_from_both', {'Only on the iMac', 'Only on the MacBook', 'Way Maker'} <= set(b.songs()), b.songs())
@@ -181,8 +192,8 @@ def run(a, b):
     copy = (b.dir / 'Data').joinpath(*json.loads(stored[0][0])['parts']) if stored else work / 'none'
     check('backing_track', copy.is_file() and copy.read_bytes() == track.read_bytes(), stored)
     check('topic_and_songbook', b.rows('songs', 'SELECT t.name, k.name, e.entry FROM songs_topics s JOIN topics t ON '
-                                       't.id=s.topic_id JOIN songs_songbooks e ON e.song_id=s.song_id JOIN song_books k'
-                                       'ON k.id=e.songbook_id WHERE s.song_id=?', there)
+                                       't.id=s.topic_id JOIN songs_songbooks e ON e.song_id=s.song_id JOIN '
+                                       'song_books k ON k.id=e.songbook_id WHERE s.song_id=?', there)
           == [('Christmas', 'Hymnal', '12b')])
     b.edit('With a track', 'Sing louder')
     rounds(b, a)
@@ -228,8 +239,8 @@ def run(a, b):
     check('open_service_waits', [h['name'] for h in state['held']] == ['Morning, 27 December 2026'], state['held'])
     check('open_service_unchanged', 'Added at home' not in json.dumps(b.ask('service')))
     if state['held']:
-        done = b.ask('sync', {'action': 'open', 'uid': state['held'][0]['uid'], 'discard': True})
-        check('newer_opened', 'Added at home' in json.dumps(b.ask('service')), done)
+        errors = b.click('newer')
+        check('newer_opened', not errors and 'Added at home' in json.dumps(b.ask('service')), errors)
         check('nothing_waits', not b.sync()['held'])
     # changed on both: both are kept
     a.ask('custom-slides', {'title': 'iMac slide', 'slides': ['x'], 'where': 'end'})

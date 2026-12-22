@@ -1045,6 +1045,12 @@ class Sync:
             except (core.Trouble, OSError) as error:
                 raise ValueError(str(error))
             if before['folder'] != str(root):
+                from . import backup, live_api
+                try:
+                    _on_main(lambda: backup.openlp_backup(live_api._state['folder'](), force=True))
+                except Exception:
+                    log.exception('Sunday Prep sync: no backup before joining')
+                    raise ValueError('a backup of this computer’s songs couldn’t be made first, so nothing was joined')
                 self._save_state({})  # a new group: nothing known yet, so nothing can be deleted
             self._set(DEVICE_KEY, shared.device)
             self._set(NAME_KEY, ' '.join(str(name).split())[:60] or before['name'] or computer_name())
@@ -1239,7 +1245,7 @@ class Sync:
                 'counts': report.get('counts', {}), 'question': report.get('question'),
                 'joining': bool(report.get('joining')), 'fetching': report.get('fetching', 0),
                 'waiting': [w['title'] for w in report.get('waiting', [])][:100],
-                'held': [{'uid': h['uid'], 'name': h['name'], 'by': h['by']} for h in report.get('held', [])],
+                'held': [{key: h[key] for key in ('uid', 'name', 'by', 'when')} for h in report.get('held', [])],
                 'skipped': report.get('skipped', [])[:20],
                 'notes': [{'ago': int(max(0, now - n['when'])), 'text': n['text']}
                           for n in list(self.state.get('notes', []))[:12]]}
@@ -1350,9 +1356,9 @@ def add_routes(views, answer):
             path = request.args.get('path', '')
             if path:
                 return list_folder(path)
-            return {'places': [{'name': name, 'path': str(place), 'joined':
-                                shared_root(place).joinpath('about.json').is_file()} for name, place in cloud_places()],
-                    'home': str(Path.home())}
+            found = [{'name': name, 'path': str(place), 'joined': shared_root(place).joinpath('about.json').is_file()}
+                     for name, place in cloud_places()]
+            return {'places': found, 'home': str(Path.home())}
         return answer(work)
 
     @views.route('/sync', methods=['POST'])

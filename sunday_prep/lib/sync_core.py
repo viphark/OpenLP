@@ -695,7 +695,8 @@ class Engine:
             if not in_place:
                 hold = kind.holds(uid, key, best)
                 if hold:
-                    self.report['held'].append(dict(hold, uid=uid, title=best['title'], by=best['by']))
+                    self.report['held'].append(dict(hold, uid=uid, title=best['title'], by=best['by'],
+                                                    when=int(best['time'])))
                     continue
                 if busy:
                     self._wait(kind, best)
