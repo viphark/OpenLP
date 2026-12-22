@@ -12,6 +12,7 @@ and are handed to OpenLP's screens as they load, so nothing has to be installed 
 """
 import base64
 import copy
+import hashlib
 import html
 import json
 import logging
@@ -23,6 +24,7 @@ log = logging.getLogger(__name__)
 FILES = Path(__file__).resolve().parent.parent / 'live'
 THEME_NAME = 'Abundant Life Bible'
 LOOK_KEY = 'sunday_prep/bible look'
+LOOKS_KEY = 'sunday_prep/bible looks'  # saved looks by name, for passages that shouldn't have the usual one
 ABBR_KEY = 'sunday_prep/bible abbreviations'
 DATA_KEY = 'sunday_prep_bible'
 
@@ -47,9 +49,13 @@ DEFAULT_LOOK = {
     'size': 54, 'line': 130,
     'align': 'center', 'valign': 'middle',
     'color': '#ffffff', 'number_color': '#f2c14e', 'numbers': True,
-    'background': 'theme', 'bg_color': '#101820',
+    'background': 'theme', 'bg_color': '#101820', 'bg_image': '',
+    'highlight_color': '#ffe066',
     'shadow': True,
     'reference': 'footer',  # footer, slide or off
+    'ref_place': 'below',  # on each slide: below or above the words
+    'ref_scale': 50, 'ref_color': '#ffffff',
+    'verse_lines': False,  # each verse starts on its own line
     'layout': 'stacked',  # stacked or side
     'order': 'en',  # which language comes first: en or km
 }
@@ -57,10 +63,10 @@ CHOICES = {
     'en_font': None, 'km_font': None,  # any name; checked for safe characters
     'en_weight': (400, 500, 600, 700, 800), 'km_weight': (400, 700),
     'align': ('left', 'center', 'right', 'justify'), 'valign': ('top', 'middle', 'bottom'),
-    'background': ('theme', 'color'), 'reference': ('footer', 'slide', 'off'),
+    'background': ('theme', 'color', 'image'), 'ref_place': ('below', 'above'), 'reference': ('footer', 'slide', 'off'),
     'layout': ('stacked', 'side'), 'order': ('en', 'km'),
 }
-RANGES = {'size': (20, 120), 'line': (90, 200), 'km_scale': (60, 140)}
+RANGES = {'size': (20, 120), 'line': (90, 200), 'km_scale': (60, 140), 'ref_scale': (25, 100)}
 
 KNOWN_ABBR = {
     'english standard version': 'ESV', 'new international version': 'NIV', 'king james version': 'KJV',
@@ -80,7 +86,9 @@ SMALL_WORDS = {'the', 'of', 'and', 'a', 'an', 'in', 'to', 'bible', 'version', 't
 
 KHMER = re.compile('[ក-៿᧠-᧿]')
 KHMER_DIGITS = str.maketrans('0123456789', '០១២៣៤៥៦៧៨៩')
-TAGS = ('alb', 'albs', 'alen', 'alkm', 'aln', 'alref')
+TAGS = ('alb', 'albs', 'alen', 'alkm', 'aln', 'alref', 'alhl', 'albd', 'alit', 'alul')
+# a saved look has its own set of the same tags, told apart by the end of their names: {albx1a2b3c}
+OUR_TAG = re.compile(r'^(?:' + '|'.join(TAGS) + r')(?:x[0-9a-f]{6})?$')
 
 
 def _registry():
@@ -115,7 +123,9 @@ def clean_look(given):
         try:
             if key in ('en_font', 'km_font'):
                 look[key] = _font_name(value, default)
-            elif key in ('color', 'number_color', 'bg_color'):
+            elif key == 'bg_image':
+                look[key] = str(value or '')[:1000]
+            elif key in ('color', 'number_color', 'bg_color', 'highlight_color', 'ref_color'):
                 look[key] = _colour(value, default)
             elif isinstance(default, bool):
                 look[key] = bool(value)
@@ -152,6 +162,83 @@ def save_look(look):
     return look
 
 
+def saved_looks():
+    """{name: look} of the looks saved for some passages (a psalm reading, a memory verse)."""
+    return {str(name): clean_look(look) for name, look in _stored(LOOKS_KEY).items()}
+
+
+def look_name(name):
+    return ' '.join(re.sub(r'[\\/:*?"<>|{}]', ' ', str(name or '')).split())[:40]
+
+
+def save_named_look(name, look):
+    """Save a look under a name (or change it): passages already using it follow."""
+    name = look_name(name)
+    if not name:
+        raise ValueError('give the look a name')
+    looks = saved_looks()
+    same = next((n for n in looks if n.lower() == name.lower()), name)
+    looks[same] = clean_look(look)
+    _settings().setValue(LOOKS_KEY, json.dumps(looks))
+    install_tags()
+    make_theme(looks[same], theme_of(same))
+    items = [i for i in our_items() if i.data_string[DATA_KEY].get('look_name') == same]
+    for item in items:
+        fill_item(item)
+    if items:
+        refresh_items(items)
+    return same
+
+
+def delete_named_look(name):
+    """Forget a saved look; passages using it go back to the usual one."""
+    looks = saved_looks()
+    if name not in looks:
+        return False
+    del looks[name]
+    _settings().setValue(LOOKS_KEY, json.dumps(looks))
+    items = [i for i in our_items() if i.data_string[DATA_KEY].get('look_name') == name]
+    for item in items:
+        use_look(item, None)
+    _visiting.pop(name, None)
+    install_tags()
+    if items:
+        refresh_items(items)
+    return True
+
+
+# looks that came in with a service made on another computer (the look is saved with the passage)
+_visiting = {}
+
+
+def named_look(name):
+    """The look with this name, or None."""
+    return saved_looks().get(name) or _visiting.get(name) if name else None
+
+
+def suffix_of(name):
+    """What a saved look's tags end with: 'x' and six hex digits from its name ('' for the usual look)."""
+    return 'x' + hashlib.md5(str(name).lower().encode('utf-8')).hexdigest()[:6] if name else ''
+
+
+def theme_of(name):
+    return f'{THEME_NAME} - {name}' if name else THEME_NAME
+
+
+def use_look(item, name):
+    """Give a passage one of the saved looks (None: the usual one)."""
+    data = item.data_string[DATA_KEY]
+    look = named_look(name)
+    if look is None:
+        name = None
+        data.pop('look_name', None)
+        data.pop('look', None)
+    else:
+        data['look_name'], data['look'] = name, look
+    item.theme = theme_of(name)
+    fill_item(item)
+
+
 def _stack(name, fallback):
     return "'{}', {}".format(name.replace("'", ''), fallback)
 
@@ -181,26 +268,34 @@ def tag_html(look=None):
         'alen': ('<div class="al-en" lang="en" style="flex:1 1 0;min-width:0;{}">'.format(english), '</div>'),
         'alkm': ('<div class="al-km" lang="km" style="flex:1 1 0;min-width:0;{}">'.format(khmer), '</div>'),
         'aln': ('<sup class="al-n" style="{}">'.format(number), '</sup>'),
-        'alref': ('<div class="al-ref" style="font-family:{f};font-size:0.5em;font-weight:600;opacity:0.8;'
-                  'margin-top:0.7em;letter-spacing:0.02em;flex-basis:100%;">'.format(
-                      f=_stack(look['en_font'], ENGLISH_FALLBACK)), '</div>'),
+        'alref': ('<div class="al-ref" style="font-family:{f};font-size:{s}em;font-weight:600;opacity:0.85;'
+                  'color:{c};margin-{m}:0.7em;letter-spacing:0.02em;flex-basis:100%;">'.format(
+                      f=_stack(look['en_font'], ENGLISH_FALLBACK), s=look['ref_scale'] / 100, c=look['ref_color'],
+                      m='bottom' if look['ref_place'] == 'above' else 'top'), '</div>'),
+        'alhl': ('<span class="al-hl" style="color:{};">'.format(look['highlight_color']), '</span>'),
+        'albd': ('<strong style="font-weight:800;">', '</strong>'),
+        'alit': ('<em>', '</em>'),
+        'alul': ('<span style="text-decoration:underline;">', '</span>'),
     }
 
 
 def install_tags(look=None):
     """(Re)register our formatting tags with OpenLP: hidden, never saved with the user's own tags."""
     from openlp.core.lib.formattingtags import FormattingTags
-    keep = [tag for tag in FormattingTags.html_expands if tag.get('start tag', '').strip('{}') not in TAGS]
+    keep = [tag for tag in FormattingTags.html_expands if not OUR_TAG.match(tag.get('start tag', '').strip('{}'))]
     FormattingTags.html_expands[:] = keep
     tags = []
+    every = dict(tag_html(look))
+    for look_called, saved in {**_visiting, **saved_looks()}.items():
+        every.update({name + suffix_of(look_called): pair for name, pair in tag_html(saved).items()})
     # longest first: "{albs}" must be replaced before anything that could be a prefix of it
-    for name, (start, end) in sorted(tag_html(look).items(), key=lambda kv: -len(kv[0])):
+    for name, (start, end) in sorted(every.items(), key=lambda kv: -len(kv[0])):
         tags.append({'desc': 'Abundant Life Bible ({})'.format(name), 'start tag': '{%s}' % name,
                      'start html': start, 'end tag': '{/%s}' % name, 'end html': end,
                      'protected': True, 'temporary': True,
                      # "hidden" makes OpenLP leave the words out of the plain text (stage view, remote, search):
                      # right for verse numbers and the reference, not for the passage itself
-                     'hidden': name in ('aln', 'alref')})
+                     'hidden': name.split('x')[0] in ('aln', 'alref')})
     FormattingTags.add_html_tags(tags)
 
 
@@ -263,42 +358,78 @@ def _escape(text):
     return str(text or '').replace('<', '&lt;').replace('>', '&gt;').replace('{', '(').replace('}', ')')
 
 
-_MARK = re.compile(r'\[\[(\d{1,3})\]\]')
+_MARK = re.compile(r'\[\[(\d{1,3}(?::\d{1,3})?)\]\]')
+FORMATS = {'b': 'albd', 'i': 'alit', 'u': 'alul', 'hl': 'alhl'}
+_FORMAT = re.compile(r'\[(/?)(b|i|u|hl)\]')
 
 
-def block_text(block, look):
-    """One language's text, with [[12]] verse-number marks turned into number tags."""
+def _balanced(text):
+    """The words with every [b], [i], [u] and [hl] closed, in the right order (bad ones are left out)."""
+    out, open_tags = [], []
+    at = 0
+    for match in _FORMAT.finditer(text):
+        out.append(text[at:match.start()])
+        at = match.end()
+        closing, name = match.group(1), match.group(2)
+        if not closing:
+            if name not in open_tags:
+                open_tags.append(name)
+                out.append(f'[{name}]')
+        elif name in open_tags:
+            while open_tags:  # close what was opened after it first, then open those again
+                last = open_tags.pop()
+                out.append(f'[/{last}]')
+                if last == name:
+                    break
+    out.append(text[at:])
+    out.extend(f'[/{name}]' for name in reversed(open_tags))
+    return ''.join(out)
+
+
+def _tidy(text):
+    """One space between words; the operator's own line breaks are kept (no more than one empty line)."""
+    lines = [re.sub(r'\s+', ' ', line).strip() for line in str(text or '').replace('\r', '').split('\n')]
+    return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip()
+
+
+def block_text(block, look, suffix=''):
+    """One language's text, with [[12]] verse-number marks and [b] [i] [u] [hl] turned into our tags."""
     lang = 'km' if block.get('lang') == 'km' else 'en'
-    text = re.sub(r'\s+', ' ', str(block.get('text') or '')).strip()
 
     def number(n):
         if lang == 'km' and look['km_digits']:
             n = n.translate(KHMER_DIGITS)
-        return '{aln}%s{/aln}' % n
-    parts = _MARK.split(text)
-    out = [number(part) if index % 2 else _escape(part) for index, part in enumerate(parts)]
-    body = re.sub(r'\s*(\{aln\})', r' \1', ''.join(out)).strip()
-    return '{al%s}%s {/al%s}' % (lang, body, lang)
+        return '{aln%s}%s{/aln%s}' % (suffix, n, suffix)
+
+    def line_text(line):
+        parts = _MARK.split(line)
+        out = [number(part) if index % 2 else _escape(part) for index, part in enumerate(parts)]
+        return re.sub(r'\s*(\{aln(?:x[0-9a-f]{6})?\})', r' \1', ''.join(out)).strip()
+    body = '{br}'.join(line_text(line) for line in _balanced(_tidy(block.get('text'))).split('\n'))
+    body = _FORMAT.sub(lambda m: '{%s%s%s}' % (m.group(1), FORMATS[m.group(2)], suffix), body)
+    return '{al%s%s}%s {/al%s%s}' % (lang, suffix, body, lang, suffix)
 
 
-def slide_text(slide, layout, reference=None, look=None):
+def slide_text(slide, layout, reference=None, look=None, suffix=''):
     """The raw text of one slide (what the service file keeps): {alb}{alen}…{/alen}{alkm}…{/alkm}{/alb}."""
     look = look or load_look()
-    wrapper = 'albs' if layout == 'side' else 'alb'
+    wrapper = ('albs' if layout == 'side' else 'alb') + suffix
     blocks = [b for b in slide.get('blocks') or [] if str(b.get('text') or '').strip()]
-    body = ''.join(block_text(b, look) for b in blocks)
+    body = ''.join(block_text(b, look, suffix) for b in blocks)
     if reference:
-        body += '{alref}%s{/alref}' % _escape(reference)
+        ref = '{alref%s}%s{/alref%s}' % (suffix, _escape(reference), suffix)
+        body = ref + body if look['ref_place'] == 'above' and layout != 'side' else body + ref
     return '{%s}%s{/%s}' % (wrapper, body, wrapper)
 
 
-def verses_to_slides(groups, order='en'):
+def verses_to_slides(groups, order='en', verse_lines=False):
     """[[ {lang, verses:[(n, text)]}, … ] per slide] -> [{blocks:[{lang, text}]}] with [[n]] marks."""
     slides = []
     for group in groups:
         blocks = []
         for part in group:
-            text = ' '.join('[[{}]] {}'.format(n, re.sub(r'\s+', ' ', str(t)).strip()) for n, t in part['verses'])
+            text = ('\n' if verse_lines else ' ').join(
+                '[[{}]] {}'.format(n, re.sub(r'\s+', ' ', str(t)).strip()) for n, t in part['verses'])
             blocks.append({'lang': part['lang'], 'text': text})
         blocks.sort(key=lambda b: 0 if b['lang'] == order else 1)
         slides.append({'blocks': blocks})
@@ -311,7 +442,7 @@ def clean_slides(given):
     for slide in (given or [])[:200]:
         blocks = []
         for block in (slide or {}).get('blocks', [])[:4]:
-            text = str((block or {}).get('text') or '')[:4000].strip()
+            text = str((block or {}).get('text') or '')[:6000].strip()
             if text:
                 blocks.append({'lang': 'km' if block.get('lang') == 'km' else 'en', 'text': text})
         if blocks:
@@ -321,15 +452,16 @@ def clean_slides(given):
 
 # ----- the theme -----------------------------------------------------------------------------------------------
 
-def make_theme(look=None):
-    """Save the "Abundant Life Bible" theme from the default theme with the look's size, colour and background."""
+def make_theme(look=None, name=THEME_NAME):
+    """Save the "Abundant Life Bible" theme (or a saved look's own) from the default theme with the look's size,
+    colour and background."""
     look = look or load_look()
     manager = _registry().get('theme_manager')
     if manager is None:
         return None
     base = manager.get_theme_data(manager.global_theme)
     theme = copy.deepcopy(base)
-    theme.theme_name = THEME_NAME
+    theme.theme_name = name
     theme.font_main_name = look['en_font']
     theme.font_main_size = int(look['size'])
     theme.font_main_color = look['color']
@@ -342,7 +474,12 @@ def make_theme(look=None):
     theme.font_footer_name = look['en_font']
     theme.display_horizontal_align = {'left': 0, 'right': 1, 'center': 2, 'justify': 3}[look['align']]
     theme.display_vertical_align = {'top': 0, 'middle': 1, 'bottom': 2}[look['valign']]
-    if look['background'] == 'color':
+    picture = Path(look['bg_image']) if look['background'] == 'image' and look['bg_image'] else None
+    if picture is not None and picture.is_file():
+        theme.background_type = 'image'
+        theme.background_source = picture
+        theme.background_filename = manager.theme_path / name / picture.name
+    elif look['background'] == 'color':
         theme.background_type = 'solid'
         theme.background_color = look['bg_color']
         theme.background_filename = None
@@ -350,11 +487,11 @@ def make_theme(look=None):
     elif getattr(base, 'background_filename', None) and base.background_type != 'stream':
         source = Path(str(base.background_filename))
         theme.background_source = source
-        theme.background_filename = manager.theme_path / THEME_NAME / source.name
+        theme.background_filename = manager.theme_path / name / source.name
     try:
         manager.old_background_image_path = None
         manager.save_theme(theme)
-        manager._theme_list[THEME_NAME] = manager._get_theme_data(THEME_NAME)
+        manager._theme_list[name] = manager._get_theme_data(name)
     except Exception:
         log.exception('Sunday Prep: saving the Bible theme')
         return None
@@ -511,6 +648,8 @@ def apply_look(look):
     look = save_look(look)
     install_tags(look)
     make_theme(look)
+    for item in our_items():
+        fill_item(item)  # where the reference goes and Khmer numbers are in the slides themselves
     refresh_items()
     return look
 
@@ -520,6 +659,7 @@ def initialise():
     look = load_look()
     install_tags(look)
     watch_screens()
+    watch_services()
     if not _patched.get('global'):
         try:
             # the Bible theme takes its background from the default theme: follow it when that changes
@@ -530,17 +670,47 @@ def initialise():
     return look
 
 
+def watch_services():
+    """A service from another computer can hold a passage with a look saved there: know it before it is drawn."""
+    from openlp.core.lib.serviceitem import ServiceItem
+    if _patched.get('services') or not hasattr(ServiceItem, 'set_from_service'):
+        return
+    original = ServiceItem.set_from_service
+
+    def set_from_service(self, service_item, *args, **kwargs):
+        try:
+            data = service_item['serviceitem']['header'].get('data')
+            passage = data.get(DATA_KEY) if isinstance(data, dict) else None
+            if passage and passage.get('look_name'):
+                welcome_look(passage['look_name'], passage.get('look'))
+        except Exception:
+            log.debug('Sunday Prep: the look of a passage was not read', exc_info=True)
+        return original(self, service_item, *args, **kwargs)
+    ServiceItem.set_from_service = set_from_service
+    _patched['services'] = True
+
+
+def welcome_look(name, look):
+    if name in saved_looks() or name in _visiting or not look:
+        return
+    _visiting[name] = clean_look(look)
+    install_tags()
+    make_theme(_visiting[name], theme_of(name))
+
+
 def start_theme():
     """Once OpenLP's themes are loaded."""
     try:
         make_theme()
+        for name, look in {**_visiting, **saved_looks()}.items():
+            make_theme(look, theme_of(name))
     except Exception:
         log.exception('Sunday Prep: making the Bible theme')
 
 
 # ----- the service item ----------------------------------------------------------------------------------------
 
-def build_item(slides, *, title, footer, layout, reference_mode, reference, meta, look=None):
+def build_item(slides, *, title, footer, layout, reference_mode, reference, meta, look=None, look_called=None):
     """A Bible service item of ours from [{blocks}] slides."""
     from openlp.core.lib.serviceitem import ItemCapabilities, ServiceItem
     look = look or load_look()
@@ -554,19 +724,31 @@ def build_item(slides, *, title, footer, layout, reference_mode, reference, meta
         item.add_capability(capability)
     item.raw_footer = list(footer) if reference_mode == 'footer' else []
     data = dict(meta)
-    data.update({'layout': layout, 'reference_mode': reference_mode, 'reference': reference, 'slides': slides})
+    data.update({'layout': layout, 'reference_mode': reference_mode, 'reference': reference, 'slides': slides,
+                 'footer': list(footer)})  # kept, so the footer can be switched off and on again
     item.data_string = {DATA_KEY: data}
-    fill_item(item, look)
+    if look_called:
+        use_look(item, look_called)
+    else:
+        fill_item(item, look)
     item.from_plugin = False
     return item
 
 
 def fill_item(item, look=None):
+    """Make the slides again from the passage's words. The item keeps its id (OpenLP gives it a new one with every
+    slide that is added, and then nobody could tell it is still the same item)."""
     data = item.data_string[DATA_KEY]
+    own = named_look(data.get('look_name'))
+    suffix = suffix_of(data['look_name']) if own else ''
+    look = own or look or load_look()
     ref = data.get('reference') if data.get('reference_mode') == 'slide' else None
+    was = item.unique_identifier
     item.slides = []
     for slide in data.get('slides') or []:
-        item.add_from_text(slide_text(slide, data.get('layout'), ref, look))
+        item.add_from_text(slide_text(slide, data.get('layout'), ref, look, suffix))
+    if was:
+        item.unique_identifier = was
     try:
         item._clear_slides_cache()
     except Exception:

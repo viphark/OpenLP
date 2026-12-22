@@ -1,6 +1,6 @@
 import pytest
 
-from sunday_prep.lib.control import check_song
+from sunday_prep.lib.song_edit import check_song
 
 
 def song(**extra):

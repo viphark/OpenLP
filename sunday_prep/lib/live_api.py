@@ -11,6 +11,7 @@ adds the few things OpenLP's API is missing, under /api/sunday-prep/:
     POST /go                {"id": item id, "slide": n}   make an item live at a given slide
     POST /video-loop        {"id": item id, "on": bool}   this video plays again when it ends (saved in the service)
     POST /sections          {"breaks": [{"id", "title", "time", "who"}], "clear_others": bool}   flow headings
+    POST /flow              {"action": "move" | "remove" | "duplicate" | "change" | "undo" | ...}   (flow.py)
     POST /add               {"plugin": "songs", "id": ..., "where": "next" | "end"}   add a search result to the service
 
 and puts the screen's files in OpenLP's "stages" folder, so it is served at  http://<mac>:4316/stage/abundant-life/
@@ -26,12 +27,10 @@ from pathlib import Path
 
 if 'PySide6' in sys.modules:
     from PySide6 import QtCore
-    Signal = QtCore.Signal
 else:
     from PyQt5 import QtCore
-    Signal = QtCore.pyqtSignal
 
-from . import bible_look
+from . import bible_look, bible_ref, main_thread
 
 log = logging.getLogger(__name__)
 
@@ -49,55 +48,28 @@ UPLOAD_LIMIT = 500 * 1024 * 1024
 
 # ----- things that must happen on OpenLP's main (Qt) thread ------------------------------------------------------
 
-class _Bridge(QtCore.QObject):
-    """Web requests arrive on the web server's thread; these signals hand the work to OpenLP's main thread."""
-    go = Signal(str, int)
-    add = Signal(str, str, str)
-    run = Signal(object)  # a job {'fn': ...}; the web thread waits for it (see on_main)
-    later = Signal(object)  # a function to run on the main thread without waiting (e.g. opens an OpenLP dialog)
-
+class _Bridge:
+    """Web requests arrive on the web server's thread; this hands the work to OpenLP's main thread, one job at a time
+    and in order (main_thread)."""
     def __init__(self):
-        super().__init__()
-        self.go.connect(self.on_go)
-        self.add.connect(self.on_add)
-        blocking = getattr(QtCore.Qt, 'ConnectionType', QtCore.Qt).BlockingQueuedConnection
-        self.run.connect(self.on_run, blocking)
-        self.later.connect(self.on_later)
+        self.jobs = main_thread.Jobs()
 
-    def on_run(self, job):
-        try:
-            job['result'] = job['fn']()
-        except Exception as error:
-            job['error'] = error
+    def go(self, item_id, slide):
+        self.jobs.add(lambda: go_live(item_id, slide))
 
-    def on_later(self, fn):
-        try:
-            fn()
-        except Exception:
-            log.exception('Sunday Prep Live: background job failed')
+    def add(self, plugin_name, item_id, where):
+        self.jobs.add(lambda: add_to_service(plugin_name, item_id, where))
 
-    def on_go(self, item_id, slide):
-        try:
-            go_live(item_id, slide)
-        except Exception:
-            log.exception('Sunday Prep Live: could not go live')
-
-    def on_add(self, plugin_name, item_id, where):
-        try:
-            add_to_service(plugin_name, item_id, where)
-        except Exception:
-            log.exception('Sunday Prep Live: could not add to the service')
+    def later(self, fn):
+        """Run fn without waiting for it (it may open one of OpenLP's dialogs)."""
+        self.jobs.add(fn, waits_for_dialogs=True)
 
 
 def on_main(fn):
     """Run fn on OpenLP's main thread and return its result (call from the web server's thread)."""
-    if QtCore.QThread.currentThread() is QtCore.QCoreApplication.instance().thread():
+    if main_thread.on_main_thread():
         return fn()
-    job = {'fn': fn}
-    _state['bridge'].run.emit(job)
-    if 'error' in job:
-        raise job['error']
-    return job.get('result')
+    return _state['bridge'].jobs.answer(fn)
 
 
 def _registry():
@@ -139,17 +111,18 @@ def go_live(item_id, slide=0):
 
 
 def add_songs(song_ids, where='next'):
-    """Add library songs in this order, just after the live item ('next') or at the end (main thread)."""
+    """Add library songs in this order, after the live item ('next'), at the end, or at a place (flow.place_index)."""
     plugin = _registry().get('plugin_manager').get_plugin_by_name('songs')
     if plugin is None or not plugin.is_active() or plugin.media_item is None:
         return 0
-    live = _live_index()
+    from . import flow
     added = 0
-    for song_id in song_ids:
-        position = live + 1 + added if (where == 'next' and live >= 0) else -1
-        plugin.media_item.add_to_service(plugin.media_item.create_item_from_id(int(song_id)), remote=True,
-                                         position=position)
-        added += 1
+    ids = [int(song_id) for song_id in song_ids]
+    with flow.step(f'Add {len(ids)} songs' if len(ids) != 1 else 'Add a song'):
+        for song_id in ids:
+            flow.add_items(lambda position, i=song_id: plugin.media_item.add_to_service(
+                plugin.media_item.create_item_from_id(i), remote=True, position=position), where, 'Add a song')
+            added += 1
     return added
 
 
@@ -262,7 +235,7 @@ def open_song_editor():
     plugin = _songs_plugin()
     if plugin is None:
         return False
-    _state['bridge'].later.emit(plugin.media_item.on_new_click)
+    _state['bridge'].later(plugin.media_item.on_new_click)
     return True
 
 
@@ -301,7 +274,9 @@ def open_service(label):
     for template in folder.glob('*.osz'):
         if service_label(template) == label:
             weekly = weekly_path(template, upcoming_sunday())
+            from . import flow
             manager.load_file(weekly if weekly.exists() else template)
+            flow.forget()
             return 'prepared' if weekly.exists() else 'template'
     return 'missing'
 
@@ -361,7 +336,7 @@ def register_presentation(path):
 
     def refresh():  # redraw OpenLP's panel (and make the slide pictures) after the web request has answered
         media_item.load_list(media_item.manager.get_all_objects(Item, order_by_ref=Item.file_path))
-    _state['bridge'].later.emit(refresh)
+    _state['bridge'].later(refresh)
     return 'added'
 
 
@@ -426,7 +401,7 @@ def service_summary():
 
 
 def add_to_service(plugin_name, item_id, where='next'):
-    """Add a search result to the service, just after the live item ('next') or at the end (main thread)."""
+    """Add a search result to the service: 'next' (after the live item), 'end', or a place (flow.place_index)."""
     plugin = _registry().get('plugin_manager').get_plugin_by_name(plugin_name)
     if plugin is None or not plugin.is_active() or plugin.media_item is None:
         return False
@@ -437,13 +412,9 @@ def add_to_service(plugin_name, item_id, where='next'):
         except (TypeError, ValueError):
             return False
     item = media_item.create_item_from_id(item_id)
-    position = -1
-    if where == 'next':
-        live = _live_index()
-        position = live + 1 if live >= 0 else -1
-    elif where.startswith('at:'):  # dropped at a place in Service flow
-        position = min(max(0, int(where[3:])), len(_registry().get('service_manager').service_items))
-    media_item.add_to_service(item, remote=True, position=position)
+    from . import flow
+    flow.add_items(lambda position: media_item.add_to_service(item, remote=True, position=position), where,
+                   'Add an item')
     return True
 
 
@@ -455,6 +426,9 @@ def item_kind(service_item):
         if service_item.is_media():
             return 'video'
         if service_item.is_text():
+            from .flow import is_cue
+            if is_cue(service_item):
+                return 'cue'
             return {'songs': 'song', 'bibles': 'bible', 'custom': 'custom'}.get(name, 'text')
         if service_item.is_image():
             return 'images'
@@ -486,15 +460,10 @@ def search_library(plugin_name, text):
 
 def remove_item(item_id):
     """Take an item out of the service, like Delete in OpenLP's Service panel (main thread)."""
-    manager = _registry().get('service_manager')
-    index, _ = _find(item_id)
-    if index < 0:
+    from . import flow
+    if _find(item_id)[0] < 0:
         return False
-    entry = manager.service_items.pop(index)
-    _hand_on_break(manager, entry['service_item'], index)
-    manager.repaint_service_list(max(index - 1, 0) if manager.service_items else -1, -1)
-    manager.set_modified()
-    manager.servicemanager_changed.emit()
+    flow.remove([item_id])
     return True
 
 
@@ -564,9 +533,51 @@ def notes_with_loop(notes, on):
     return '\n'.join(lines)
 
 
+# Other things ALLive keeps in the notes, one line each, above the operator's own notes
+MARKS = {'name': 'Shown as:', 'minutes': 'Planned:'}
+
+
+def _top_lines(notes):
+    """(ALLive's lines at the top of the notes, the operator's own lines)"""
+    lines = str(notes or '').split('\n')
+    count = 0
+    while count < len(lines) and (_is_loop_line(lines[count]) or lines[count].startswith(tuple(MARKS.values()))
+                                  or (count == 0 and section_of(lines[0]) is not None)):
+        count += 1
+    return lines[:count], lines[count:]
+
+
+def mark_of(notes, name):
+    """The value of one of ALLive's lines ('' when it isn't there): mark_of(notes, 'name') -> 'Walk-in video'."""
+    prefix = MARKS[name]
+    return next((line[len(prefix):].strip() for line in _top_lines(notes)[0] if line.startswith(prefix)), '')
+
+
+def notes_with_mark(notes, name, value):
+    """The notes with one of ALLive's lines set, or taken out when value is empty."""
+    top, own = _top_lines(notes)
+    top = [line for line in top if not line.startswith(MARKS[name])]
+    value = ' '.join(str(value or '').split())
+    if value:
+        top.append(f'{MARKS[name]} {value}')
+    return '\n'.join(top + own) if own != [''] else '\n'.join(top)
+
+
+def notes_with_user(notes, text):
+    """The notes with the operator's own part replaced."""
+    top, _ = _top_lines(notes)
+    own = str(text or '').replace('\r\n', '\n').strip()[:4000]
+    return '\n'.join(top + ([own] if own else []))
+
+
+def planned_minutes(notes):
+    found = re.match(r'\d+', mark_of(notes, 'minutes'))
+    return int(found.group(0)) if found else 0
+
+
 def user_notes(notes):
-    """The operator's own notes, without ALLive's section and loop lines."""
-    return '\n'.join(line for line in notes_without_section(notes).split('\n') if not _is_loop_line(line)).strip()
+    """The operator's own notes, without ALLive's lines."""
+    return '\n'.join(line for line in _top_lines(notes)[1] if not _is_loop_line(line)).strip()
 
 
 def apply_item_loop(service_item):
@@ -594,15 +605,10 @@ def set_item_loop(item_id, on):
         return False
     new = notes_with_loop(service_item.notes, on)
     if new != (service_item.notes or ''):
-        service_item.notes = new
-        manager = registry.get('service_manager')
-        if index >= 0:
-            try:
-                manager.repaint_service_list(index, -1)
-            except Exception:
-                log.debug('Sunday Prep Live: service list not repainted', exc_info=True)
-        manager.set_modified()
-        manager.servicemanager_changed.emit()
+        from . import flow
+        with flow.step('Loop a video' if on else 'Stop looping a video'):
+            service_item.notes = new
+            flow.changed(registry.get('service_manager'), index)
     if live_item is not None and str(live_item.unique_identifier) == str(item_id):
         media = registry.get('media_controller')
         from openlp.core.ui.media import is_looping_playback
@@ -611,22 +617,15 @@ def set_item_loop(item_id, on):
     return True
 
 
-def _hand_on_break(manager, item, index):
-    """item has just left position index (moved or removed): its section break stays where it was, on the item that
-    now holds that place, so moving or removing the first item of a section doesn't take the heading with it."""
-    brk = section_of(item.notes)
-    if brk is None:
-        return
-    item.notes = notes_without_section(item.notes)
-    if index < len(manager.service_items):
-        heir = manager.service_items[index]['service_item']
-        if section_of(heir.notes) is None:
-            heir.notes = notes_with_section(heir.notes, brk['title'], brk['time'], brk['who'])
-
-
 def set_sections(breaks, clear_others=False):
     """Put section breaks on service items (main thread). breaks: [{'id', 'title', 'time', 'who'}]; an empty
     title removes that item's break. clear_others: every other item loses its break. Returns how many changed."""
+    from . import flow
+    with flow.step('Change the sections'):
+        return _set_sections(breaks, clear_others)
+
+
+def _set_sections(breaks, clear_others):
     manager = _registry().get('service_manager')
     wanted = {str(b.get('id')): b for b in breaks if isinstance(b, dict)}
     changed = 0
@@ -655,18 +654,15 @@ def set_sections(breaks, clear_others=False):
 
 def move_item(item_id, to_index):
     """Move an item to a new position in the service, like OpenLP's up/down buttons (main thread)."""
-    manager = _registry().get('service_manager')
+    from . import flow
     index, _ = _find(item_id)
     if index < 0:
         return False
-    to_index = max(0, min(int(to_index), len(manager.service_items) - 1))
+    others = [str(e['service_item'].unique_identifier) for e in _registry().get('service_manager').service_items]
+    others.pop(index)
+    to_index = max(0, min(int(to_index), len(others)))
     if to_index != index:
-        entry = manager.service_items.pop(index)
-        _hand_on_break(manager, entry['service_item'], index)
-        manager.service_items.insert(to_index, entry)
-        manager.repaint_service_list(to_index, -1)
-        manager.set_modified()
-        manager.servicemanager_changed.emit()
+        flow.move([item_id], others[to_index] if to_index < len(others) else None)
     return True
 
 
@@ -684,6 +680,8 @@ def list_themes():
     current = service_theme if level != 'global' and service_theme else global_theme
     themes = []
     for name in sorted(manager.get_theme_names(), key=str.lower):
+        if name.startswith(bible_look.THEME_NAME + ' - '):
+            continue  # the theme behind a saved Bible look
         thumbnail = None
         path = manager.thumb_path / f'{name}.png'
         try:
@@ -724,30 +722,43 @@ def set_theme(name):
 
 
 def describe_service():
+    from . import flow, song_edit
     registry = _registry()
     live = registry.get('live_controller').service_item
     live_id = str(live.unique_identifier) if live is not None else None
-    items = []
+    items, firsts = [], {}
     for entry in registry.get('service_manager').service_items:
         service_item = entry['service_item']
-        first = _first_slide(service_item)
         try:
             count = len(service_item.get_frames())
         except Exception:
             count = 0
+        rev, uid = _item_rev(service_item), str(service_item.unique_identifier)
+        kept = _firsts.get(uid)
+        first = kept[1] if kept and kept[0] == rev else _first_slide(service_item)  # reads a picture: only once
+        firsts[uid] = (rev, first)
         try:
             loops = bool(service_item.is_capable(_capability('CanLoop')) and service_item.timed_slide_interval)
         except Exception:
             loops = False
         items.append({
             'id': str(service_item.unique_identifier),
-            'title': str(service_item.get_display_title()),
+            'rev': rev,
+            'title': flow.shown_title(service_item),
+            'own_title': str(service_item.get_display_title()),
+            'renamed': bool(mark_of(service_item.notes, 'name')),
             'plugin': str(service_item.name),
             'kind': item_kind(service_item),
             'slides': count,
             'loops': loops,
             'loop_seconds': getattr(service_item, 'timed_slide_interval', 0) or 0,
             'notes': user_notes(service_item.notes),
+            'minutes': planned_minutes(service_item.notes),
+            'edit_id': _edit_id(service_item),
+            'own_theme': flow.own_theme(service_item) if service_item.is_text() else None,
+            'own_words': bool(song_edit.item_words(service_item)),
+            'our_bible': bible_look.is_ours(service_item),
+            'cue_shown': bool(flow.is_cue(service_item) and service_item.data_string[flow.CUE_KEY].get('show')),
             'loop_video': bool(service_item.is_media() and item_loops(service_item.notes)),
             'section_break': section_of(service_item.notes),
             'live': str(service_item.unique_identifier) == live_id,
@@ -756,10 +767,32 @@ def describe_service():
             'valid': bool(service_item.is_valid),
             'aspect': _item_aspect(service_item),
         })
+    _firsts.clear()
+    _firsts.update(firsts)
     return items
 
 
+_firsts = {}  # {item id: (rev, its first slide)}
+
+
+def _item_rev(service_item):
+    """Changes when anything the Live screen shows of this item changes, so it only asks again for those."""
+    import zlib
+    raw = [service_item.title, service_item.notes, service_item.theme, service_item.raw_footer,
+           getattr(service_item, 'timed_slide_interval', 0), len(getattr(service_item, '_rendered_slides', None) or [])]
+    raw += [(s.get('text') or s.get('title'), s.get('verse'), str(s.get('path') or s.get('image') or ''))
+            for s in service_item.slides]
+    return format(zlib.crc32(repr(raw).encode('utf-8', 'replace')), 'x')
+
+
+def _edit_id(service_item):
+    """The library id of a song or custom slide in the service, or None."""
+    value = getattr(service_item, 'edit_id', None)
+    return int(value) if str(value or '').isdigit() and str(service_item.name) in ('songs', 'custom') else None
+
+
 def describe_item(item_id):
+    from . import flow
     index, service_item = _find(item_id)
     if service_item is None:
         # still on the projector after being removed from the service: describe what's on screen
@@ -771,7 +804,8 @@ def describe_item(item_id):
     data['id'] = str(service_item.unique_identifier)
     data['index'] = index
     data['kind'] = item_kind(service_item)
-    data['title'] = str(service_item.get_display_title())
+    data['title'] = flow.shown_title(service_item)
+    data['notes'] = user_notes(service_item.notes)
     live_controller = _registry().get('live_controller')
     live = live_controller.service_item
     data['live'] = live is not None and str(live.unique_identifier) == data['id']
@@ -1015,12 +1049,23 @@ def bible_versions():
             (versions[0]['name'] if versions else None)}
 
 
+def _bible_stamp(plugin, version):
+    """Changes when a Bible is imported again, so its book list is read afresh."""
+    try:
+        path = plugin.manager.db_cache[version].file_path
+        stat = Path(str(path)).stat()
+        return stat.st_mtime_ns, stat.st_size
+    except Exception:
+        return None
+
+
 def bible_books(version):
     """The version's books in Bible order: Old Testament (book ids 1-39), New (40-66), then any others."""
     plugin = _bibles_plugin()
     if plugin is None or version not in plugin.manager.get_bibles():
         return None
-    if version not in _bible_books:
+    stamp = _bible_stamp(plugin, version)
+    if _bible_books.get(version, (None, None))[0] != stamp or version not in _bible_books:
         books = []
         for book in plugin.manager.get_books(version):
             ref = int(book['book_reference_id'])
@@ -1028,8 +1073,57 @@ def bible_books(version):
                 continue
             books.append({'id': ref, 'name': book['name'], 'chapters': int(book['chapters']),
                           'testament': 'old' if ref <= 39 else 'new' if ref <= 66 else 'other'})
-        _bible_books[version] = sorted(books, key=lambda b: b['id'])
-    return _bible_books[version]
+        _bible_books[version] = (stamp, sorted(books, key=lambda b: b['id']))
+        _bible_langs.pop(version, None)
+    return _bible_books[version][1]
+
+
+def bible_verse_count(version, book_id, chapter):
+    """The last verse number of a chapter in this version (0 if it has no such chapter)."""
+    plugin = _bibles_plugin()
+    try:
+        return int(plugin.manager.get_verse_count_by_book_ref_id(version, int(book_id), int(chapter)) or 0)
+    except Exception:
+        return 0
+
+
+def bible_passage(version, text):
+    """What a typed reference means: its parts, and the reference written out. ValueError says what is wrong."""
+    books = bible_books(version)
+    if books is None:
+        raise ValueError('that Bible isn\'t installed any more')
+
+    def count(book_id, chapter):
+        return bible_verse_count(version, book_id, chapter)
+    parts = bible_ref.parse(text, books, count)
+    return {'parts': parts, 'reference': bible_ref.write(parts, {b['id']: b['name'] for b in books}, count)}
+
+
+def bible_find(version, text, limit=120):
+    """Verses with all these words, or with an exact phrase in "quotes", in Bible order."""
+    plugin = _bibles_plugin()
+    books = {b['id']: b['name'] for b in bible_books(version) or []}
+    text = ' '.join(str(text or '').split())
+    if plugin is None or not books or len(text) < 2:
+        return {'verses': [], 'more': False}
+    phrases = re.findall(r'[\u201c"]([^\u201d"]+)[\u201d"]', text)
+    words = re.sub(r'[\u201c"][^\u201d"]*[\u201d"]?', ' ', text).split()
+    wanted = [w.strip() for w in phrases + words if w.strip()][:12]
+    database = plugin.manager.db_cache[version]
+    if getattr(database, 'is_web_bible', False):
+        raise ValueError('this Bible is read from the internet a chapter at a time, so its words can\'t be searched')
+    query = database.session.query(database.Verse)
+    for word in wanted:
+        like = word.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        query = query.filter(database.Verse.text.like(f'%{like}%', escape='\\'))
+    found = []
+    for verse in query.limit(2000).all():
+        ref = int(verse.book.book_reference_id)
+        if ref in books:
+            found.append({'book': ref, 'book_name': books[ref], 'chapter': int(verse.chapter),
+                          'verse': int(verse.verse), 'text': str(verse.text)})
+    found.sort(key=lambda v: (v['book'], v['chapter'], v['verse']))
+    return {'verses': found[:limit], 'more': len(found) > limit, 'count': len(found), 'words': wanted}
 
 
 def bible_chapter(version, book_id, chapter):
@@ -1050,17 +1144,6 @@ def bible_chapter(version, book_id, chapter):
         pass
     return {'version': version, 'book': book, 'chapter': int(chapter), 'copyright': copyright,
             'verses': [{'n': int(v.verse), 'text': str(v.text)} for v in verses]}
-
-
-def _ranges(numbers):
-    """[1, 2, 3, 7, 8] -> [(1, 3), (7, 8)]"""
-    ranges = []
-    for n in sorted(set(numbers)):
-        if ranges and n == ranges[-1][1] + 1:
-            ranges[-1] = (ranges[-1][0], n)
-        else:
-            ranges.append((n, n))
-    return ranges
 
 
 _bible_langs = {}
@@ -1103,7 +1186,7 @@ def _copyright(manager, name):
 
 def bible_reference(book, chapter, verses):
     """'1 Corinthians', 10, [12, 13, 14, 16] -> '1 Corinthians 10:12–14, 16'"""
-    parts = [str(a) if a == b else f'{a}\u2013{b}' for a, b in _ranges(verses)]
+    parts = [str(a) if a == b else f'{a}\u2013{b}' for a, b in bible_ref.ranges(verses)]
     return f'{book} {chapter}:{", ".join(parts)}'
 
 
@@ -1115,87 +1198,123 @@ def _group_verses(numbers, per_slide):
     return [[n] for n in numbers]
 
 
-def add_bible_passage(version, book_id, chapter, verses, where='next', per_slide=1, numbers=True, second=None,
-                      layout=None, order=None, reference_mode=None, slides=None, groups=None):
-    """Add chosen verses as one service item of ours: English and Khmer stacked or side by side, in the Bible look.
+def make_bible_item(version, parts, *, others=(), per_slide=1, numbers=True, layout=None, order=None,
+                    reference_mode=None, reference_text=None, slides=None, groups=None, verse_lines=False, look=None):
+    """
+    One service item of ours from chosen verses: any verses of any chapters, in up to three versions (English and
+    Khmer stacked or side by side), in the Bible look or one of the saved looks. None if there is nothing to show.
 
-    per_slide: verses on each slide (1-6); the Live screen sends groups (lists of verse numbers per slide) when it
-    fitted them to the screen itself. second: another installed version shown with each verse.
+    parts: [{'book': 43, 'chapter': 3, 'verses': [16, 17]}]. others: more versions shown with each verse.
     slides: the slides as edited on the Live screen ([{blocks:[{lang, text}]}]); used instead of the Bible text.
-    Returns the new item's id, or None.
+    groups: verse numbers per slide (one chapter), when the Live screen fitted them to the screen itself.
     """
     plugin = _bibles_plugin()
     books = bible_books(version)
-    if plugin is None or books is None or not verses:
+    parts = bible_ref.clean_parts(parts)
+    if plugin is None or books is None or not parts:
         return None
     manager = plugin.manager
     bibles = manager.get_bibles()
-    second = second if second and second in bibles and second != version else None
-    look = bible_look.load_look()
-    layout = layout if layout in ('stacked', 'side') else look['layout']
-    order = order if order in ('en', 'km') else look['order']
-    reference_mode = reference_mode if reference_mode in ('footer', 'slide', 'off') else look['reference']
-    book = next((b for b in books if b['id'] == int(book_id)), None)
-    if book is None:
+    versions = [version]
+    for name in others:
+        if name and name in bibles and name not in versions and len(versions) < 3:
+            versions.append(name)
+    chosen_look = bible_look.named_look(look)
+    settings = chosen_look or bible_look.load_look()
+    layout = layout if layout in ('stacked', 'side') else settings['layout']
+    order = order if order in ('en', 'km') else settings['order']
+    reference_mode = reference_mode if reference_mode in ('footer', 'slide', 'off') else settings['reference']
+    names = {b['id']: b['name'] for b in books}
+    texts = {name: {} for name in versions}  # {version: {(book, chapter, verse): words}}
+    for part in parts:
+        if part['book'] not in names:
+            return None
+        refs = [(str(part['book']), part['chapter'], a, b) for a, b in bible_ref.ranges(part['verses'])]
+        for name in versions:
+            for verse in manager.get_verses(name, refs, False) or []:
+                texts[name][(part['book'], part['chapter'], int(verse.verse))] = str(verse.text)
+        part['verses'] = [n for n in part['verses'] if (part['book'], part['chapter'], n) in texts[version]]
+    parts = [p for p in parts if p['verses']]
+    if not parts:
         return None
-    wanted = sorted(set(int(v) for v in verses))
-    refs = [(str(int(book_id)), int(chapter), a, b) for a, b in _ranges(wanted)]
-    texts = {}
-    versions = [version] + ([second] if second else [])
-    for name in versions:
-        found = manager.get_verses(name, refs, False) or []
-        texts[name] = {int(v.verse): str(v.text) for v in found}
-    if not texts[version]:
-        return None
-    wanted = [n for n in wanted if n in texts[version]]
-    if slides:
-        slides = bible_look.clean_slides(slides)
+    slides = bible_look.clean_slides(slides) if slides else None
     if not slides:
-        if groups:
-            chosen = set(wanted)
-            groups = [[int(n) for n in g if int(n) in chosen] for g in groups][:200]
-            groups = [g for g in groups if g]
-        if not groups:
-            groups = _group_verses(wanted, max(0, min(6, int(per_slide))))
-        rows = []
-        for group in groups:
-            parts = []
-            for name in versions:
-                pairs = [(n, texts[name][n]) for n in group if n in texts[name]]
-                if pairs:
-                    parts.append({'lang': _bible_language(name, _version_label(manager, name)), 'verses': pairs})
-            rows.append(parts)
-        slides = bible_look.verses_to_slides(rows, order)
+        slides = _bible_slides(manager, versions, parts, texts, order, per_slide, groups, verse_lines)
     if not numbers:
         for slide in slides:
             for block in slide['blocks']:
-                block['text'] = re.sub(r'\s*\[\[\d+\]\]\s*', ' ', block['text']).strip()
+                block['text'] = re.sub(r'[ ]*\[\[[\d:]+\]\][ ]*', ' ', block['text']).strip()
     if not slides:
         return None
     abbrs = [bible_look.abbreviation(name, _version_label(manager, name)) for name in versions]
-    reference = bible_reference(book['name'], int(chapter), wanted)
+    reference = bible_ref.write(parts, names, lambda book, chapter: bible_verse_count(version, book, chapter))
     shown = '{} ({})'.format(reference, ' \u00b7 '.join(abbrs))
-    footer = [shown] + [c for c in dict.fromkeys(_copyright(manager, name) for name in versions) if c]
-    meta = {'version': version, 'second': second, 'book': int(book_id), 'book_name': book['name'],
-            'chapter': int(chapter), 'verses': wanted, 'abbrs': abbrs, 'order': order}
-    service_item = bible_look.build_item(slides, title=shown, footer=footer, layout=layout,
-                                         reference_mode=reference_mode, reference=shown, meta=meta, look=look)
+    text = ' '.join(str(reference_text or '').split())[:200] or shown
+    footer = [text] + [c for c in dict.fromkeys(_copyright(manager, name) for name in versions) if c]
+    first = parts[0]
+    meta = {'version': version, 'second': versions[1] if len(versions) > 1 else None, 'versions': versions,
+            'parts': parts, 'book': first['book'], 'book_name': names[first['book']], 'chapter': first['chapter'],
+            'verses': first['verses'], 'abbrs': abbrs, 'order': order, 'numbers': bool(numbers),
+            'verse_lines': bool(verse_lines), 'per_slide': int(per_slide)}
+    return bible_look.build_item(slides, title=shown, footer=footer, layout=layout, reference_mode=reference_mode,
+                                 reference=text, meta=meta, look=settings, look_called=look if chosen_look else None)
+
+
+def _bible_slides(manager, versions, parts, texts, order, per_slide, groups, verse_lines):
+    """The Bible's own words on slides of per_slide verses (or the groups given)."""
+    verses = [(p['book'], p['chapter'], n) for p in parts for n in p['verses']]
+    if groups and len(parts) == 1:
+        first = parts[0]
+        groups = [[(first['book'], first['chapter'], int(n)) for n in g if int(n) in first['verses']] for g in groups]
+        groups = [g for g in groups if g]
+    if not groups or len(parts) > 1:
+        groups = _group_verses(verses, max(0, min(12, int(per_slide))))
+    starts = {(p['book'], p['chapter'], p['verses'][0]) for p in parts[1:]}
+    rows = []
+    for group in groups[:200]:
+        row = []
+        for name in versions:
+            # the first verse of another chapter says so: "4:1"
+            pairs = [(f'{v[1]}:{v[2]}' if v in starts else v[2], texts[name][v]) for v in group if v in texts[name]]
+            if pairs:
+                row.append({'lang': _bible_language(name, _version_label(manager, name)), 'verses': pairs})
+        if row:
+            rows.append(row)
+    return bible_look.verses_to_slides(rows, order, verse_lines)
+
+
+def add_bible_passage(version, book_id=None, chapter=None, verses=None, where='next', per_slide=1, numbers=True,
+                      second=None, parts=None, others=None, replace=None, **options):
+    """Add chosen verses to the service (or put them in the place of a passage already there: ``replace``).
+    Returns the item's id, or None."""
+    from . import flow
+    parts = parts or [{'book': book_id, 'chapter': chapter, 'verses': verses or []}]
+    service_item = make_bible_item(version, parts, others=others or ([second] if second else []),
+                                   per_slide=per_slide, numbers=numbers, **options)
+    if service_item is None:
+        return None
+    if replace:
+        _, old = _find(replace)
+        if old is None:
+            return None
+        with flow.step(f'Change “{flow.shown_title(old)}”'):
+            flow.replace_item(old, service_item)
+            service_item.theme = bible_look.theme_of(service_item.data_string[bible_look.DATA_KEY].get('look_name'))
+        bible_look.refresh_items([service_item])
+        return str(service_item.unique_identifier)
     manager_ui = _registry().get('service_manager')
-    position = -1
-    if where in ('next', 'now'):
-        live = _live_index()
-        position = live + 1 if live >= 0 else -1
-    elif str(where).startswith('at:'):
-        position = min(max(0, int(str(where)[3:])), len(manager_ui.service_items))
-    manager_ui.add_service_item(service_item, position=position)
+    flow.add_items(lambda position: manager_ui.add_service_item(service_item, position=position), where,
+                   f'Add “{service_item.title}”')
     item_id = str(service_item.unique_identifier)
     if where == 'now':
         go_live(item_id, 0)
     return item_id
 
 
-def edit_bible_item(item_id, slides, layout=None, reference_mode=None):
-    """Change the slides (and how they are laid out) of a Bible passage of ours already in the service."""
+def edit_bible_item(item_id, slides, layout=None, reference_mode=None, reference=None, look=False):
+    """Change the slides (and how they are laid out) of a Bible passage of ours already in the service.
+    look: a saved look's name, None for the usual look, False to leave it."""
+    from . import flow
     index, service_item = _find(item_id)
     if service_item is None:
         live = _registry().get('live_controller').service_item
@@ -1207,19 +1326,40 @@ def edit_bible_item(item_id, slides, layout=None, reference_mode=None):
     if not slides:
         return False
     data = service_item.data_string[bible_look.DATA_KEY]
-    data['slides'] = slides
-    if layout in ('stacked', 'side'):
-        data['layout'] = layout
-    if reference_mode in ('footer', 'slide', 'off'):
-        if reference_mode != data.get('reference_mode'):
+    with flow.step(f'Change “{flow.shown_title(service_item)}”'):
+        data['slides'] = slides
+        if layout in ('stacked', 'side'):
+            data['layout'] = layout
+        if not data.get('footer'):  # added by an older ALLive: the versions' copyright lines are looked up again
+            plugin = _bibles_plugin()
+            names = [n for n in (data.get('version'), data.get('second')) if n]
+            data['footer'] = [data.get('reference', '')] + [c for c in dict.fromkeys(
+                _copyright(plugin.manager, name) for name in names if plugin) if c]
+        if reference is not None and ' '.join(str(reference).split()):
+            data['reference'] = ' '.join(str(reference).split())[:200]
+            data['footer'][0] = data['reference']
+        if reference_mode in ('footer', 'slide', 'off'):
             data['reference_mode'] = reference_mode
-            footer = [data.get('reference', '')] if reference_mode == 'footer' else []
-            service_item.raw_footer = footer
-            service_item.footer_html = ''
-    bible_look.fill_item(service_item)
-    _registry().get('service_manager').set_modified()
+        service_item.raw_footer = list(data['footer']) if data.get('reference_mode') == 'footer' else []
+        service_item.footer_html = ''
+        if look is False:
+            bible_look.fill_item(service_item)
+        else:
+            bible_look.use_look(service_item, look)
+        _registry().get('service_manager').set_modified()
     bible_look.refresh_items([service_item])
     return True
+
+
+def _look_pictures():
+    """Pictures in OpenLP's Images library, to use behind Bible passages."""
+    from . import library
+    try:
+        found = library.browse('images') or {'items': []}
+    except Exception:
+        log.debug('Sunday Prep Live: pictures not listed', exc_info=True)
+        return []
+    return sorted(({'id': i['id'], 'name': i['name']} for i in found['items']), key=lambda i: i['name'].lower())[:500]
 
 
 def bible_look_info():
@@ -1244,6 +1384,9 @@ def bible_look_info():
     except Exception:
         pass
     return {'look': look, 'defaults': bible_look.DEFAULT_LOOK, 'tags': bible_look.tag_html(look),
+            'saved': [{'name': name, 'look': saved, 'tags': bible_look.tag_html(saved)}
+                      for name, saved in sorted(bible_look.saved_looks().items(), key=lambda kv: kv[0].lower())],
+            'pictures': _look_pictures(),
             'fonts': {'english': bible_look.ENGLISH_FONTS, 'khmer': bible_look.KHMER_FONTS,
                       'installed': installed},
             'theme': theme}
@@ -1289,7 +1432,9 @@ def start_preroll(slide=0):
             return None
         from .openlp_items import make_image_item
         delay = int(_registry().get('settings').value('sunday_prep/loop delay') or 8)
-        manager.add_service_item(make_image_item(images, ANNOUNCEMENTS.title, True, delay), position=0)
+        from . import flow
+        with flow.step('Add the announcements'):
+            manager.add_service_item(make_image_item(images, ANNOUNCEMENTS.title, True, delay), position=0)
         existing = find_existing(manager.service_items, ANNOUNCEMENTS)
     if existing < 0:
         return None
@@ -1404,6 +1549,11 @@ def _capability(name):
 
 # ----- the web endpoints -----------------------------------------------------------------------------------------
 
+def good_place(where):
+    """'next', 'end', 'at:3', or 'after:' / 'before:' / 'under:' an item's id."""
+    return bool(re.fullmatch(r'next|end|at:\d{1,4}|(after|before|under):[0-9a-fA-F-]{1,40}', str(where)))
+
+
 def _blueprint():
     from flask import Blueprint, Response, abort, jsonify, request
     from openlp.core.api.lib import login_required
@@ -1459,12 +1609,12 @@ def _blueprint():
     @views.route('/service')
     def service():
         active()
-        return jsonify(describe_service())
+        return jsonify(on_main(describe_service))
 
     @views.route('/item/<item_id>')
     def item(item_id):
         active()
-        data = describe_item(item_id)
+        data = on_main(lambda: describe_item(item_id))
         if data is None:
             abort(404)
         from openlp.core.common.json import OpenLPJSONEncoder
@@ -1520,23 +1670,78 @@ def _blueprint():
             abort(404)
         return jsonify(data)
 
+    @views.route('/bible/passage')
+    def bible_passage_route():
+        # what a typed reference means: "John 3:16-4:2; Rom 8:28" -> its chapters and verses
+        active()
+        version, text = request.args.get('version', ''), request.args.get('text', '')[:300]
+        try:
+            return jsonify(on_main(lambda: bible_passage(version, text)))
+        except ValueError as error:
+            return jsonify({'error': str(error)})
+
+    @views.route('/bible/find')
+    def bible_find_route():
+        active()
+        version, text = request.args.get('version', ''), request.args.get('text', '')[:200]
+        try:
+            return jsonify(on_main(lambda: bible_find(version, text)))
+        except ValueError as error:
+            return jsonify({'error': str(error), 'verses': []})
+
+    @views.route('/bible/looks', methods=['POST'])
+    @login_required
+    def bible_looks_route():
+        # save a look under a name, or forget it
+        active()
+        data = request.get_json(silent=True) or {}
+        name = str(data.get('name') or '')
+        try:
+            if data.get('delete'):
+                if not on_main(lambda: bible_look.delete_named_look(name)):
+                    abort(404)
+            else:
+                look = data.get('look') if isinstance(data.get('look'), dict) else {}
+                name = on_main(lambda: bible_look.save_named_look(name, look))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        return jsonify(dict(on_main(bible_look_info), name=name))
+
+    @views.route('/library-picture')
+    def library_picture():
+        # a picture from OpenLP's Images library (only from there), for choosing a background
+        active()
+        wanted = request.args.get('id', '')
+        if not on_main(lambda: any(p['id'] == wanted for p in _look_pictures())):
+            abort(404)
+        path = Path(wanted)
+        if not path.is_file() or path.suffix.lower() not in SLIDE_TYPES:
+            abort(404)
+        return picture_response(path, request.args.get('w'))
+
     @views.route('/bible/add', methods=['POST'])
     @login_required
     def bible_add_route():
         active()
         data = request.get_json(silent=True) or {}
         try:
-            args = dict(version=str(data['version']), book_id=int(data['book']), chapter=int(data['chapter']),
-                        verses=[int(v) for v in data['verses']][:200], where=str(data.get('where', 'next')),
+            parts = data.get('parts')
+            if not isinstance(parts, list):
+                parts = [{'book': data['book'], 'chapter': data['chapter'], 'verses': data['verses']}]
+            others = data.get('versions') if isinstance(data.get('versions'), list) else [data.get('second')]
+            args = dict(version=str(data['version']), parts=bible_ref.clean_parts(parts),
+                        others=[str(v) for v in others if v and str(v) != str(data['version'])][:2],
+                        where=str(data.get('where', 'next')), replace=str(data.get('replace') or '') or None,
                         per_slide=int(data.get('per_slide', 1)), numbers=bool(data.get('numbers', True)),
-                        second=str(data.get('second') or '') or None, layout=data.get('layout'),
-                        order=data.get('order'), reference_mode=data.get('reference'),
+                        layout=data.get('layout'), order=data.get('order'), reference_mode=data.get('reference'),
+                        reference_text=data.get('reference_text'), verse_lines=bool(data.get('verse_lines')),
+                        look=str(data.get('look') or '') or None,
                         slides=data.get('slides') if isinstance(data.get('slides'), list) else None,
                         groups=[[int(n) for n in g] for g in data['groups']][:200]
                         if isinstance(data.get('groups'), list) else None)
         except (KeyError, TypeError, ValueError):
             abort(400)
-        if args['where'] not in ('next', 'now', 'end') and not re.fullmatch(r'at:\d+', args['where']):
+        if args['where'] != 'now' and not good_place(args['where']):
             abort(400)
         item_id = on_main(lambda: add_bible_passage(**args))
         if item_id is None:
@@ -1572,8 +1777,9 @@ def _blueprint():
         data = request.get_json(silent=True) or {}
         if not isinstance(data.get('slides'), list):
             abort(400)
+        look = (str(data['look'] or '') or None) if 'look' in data else False
         done = on_main(lambda: edit_bible_item(str(data.get('id', '')), data['slides'], data.get('layout'),
-                                               data.get('reference')))
+                                               data.get('reference'), data.get('reference_text'), look))
         if done is None:
             abort(404)
         if not done:
@@ -1653,7 +1859,10 @@ def _blueprint():
             slide = int(data.get('slide', 0))
         except (ValueError, TypeError):
             abort(400)
-        _state['bridge'].go.emit(item_id, slide)
+        live = _registry().get('live_controller').service_item
+        if on_main(lambda: _find(item_id)[0]) < 0 and (live is None or str(live.unique_identifier) != item_id):
+            abort(404)  # it was taken out of the service
+        _state['bridge'].go(item_id, slide)
         return '', 204
 
     @views.route('/loop', methods=['POST'])
@@ -1682,10 +1891,9 @@ def _blueprint():
                 where = 'at:' + str(max(0, int(data['position'])))
             except (TypeError, ValueError):
                 abort(400)
-        if plugin not in ADDABLE or not (where in ('next', 'end') or where.startswith('at:')) \
-                or data.get('id') in (None, ''):
+        if plugin not in ADDABLE or not good_place(where) or data.get('id') in (None, ''):
             abort(400)
-        _state['bridge'].add.emit(plugin, str(data['id']), where)
+        _state['bridge'].add(plugin, str(data['id']), where)
         return '', 204
 
     @views.route('/search/<plugin_name>')
@@ -1721,6 +1929,36 @@ def _blueprint():
         if not on_main(lambda: move_item(item_id, to_index)):
             abort(404)
         return '', 204
+
+    @views.route('/flow', methods=['GET'])
+    def flow_state():
+        active()
+        from . import flow
+        return jsonify({'history': on_main(flow.history)})
+
+    @views.route('/flow', methods=['POST'])
+    @login_required
+    def flow_route():
+        active()
+        from . import flow
+        data = request.get_json(silent=True) or {}
+        if data.get('where') and not good_place(str(data['where'])):
+            abort(400)
+        try:
+            return jsonify(on_main(lambda: flow.run(data)))
+        except (ValueError, TypeError) as error:
+            return jsonify({'error': str(error)}), 400
+
+    @views.route('/service-items')
+    def service_items_route():
+        # what is in another service file, for copying from it
+        active()
+        from . import flow
+        wanted = request.args.get('id', '')
+        try:
+            return jsonify(on_main(lambda: flow.look_inside(wanted)))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
 
     @views.route('/sections', methods=['POST'])
     @login_required
@@ -2008,7 +2246,8 @@ def _setlist_routes(views, active):
         active()
         data = request.get_json(silent=True) or {}
         ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
-        where = 'end' if data.get('where') == 'end' else 'next'
+        where = str(data.get('where') or 'next')
+        where = where if good_place(where) else 'next'
         return jsonify({'added': on_main(lambda: add_songs(ids, where))})
 
 
@@ -2092,7 +2331,7 @@ def _control_routes(views, active):
     """Full control without OpenLP's window: service files, song editing, custom slides, messages."""
     from flask import jsonify, request
     from openlp.core.api.lib import login_required
-    from . import control
+    from . import control, song_edit
 
     def answer(work):
         active()
@@ -2113,7 +2352,10 @@ def _control_routes(views, active):
     @login_required
     def service_file_save():
         def work(data):
-            saved = on_main(lambda: control.save_service(str(data.get('name') or '') or None))
+            name, replace = str(data.get('name') or '') or None, bool(data.get('replace'))
+            saved = on_main(lambda: control.save_service(name, replace))
+            if saved == 'exists':
+                return {'exists': name}
             if not saved:
                 raise ValueError('OpenLP couldn\'t save the service (a file may be missing)')
             return {'saved': saved}
@@ -2128,24 +2370,66 @@ def _control_routes(views, active):
     @login_required
     def service_file_open():
         def work(data):
-            index, discard = int(data.get('index', -1)), bool(data.get('discard'))
-            return {'result': on_main(lambda: control.open_service_file(index, discard))}
+            wanted, discard = str(data.get('id', '')), bool(data.get('discard'))
+            return {'result': on_main(lambda: control.open_service_file(wanted, discard))}
         return answer(work)
 
     @views.route('/song-edit/<int:song_id>')
     def song_edit_get(song_id):
-        return answer(lambda data: on_main(lambda: control.song_for_editing(song_id)))
+        item_id = request.args.get('item') or None
+        return answer(lambda data: on_main(lambda: song_edit.song_for_editing(song_id, item_id)))
 
     @views.route('/song-edit', methods=['POST'])
     @login_required
     def song_edit_save():
-        return answer(lambda data: on_main(lambda: control.save_song(data)))
+        return answer(lambda data: on_main(lambda: song_edit.save_song(data)))
+
+    @views.route('/song-edit/themes')
+    def song_edit_themes():
+        return answer(lambda data: {'themes': on_main(song_edit.theme_names)})
+
+    @views.route('/song-edit/split', methods=['POST'])
+    def song_edit_split():
+        return answer(lambda data: song_edit.split_text(data.get('text'), data.get('chords')))
+
+    @views.route('/song-edit/preview', methods=['POST'])
+    def song_edit_preview():
+        return answer(lambda data: on_main(lambda: song_edit.preview(data)))
+
+    @views.route('/song-edit/library-words', methods=['POST'])
+    @login_required
+    def song_edit_library_words():
+        return answer(lambda data: on_main(lambda: song_edit.use_library_words(str(data.get('item', '')))))
+
+    @views.route('/song-edit/<int:song_id>/versions')
+    def song_edit_versions(song_id):
+        return answer(lambda data: {'versions': on_main(lambda: song_edit.versions(song_id))})
+
+    @views.route('/song-delete', methods=['POST'])
+    @login_required
+    def song_delete():
+        return answer(lambda data: on_main(lambda: song_edit.delete_song(int(data.get('id', 0)))))
+
+    @views.route('/songs-deleted')
+    def songs_deleted():
+        return answer(lambda data: {'songs': on_main(song_edit.deleted_songs)})
+
+    @views.route('/songs-deleted', methods=['POST'])
+    @login_required
+    def songs_restore():
+        return answer(lambda data: on_main(lambda: song_edit.restore_deleted(int(data.get('index', -1)))))
+
+    @views.route('/custom-slides/<int:custom_id>')
+    def custom_slides_get(custom_id):
+        return answer(lambda data: on_main(lambda: song_edit.custom_for_editing(custom_id)))
 
     @views.route('/custom-slides', methods=['POST'])
     @login_required
     def custom_slides():
-        return answer(lambda data: on_main(lambda: control.add_custom_slides(
-            data.get('title', ''), data.get('slides') or [], 'end' if data.get('where') == 'end' else 'next')))
+        def work(data):
+            where = str(data.get('where') or 'next')
+            return on_main(lambda: song_edit.save_custom(dict(data, where=where if good_place(where) else 'next')))
+        return answer(work)
 
     @views.route('/theme-edit/<path:name>')
     def theme_edit_get(name):
@@ -2458,6 +2742,10 @@ def install(is_active=None, status=None, claude_key=None, folder=None, settings=
         _state['folder'] = folder
     if _state['bridge'] is None:
         _state['bridge'] = _Bridge()
+        try:
+            main_thread.install(_state['bridge'].jobs)
+        except Exception:
+            log.exception('Sunday Prep Live: OpenLP draws slides its own way')
     ok = register_routes()
     try:
         deploy_files()

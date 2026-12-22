@@ -38,12 +38,14 @@
     for (const child of children.flat()) if (child !== null && child !== undefined) node.append(child);
     return node;
   }
-  function toast(message) {
+  // choice: { label, action } puts a button in the message ("Removed 2 items" · Undo)
+  function toast(message, choice) {
     const box = $('toast');
-    box.textContent = message;
+    box.replaceChildren(document.createTextNode(message));
+    if (choice) box.append(el('button', { class: 'chip small toast-do', type: 'button', text: choice.label, onclick: () => { box.hidden = true; choice.action(); } }));
     box.hidden = false;
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => { box.hidden = true; }, 2600);
+    toast.timer = setTimeout(() => { box.hidden = true; }, choice ? 7000 : 2600);
   }
   function plain(html) {
     const div = document.createElement('div');
@@ -98,12 +100,22 @@
   async function api(path, options = {}) {
     const headers = { 'Content-Type': 'application/json' };
     if (state.token) headers.Authorization = state.token;
-    const response = await fetch(API + path, {
-      method: options.method || 'GET', headers, cache: 'no-store',
-      body: options.body ? JSON.stringify(options.body) : undefined,
-    });
+    // OpenLP can be busy for a while (opening a service, a big PowerPoint); after this it isn't answering at all
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), options.wait || 45000);
+    let response;
+    try {
+      response = await fetch(API + path, {
+        method: options.method || 'GET', headers, cache: 'no-store', signal: stop.signal,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+      });
+    } finally { clearTimeout(timer); }
     if (response.status === 401) { showLogin(); throw new Error('login'); }
-    if (!response.ok) throw new Error(path + ' ' + response.status);
+    if (!response.ok) {
+      const error = new Error(path + ' ' + response.status);
+      try { error.reason = (await response.json()).error || ''; } catch (e) { error.reason = ''; }
+      throw error;
+    }
     if (response.status === 204) return null;
     const type = response.headers.get('content-type') || '';
     return type.includes('json') ? response.json() : response.text();
@@ -194,12 +206,27 @@
     return previous || 'PRE-SERVICE';
   }
 
-  async function refreshService(preloaded) {
-    let items = preloaded;
-    try { if (!items) items = await api('/api/sunday-prep/service'); } catch (e) { return; }
+  // One change in OpenLP asks for this two or three times (our own refresh, and OpenLP's news of it): one request
+  // at a time, and one more afterwards if something changed meanwhile.
+  function refreshService(preloaded) {
+    if (preloaded) return showService(preloaded);
+    if (state.refreshing) { state.refreshAgain = true; return state.refreshing; }
+    state.refreshing = (async () => {
+      do {
+        state.refreshAgain = false;
+        let items;
+        try { items = await api('/api/sunday-prep/service'); } catch (e) { return; }
+        if (!state.refreshAgain) await showService(items);
+      } while (state.refreshAgain);
+    })().finally(() => { state.refreshing = null; });
+    return state.refreshing;
+  }
+  async function showService(items) {
     state.service = items || [];
     window.dispatchEvent(new Event('al-service'));
-    state.details.clear();
+    // keep the slides of items that haven't changed (rev), so clicking through the service is instant
+    const revs = new Map(state.service.map((i) => [i.id, i.rev]));
+    for (const [id, kept] of state.details) if (revs.has(id) ? kept.rev !== revs.get(id) : id !== state.liveId) state.details.delete(id);
     state.sections = {};
     state.autoSections = {};
     // the operator's own section breaks (kept in the service file); without any, sections are guessed from titles
@@ -220,7 +247,7 @@
       }
       state.sections[item.id] = item.section;
     }
-    renderFlow();
+    if (!state.liveId) renderFlow();
     loadStatus();
     renderPreroll();
     if (state.liveId) loadLive(); else renderLive();
@@ -229,7 +256,7 @@
   function bindFlowDrop() {
     const flow = $('flow');
     flow.addEventListener('dragover', (e) => { if (state.libDrag) { e.preventDefault(); clearDropMarks(); const last = flow.querySelector('.flow-item:last-child, .flow-item:last-of-type'); if (last) last.classList.add('drop-after'); } });
-    flow.addEventListener('drop', (e) => { if (state.libDrag) { e.preventDefault(); clearDropMarks(); addAt(state.libDrag, state.service.length); endLibraryDrag(); } });
+    flow.addEventListener('drop', (e) => { if (state.libDrag) { e.preventDefault(); clearDropMarks(); addTo(state.libDrag, 'end', 'at the end'); endLibraryDrag(); } });
   }
 
   // ----- sections in the flow: headings that can be folded away, named and timed by the operator ----------------
@@ -263,10 +290,19 @@
     return el('div', {
       class: 'flow-head' + (head ? ' custom' : '') + (folded ? ' folded' : '') + (hasLive ? ' has-live' : ''),
       role: 'button', tabindex: '0', 'aria-expanded': folded ? 'false' : 'true', 'data-key': key,
-      title: (folded ? 'Show' : 'Fold away') + ' this section · right-click to rename, time or remove it',
+      title: (folded ? 'Show' : 'Fold away') + ' this section · drag it to move the whole section · right-click for more',
       onclick: (e) => { if (!e.target.closest('.fh-more')) toggle(); },
       onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } },
       oncontextmenu: (e) => { e.preventDefault(); showMenu(null, sectionMenu(item), { x: e.clientX, y: e.clientY }); },
+      ondragover: (e) => { if (state.libDrag) { e.preventDefault(); e.stopPropagation(); markDrop(e, e.currentTarget); } },
+      ondrop: (e) => {
+        if (!state.libDrag) return;
+        e.preventDefault(); e.stopPropagation();
+        const after = e.currentTarget.classList.contains('drop-after');
+        clearDropMarks();
+        addTo(state.libDrag, (after ? 'under:' : 'before:') + item.id, after ? 'first in ' + item.section : 'before ' + item.section);
+        endLibraryDrag();
+      },
     },
     el('span', { class: 'fh-chev', 'aria-hidden': 'true', text: folded ? '▸' : '▾' }),
     el('span', { class: 'fh-title', text: item.section }),
@@ -275,7 +311,7 @@
       head && head.who ? el('span', { class: 'fh-who', text: head.who }) : null,
       folded ? el('span', { class: 'fh-count', text: count + (count === 1 ? ' item' : ' items') }) : null,
       el('span', { class: 'fh-status', 'aria-live': 'polite' })),
-    el('button', { class: 'fh-more', type: 'button', 'aria-label': 'Section options for ' + item.section, title: 'Rename, time or remove this section',
+    el('button', { class: 'fh-more', type: 'button', 'aria-label': 'Section options for ' + item.section, title: 'Rename, time, move or remove this section',
       onclick: (e) => { e.stopPropagation(); showMenu(e.currentTarget, sectionMenu(item)); } }, '⋯'));
   }
   function collapsedReady() { if (state.collapsedFor !== collapsedKey()) { state.collapsedFor = collapsedKey(); loadCollapsed(); } }
@@ -287,9 +323,11 @@
     const first = state.service.find((i) => i.id === key) || item;
     const items = [{ heading: item.section || 'Section' }];
     items.push({ label: 'Edit sections…', action: () => openSections(first.id) });
+    const Flow = window.AbundantFlow;
     if (state.customSections && first.section_break) {
-      items.push({ label: 'Remove this section break', action: () => saveBreaks([{ id: first.id, title: '' }]) });
+      items.push({ label: 'Remove this section break', note: 'keeps the items', action: () => saveBreaks([{ id: first.id, title: '' }]) });
     }
+    if (Flow) items.push(...Flow.sectionItems(first, key));
     items.push('sep',
       { label: 'Fold every section', action: () => { state.collapsed = new Set(state.service.map((i) => groupOf(i.id))); saveCollapsed(); renderFlow(); } },
       { label: 'Unfold every section', action: () => { state.collapsed.clear(); saveCollapsed(); renderFlow(); } });
@@ -355,7 +393,7 @@
     if (!focusId) { const f = list.querySelector('input, .sx-add'); if (f) f.focus(); }
   }
   function titleCase(text) { return String(text || '').toLowerCase().replace(/(^|[\s&-])([a-z])/g, (m, a, b) => a + b.toUpperCase()); }
-  function kindLabel(kind) { return { song: 'Song', bible: 'Bible', custom: 'Slide', images: 'Pictures', video: 'Video', presentation: 'Sermon' }[kind] || ''; }
+  function kindLabel(kind) { return { song: 'Song', bible: 'Bible', custom: 'Slide', images: 'Pictures', video: 'Video', presentation: 'Sermon', cue: 'Part' }[kind] || ''; }
 
   // Section times: the live section's heading says how long is left before the next section is due, or how far over
   function clockOf(text) {
@@ -387,12 +425,16 @@
   }
 
   function renderFlow() {
+    if (state.dragging) { state.drawAfterDrag = true; return; }  // the row being dragged must not vanish
     const flow = $('flow');
+    const Flow = window.AbundantFlow;
     const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#flow .flow-item');
     const keepFocus = active ? active.dataset.id : null;  // keyboard users stay on their row when the list redraws
     flow.replaceChildren();
     if (!state.service.length) {
-      flow.append(el('div', { class: 'empty', text: 'No service open in OpenLP yet. Open your Morning or Afternoon template in OpenLP and it will appear here.' }));
+      flow.append(el('div', { class: 'empty' }, 'This service is empty. Add songs, Bible passages, videos and slides from Libraries, or open a service.',
+        el('span', { class: 'empty-do' }, el('button', { class: 'chip', type: 'button', text: 'Open a service…', onclick: (e) => { e.stopPropagation(); serviceMenu(); } }))));
+      if (window.AbundantFlow) window.AbundantFlow.drawn();
       return;
     }
     let section = null;
@@ -407,38 +449,29 @@
       }
       if (state.collapsed.has(groupKey) && liveGroup !== groupKey) return;
       const live = item.id === state.liveId;
+      const cue = item.kind === 'cue';
       const row = el('div', {
-        class: 'flow-item' + (live ? ' live' : '') + (item.id === state.previewId ? ' selected' : '') + (item.valid ? '' : ' invalid'), role: 'listitem',
-        ondblclick: (e) => { if (!e.target.closest('.del')) { e.preventDefault(); showItem(item.id, 0); } },
-        'aria-current': live ? 'true' : null, draggable: 'true', 'data-id': item.id,
+        class: 'flow-item' + (live ? ' live' : '') + (item.id === state.previewId ? ' selected' : '') + (item.valid ? '' : ' invalid')
+          + (cue ? ' cue' : '') + (Flow && Flow.isPicked(item.id) ? ' picked' : ''), role: 'listitem',
+        ondblclick: (e) => { if (!e.target.closest('.del, .more') && !(e.metaKey || e.ctrlKey || e.shiftKey)) { e.preventDefault(); showItem(item.id, 0); } },
+        'aria-current': live ? 'true' : null, 'data-id': item.id,
         oncontextmenu: (e) => { e.preventDefault(); showMenu(null, flowMenu(item, row), { x: e.clientX, y: e.clientY }); },
-        ondragstart: (e) => { state.dragId = item.id; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.id); },
-        ondragend: () => { state.dragId = null; row.classList.remove('dragging'); clearDropMarks(); },
-        ondragover: (e) => {
-          if (state.libDrag) e.stopPropagation();
-          if (!state.libDrag && (!state.dragId || state.dragId === item.id)) return;
-          e.preventDefault();
-          const box = row.getBoundingClientRect();
-          const after = e.clientY > box.top + box.height / 2;
-          clearDropMarks();
-          row.classList.add(after ? 'drop-after' : 'drop-before');
-        },
+        ondragover: (e) => { if (state.libDrag) { e.preventDefault(); e.stopPropagation(); markDrop(e, row); } },
         ondrop: (e) => {
+          if (!state.libDrag) return;
           e.preventDefault();
           e.stopPropagation();
           const after = row.classList.contains('drop-after');
           clearDropMarks();
-          if (state.libDrag) {
-            const index = state.service.findIndex((i) => i.id === item.id);
-            addAt(state.libDrag, index + (after ? 1 : 0));
-            endLibraryDrag();
-          } else if (state.dragId && state.dragId !== item.id) moveTo(state.dragId, item.id, after);
+          // on the first item of a section: between its heading and the item
+          addTo(state.libDrag, (after ? 'after:' : item.section_break && state.customSections ? 'under:' : 'before:') + item.id, (after ? 'after ' : 'before ') + cleanTitle(item.title));
+          endLibraryDrag();
         },
       },
       el('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to move' }),
       el('button', {
         class: 'go', type: 'button', title: 'Click to preview · double-click (or Enter) to show ' + cleanTitle(item.title) + ' on the projector · Alt+↑/↓ moves it · Delete removes it',
-        onclick: () => previewItem(item.id),
+        onclick: (e) => { if (!Flow || !Flow.click(e, item.id)) previewItem(item.id); },
         onkeydown: (e) => {
           if (e.key === 'Enter') {
             e.preventDefault(); e.stopPropagation();
@@ -446,18 +479,31 @@
           } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
             e.preventDefault(); e.stopPropagation();
             moveBy(item.id, e.key === 'ArrowUp' ? -1 : 1);
+          } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+            e.preventDefault(); e.stopPropagation();
+            const r = row.getBoundingClientRect();
+            showMenu(null, flowMenu(item, row), { x: r.left + 24, y: r.bottom });
           } else if (e.key === 'Delete' || e.key === 'Backspace') {
             e.preventDefault(); e.stopPropagation();
-            askRemove(item, row);
+            if (Flow && Flow.picked().length > 1 && Flow.isPicked(item.id)) Flow.removePicked(); else askRemove(item, row);
           }
         },
       }, el('span', { class: 't', text: cleanTitle(item.title) + (live ? ' · LIVE' : '') }),
+      item.notes ? el('span', { class: 'note-mark', title: item.notes, 'aria-label': 'has notes', text: '✎' }) : null,
+      item.own_words ? el('span', { class: 'own-mark', title: 'The words are changed for this service only', text: 'own words' }) : null,
       item.loop_video ? el('span', { class: 'loop-mark', title: 'Plays again when it ends', 'aria-label': 'loops', text: '⟳' }) : null,
+      item.minutes ? el('span', { class: 'mins', title: 'Planned: ' + item.minutes + ' minutes', text: item.minutes + ' min' }) : null,
       el('span', { class: 'n', text: item.slides > 1 ? String(item.slides) : '' })),
+      el('button', { class: 'more', type: 'button', 'aria-label': 'Options for ' + cleanTitle(item.title), title: 'Edit, notes, duplicate, move…',
+        onclick: (e) => { e.stopPropagation(); showMenu(e.currentTarget, flowMenu(item, row)); } }, '⋯'),
       el('button', { class: 'del', type: 'button', 'aria-label': 'Remove ' + cleanTitle(item.title) + ' from the service',
         title: 'Remove from the service', onclick: (e) => { e.stopPropagation(); askRemove(item, row); } }, '×'));
       flow.append(row);
+      if (state.addAfter === item.id) flow.append(el('div', { class: 'add-here', role: 'status' }, el('span', { text: 'New items go here' }),
+        el('button', { class: 'link-btn small', type: 'button', text: 'Cancel', onclick: () => { state.addAfter = null; renderFlow(); } })));
     });
+    if (state.addAfter && !state.service.some((i) => i.id === state.addAfter)) state.addAfter = null;
+    if (Flow) Flow.drawn();
     const current = flow.querySelector('.flow-item.live');
     if (current) current.scrollIntoView({ block: 'nearest' });
     const target = (state.focusId && state.service.some((i) => i.id === state.focusId)) ? state.focusId : keepFocus;
@@ -469,28 +515,15 @@
 
   // ----- editing the service: move and remove (OpenLP does the change; the screen follows) ------------------------
   function clearDropMarks() { document.querySelectorAll('.drop-before, .drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after')); }
-  async function moveTo(id, targetId, after) {
-    const from = state.service.findIndex((i) => i.id === id);
-    let to = state.service.findIndex((i) => i.id === targetId);
-    if (from < 0 || to < 0) return;
-    if (after) to += 1;
-    if (from < to) to -= 1;
-    if (to === from) return;
-    await sendMove(id, from, to);
+  function markDrop(e, node) {
+    const box = node.getBoundingClientRect();
+    clearDropMarks();
+    node.classList.add(e.clientY > box.top + box.height / 2 ? 'drop-after' : 'drop-before');
   }
   async function moveBy(id, step) {
-    const from = state.service.findIndex((i) => i.id === id);
-    const to = from + step;
-    if (from < 0 || to < 0 || to >= state.service.length) return;
+    const Flow = window.AbundantFlow;
     state.focusId = id;
-    await sendMove(id, from, to);
-  }
-  async function sendMove(id, from, to) {
-    const items = state.service.slice();
-    items.splice(to, 0, items.splice(from, 1)[0]);
-    refreshService(items);  // show it straight away
-    try { await post('/api/sunday-prep/move', { id, to }); } catch (e) { if (e.message !== 'login') toast('OpenLP did not move it'); }
-    refreshService();
+    await Flow.run('nudge', { ids: Flow.isPicked(id) ? Flow.picked() : [id], by: step });
   }
   function askRemove(item, row) {
     const button = row.querySelector('.del');
@@ -508,18 +541,16 @@
     if (item.id === state.liveId) state.removedLive = { id: item.id, nextId: state.service[index + 1] ? state.service[index + 1].id : null };
     state.focusId = neighbour ? neighbour.id : null;
     refreshService(state.service.filter((i) => i.id !== item.id));
-    post('/api/sunday-prep/remove', { id: item.id })
-      .then(() => toast('Removed “' + cleanTitle(item.title) + '”' + (item.id === state.liveId ? ' (still on the projector until you move on)' : '')))
-      .catch((e) => { if (e.message !== 'login') toast('OpenLP did not remove it'); })
-      .finally(() => refreshService());
+    window.AbundantFlow.remove([item.id], '“' + cleanTitle(item.title) + '”');
   }
   const cleanTitle = (title) => String(title).replace(/^Sunday Prep:\s*/, '');
 
   async function detail(id) {
     if (!id) return null;
-    if (state.details.has(id)) return state.details.get(id);
+    if (state.details.has(id)) return state.details.get(id).promise;
     const promise = api('/api/sunday-prep/item/' + encodeURIComponent(id)).catch(() => null);
-    state.details.set(id, promise);
+    const item = state.service.find((i) => i.id === id);
+    state.details.set(id, { rev: item && item.rev, promise });
     const result = await promise;
     if (!result) state.details.delete(id);
     return result;
@@ -609,7 +640,7 @@
   async function loadLive() {
     const id = state.liveId;
     if (!id) { state.live = null; renderLive(); renderFlow(); return; }
-    state.details.delete(id);
+    if (!state.service.some((i) => i.id === id)) state.details.delete(id);
     const data = await detail(id);
     if (id !== state.liveId) return;
     state.live = data;
@@ -644,12 +675,13 @@
       el('h2', { text: empty ? 'No service open yet' : 'Ready when you are' }),
       empty
         ? el('ol', { class: 'guide-steps' },
-          step(1, 'Open a service in OpenLP', 'File → Open, or your Morning / Afternoon Service Template. It appears here straight away.'),
+          step(1, 'Open a service', 'Click the service name at the top of Service flow, then Open. Your Morning / Afternoon template is there too.'),
           step(2, 'Or let Sunday Prep build it', 'In OpenLP: Tools → Sunday Prep → Prepare this Sunday (announcements, sermon PDF, giving).'),
-          step(3, 'Or add songs from here', 'Press ' + FIND_KEY + ' and type a song title, or use + in Libraries. Each one goes into the open service.'))
+          step(3, 'Or build it here', 'Press ' + FIND_KEY + ' and type a song title, use + in Libraries, or + Part under Service flow for a prayer or offering.'))
         : el('p', { class: 'muted', text: 'Nothing is on the projector yet. Click any item in Service flow, a Pre-roll tile to start the walk-in loop, or NEXT to start at the top.' }),
       el('div', { class: 'guide-actions' },
-        empty ? el('button', { class: 'nav next guide-go', type: 'button', onclick: openFind, text: 'Find a song (' + FIND_KEY + ')' }) : null));
+        empty ? el('button', { class: 'nav next guide-go', type: 'button', onclick: openFind, text: 'Find a song (' + FIND_KEY + ')' }) : null,
+        empty ? el('button', { class: 'chip', type: 'button', onclick: (e) => { e.stopPropagation(); serviceMenu(); }, text: 'Open a service…' }) : null));
   }
 
   async function renderLive() {
@@ -692,7 +724,7 @@
     const current = slides[index];
     $('live-section').textContent = state.sections[live.id] || 'LIVE';
     $('live-title').textContent = cleanTitle(live.title);
-    const kindName = { song: 'Song', bible: 'Bible', custom: 'Custom slide', images: 'Images', video: 'Video', presentation: 'Presentation' }[live.kind] || '';
+    const kindName = { song: 'Song', bible: 'Bible', custom: 'Custom slide', cue: 'Part without slides', images: 'Images', video: 'Video', presentation: 'Presentation' }[live.kind] || '';
     const kindText = live.kind === 'song' && live.key ? 'Key ' + live.key : kindName;
     $('live-meta').textContent = [kindText, slides.length > 1 ? slides.length + ' slides' : ''].filter(Boolean).join(' · ');
     const tag = current ? tagInfo(live.kind === 'song' ? current.tag : '').name : '';
@@ -1566,25 +1598,15 @@
     } catch (e) { if (e.message !== 'login') toast('OpenLP could not change the loop'); }
   }
   function flowMenu(item, row) {
-    const items = [];
-    if (isOurBible(item) || item.kind === 'bible') {
-      items.push({ text: 'Edit Bible slides…', action: () => window.AbundantBible && window.AbundantBible.editItem(item.id) });
-    }
-    items.push({ text: 'Show now', action: () => goLive(item.id, 0) });
-    if (item.kind === 'video') {
-      items.push({ text: 'Loop this video', checked: !!item.loop_video, action: () => setVideoLoop(item, !item.loop_video) });
-    }
-    items.push({ text: item.section_break && state.customSections ? 'Edit this section…' : 'New section here…', action: () => openSections(item.id, true) });
-    items.push({ text: 'Remove from the service', action: () => askRemove(item, row) });
-    return items;
+    return window.AbundantFlow.menu(item, row);
   }
 
   function rowMenu(row) {
-    const live = state.service.find((i) => i.id === state.liveId);
+    const place = placeNext();
     const items = [{ heading: row.title },
       { label: 'Show now', action: () => showNow(row) },
-      { label: live ? 'Add after ' + cleanTitle(live.title) : 'Add to the service', action: () => addNext(row) },
-      { label: 'Add at the end', action: () => addAt(row, state.service.length) }];
+      { label: 'Add ' + place.words, action: () => addNext(row) },
+      { label: 'Add at the end', action: () => addTo(row, 'end', 'at the end') }];
     if (row.plugin === 'songs' && row.song) {
       items.push({ label: 'Edit song…', action: () => window.AbundantLife.control.editSong(Number(row.id)) });
       items.push('sep', { heading: 'Folders' });
@@ -1731,18 +1753,19 @@
   }
   function endLibraryDrag() { state.libDrag = null; $('flow').classList.remove('drop-target'); clearDropMarks(); }
 
-  function addNext(row) {
+  // Where + puts things: after the place marked with "Add things after this", or after the live item
+  function placeNext() {
+    const marked = state.service.find((i) => i.id === state.addAfter);
+    if (marked) return { where: 'after:' + marked.id, words: 'after ' + cleanTitle(marked.title) };
     const live = state.service.find((i) => i.id === state.liveId);
-    act(post('/api/sunday-prep/add', { plugin: row.plugin, id: row.id, where: 'next' }).then(() => {
-      toast('Added “' + row.title + '”' + (live ? ' after ' + cleanTitle(live.title) : ' to the service'));
+    return { where: 'next', words: live ? 'after ' + cleanTitle(live.title) : 'to the service' };
+  }
+  function addTo(row, where, words) {
+    act(post('/api/sunday-prep/add', { plugin: row.plugin, id: row.id, where }).then(() => {
+      toast('Added “' + row.title + '” ' + words, window.AbundantFlow && window.AbundantFlow.undoChoice());
     }), 'Could not add that');
   }
-  function addAt(row, position) {
-    const before = state.service[position];
-    act(post('/api/sunday-prep/add', { plugin: row.plugin, id: row.id, position }).then(() => {
-      toast('Added “' + row.title + '”' + (before ? ' before ' + cleanTitle(before.title) : ' at the end'));
-    }), 'Could not add that');
-  }
+  function addNext(row) { const place = placeNext(); addTo(row, place.where, place.words); }
   function showNow(row) {
     act(post('/api/v2/plugins/' + row.plugin + '/live', { id: row.id }).then(() => toast('Showing “' + row.title + '”')), 'Could not show that');
   }
@@ -1796,9 +1819,9 @@
     state.find.sel = 0;
     const box = $('find-results');
     box.replaceChildren();
-    const live = state.service.find((i) => i.id === state.liveId);
+    const place = placeNext();
     if (!results.length) {
-      box.append(el('div', { class: 'empty', text: $('find-input').value.trim().length < 2 ? 'Start typing: a song title or words from it, a Bible reference, or a file name.' : 'Nothing found. Check the spelling, or add the song in OpenLP first.' }));
+      box.append(el('div', { class: 'empty', text: $('find-input').value.trim().length < 2 ? 'Start typing: a song title or words from it, a Bible reference, or a file name.' : 'Nothing found. Check the spelling, or add the song with + New in Libraries.' }));
       return;
     }
     results.forEach((row, i) => {
@@ -1806,7 +1829,7 @@
         title: '↵ or click adds it after the live item · ⇧↵ or ⇧-click shows it now',
         onmouseenter: () => selectFind(i), onclick: (e) => (e.shiftKey ? showNow(row) : addNext(row), closeFind()) },
       icon(row.plugin), el('div', { class: 't' }, el('b', { text: row.title }), el('span', { text: row.sub })),
-      el('span', { class: 'hint', text: live ? '↵ Add after ' + cleanTitle(live.title) : '↵ Add to the service' })));
+      el('span', { class: 'hint', text: '↵ Add ' + place.words })));
     });
   }
   function selectFind(index) {
@@ -2049,10 +2072,14 @@
   $('media-seek').addEventListener('change', async (e) => { await mediaDo('seek', +e.target.value); media.seeking = false; });
   $('media-volume').addEventListener('change', (e) => mediaDo('volume', +e.target.value));
   window.AbundantLife = { api, post, toast, state, el, store, refreshService: () => refreshService(), detail: (id) => detail(id),
-    showMenu: (anchor, items) => showMenu(anchor, items), askText: (anchor, opts, done) => askText(anchor, opts, done),
+    showMenu: (anchor, items, at) => showMenu(anchor, items, at), askText: (anchor, opts, done) => askText(anchor, opts, done),
     goLive: (id, slide) => goLive(id, slide), next: () => next(), back: () => back(), startTime: () => startTime(),
     reloadSongs: () => loadCatalog(true).then(() => state.library.tab === 'songs' && loadLibrary()),
     reloadLive: () => { state.details.clear(); refreshService(); if (state.liveId) loadLive(); },
-    hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary() };
+    hasPlugin: (name) => hasPlugin(name), reloadLibrary: () => loadLibrary(),
+    // for flow.js (changing the service flow)
+    renderFlow: () => renderFlow(), groupOf: (id) => groupOf(id), groupItems: (key) => groupItems(key), openSections: (id, start) => openSections(id, start),
+    cleanTitle: (title) => cleanTitle(title), placeNext: () => placeNext(), setVideoLoop: (item, on) => setVideoLoop(item, on),
+    askRemove: (item, row) => askRemove(item, row), clearDropMarks: () => clearDropMarks(), markDrop: (e, node) => markDrop(e, node), closeMenu: () => closeMenu() };
   start();
 })();

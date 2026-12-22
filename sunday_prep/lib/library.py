@@ -29,7 +29,7 @@ def _later(fn):
     from . import live_api
     bridge = live_api._state.get('bridge')
     if bridge is not None:
-        bridge.later.emit(fn)
+        bridge.later(fn)
     else:
         fn()
 

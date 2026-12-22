@@ -66,6 +66,7 @@ Settings.extend_default_settings({
     f'{PLUGIN_NAME}/operator pin': '',
     f'{PLUGIN_NAME}/presenter pin': '',
     f'{PLUGIN_NAME}/bible look': '',
+    f'{PLUGIN_NAME}/bible looks': '',
     f'{PLUGIN_NAME}/bible abbreviations': '',
 })
 

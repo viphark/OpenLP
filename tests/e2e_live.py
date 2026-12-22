@@ -4,6 +4,7 @@ Prep installed, build a Sunday service, then drive the Live screen in a headless
 OpenLP really does what the buttons say.
 
     OPENLP_SRC=/path/to/openlp-3.1.5 xvfb-run -a python tests/e2e_live.py /tmp/some-empty-dir
+    E2E_ONLY=edit E2E_PORT=15316 ... the same command, for the editing checks alone (can run at the same time)
 
 Needs Node with Playwright (tests/e2e_live_browser.js). Prints a JSON result and exits 0 on success.
 """
@@ -27,7 +28,12 @@ from openlp.core.common.enum import PluginStatus  # noqa: E402
 from openlp.core.common.settings import Settings  # noqa: E402
 from openlp.core.version import get_version  # noqa: E402
 
-PORT, WS_PORT, CLAUDE_PORT = 14316, 14317, 14399
+# E2E_PORT: other ports, so two of these can run side by side.
+# E2E_ONLY=edit: only the editing checks (service flow, songs, Bible passages; e2e_edit_browser.js).
+# E2E_ONLY=serve: no checks; the test service stays open for trying things by hand.
+PORT = int(os.environ.get('E2E_PORT', 14316))
+WS_PORT, CLAUDE_PORT = PORT + 1, PORT + 83
+ONLY = os.environ.get('E2E_ONLY', '')
 os.environ['SUNDAY_PREP_DISPLAY_GUARD'] = '1'  # the Mac's screen guard, here too
 os.environ['SUNDAY_PREP_CLAUDE_URL'] = f'http://127.0.0.1:{CLAUDE_PORT}/v1/messages'  # stand-in for the Claude API
 shutil.rmtree(work, ignore_errors=True)
@@ -231,7 +237,10 @@ def prepare(sm, plugin, live_api):
         result['themes'] = manager.get_theme_names()
         from contrib.plugins.sunday_prep.lib import projector
         projector.set_enabled(True)  # Chrome may draw the projector (nothing polls until phase 2)
-        start_browser()
+        if ONLY:
+            edit_phase()
+        else:
+            start_browser()
     except Exception:
         result['error'] = traceback.format_exc()
         finish(1)
@@ -390,17 +399,43 @@ def make_test_bible(name, words):
     db.session.commit()
 
 
+def install_test_bibles():
+    from openlp.core.common.registry import Registry
+    make_test_bible('ESV', 'In the beginning was the test verse of')
+    make_test_bible('KJV', 'Verily this be the test verse of')
+    make_test_bible('Khmer Standard Version', 'ព្រះបន្ទូលសាកល្បងរបស់')
+    plugin = Registry().get('plugin_manager').get_plugin_by_name('bibles')
+    plugin.manager.reload_bibles()
+    plugin.media_item.reload_bibles()
+    result['bibles'] = sorted(plugin.manager.get_bibles())
+
+
+def edit_phase():
+    """Changing everything from the Live screen: the service flow, songs and Bible passages."""
+    try:
+        install_test_bibles()
+        if ONLY == 'serve':
+            (work / 'ready').write_text(result['url'])
+            return
+        start_browser('e2e_edit_browser.js', 'edit.json', then=edit_done)
+    except Exception:
+        result['error'] = traceback.format_exc()
+        finish(1)
+
+
+def edit_done():
+    out = browser['out']
+    seen = json.loads(out.read_text()) if out.exists() else {'missing': True}
+    result['edit'] = seen
+    result['edit_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
+    bad = browser['process'].returncode or result['edit_failed'] or seen.get('error') or seen.get('page_errors')
+    finish(2 if bad or seen.get('missing') else 0)
+
+
 def bible_phase():
     """Two Bibles installed: the Bible window (books, chapters, verses, slide settings, adding to the service)."""
     try:
-        from openlp.core.common.registry import Registry
-        make_test_bible('ESV', 'In the beginning was the test verse of')
-        make_test_bible('KJV', 'Verily this be the test verse of')
-        make_test_bible('Khmer Standard Version', 'ព្រះបន្ទូលសាកល្បងរបស់')
-        plugin = Registry().get('plugin_manager').get_plugin_by_name('bibles')
-        plugin.manager.reload_bibles()
-        plugin.media_item.reload_bibles()
-        result['bibles'] = sorted(plugin.manager.get_bibles())
+        install_test_bibles()
         start_browser('e2e_bible_browser.js', 'bible.json', then=bible_done)
     except Exception:
         result['error'] = traceback.format_exc()
@@ -556,9 +591,9 @@ def control_phase():
         checks['new'] = control.new_service(discard=True) == 'new' and not sm.service_items
         app.processEvents()
         state = control.service_state()
-        index = next((int(r['id']) for r in state['recent'] if r['name'] == 'ALLive copy.osz'), -1)
-        checks['listed'] = index >= 0
-        checks['open'] = control.open_service_file(index) == 'opened'
+        copy_id = next((r['id'] for r in state['recent'] if r['name'] == 'ALLive copy.osz'), None)
+        checks['listed'] = copy_id is not None
+        checks['open'] = control.open_service_file(copy_id) == 'opened'
         for _ in range(10):
             app.processEvents()
         checks['same_service'] = [e['service_item'].title for e in sm.service_items] == titles
@@ -662,7 +697,8 @@ _original_run = openlp_app.OpenLP.run
 
 def run_then_scenario(self, *args, **kwargs):
     QtCore.QTimer.singleShot(15000, scenario)
-    QtCore.QTimer.singleShot(420000, lambda: (result.setdefault('error', 'timed out'), finish(3)))
+    limit = 7200000 if ONLY == 'serve' else 420000
+    QtCore.QTimer.singleShot(limit, lambda: (result.setdefault('error', 'timed out'), finish(3)))
     return _original_run(self, *args, **kwargs)
 
 

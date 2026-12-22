@@ -28,13 +28,14 @@
         <button id="settings-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings: Sunday Prep options, projector screen, Claude"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button>
         <button id="layout-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Layout" title="Layout: light or dark, panel sizes, show or hide panels"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16M15 4v16"></path></svg></button>
       </div>
-      <h2 class="panel-title" title="Drag an item to move it · × removes it · click to show it">Service flow</h2>
+      <h2 class="panel-title" title="Drag an item or a heading to move it · right-click (or ⋯) for everything else · Ctrl or ⌘ click picks several">Service flow</h2>
       <div class="service-chips">
         <button id="service-chip" class="chip menu-chip" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch service">Service</button>
         <button id="start-chip" class="chip" type="button" title="Service start time (click to change)">--:--</button>
         <button id="sections-chip" class="chip" type="button" title="Name, time and arrange the sections of this service">Sections</button>
       </div>
       <div id="flow" class="flow" role="list"></div>
+      <div id="flow-bar" class="flow-bar" role="toolbar" aria-label="Change the service flow"></div>
     </section>
     <div class="gutter row" data-drag="flow" role="separator" aria-orientation="horizontal" aria-label="Drag to resize Service flow and Libraries" title="Drag to resize"></div>
 
@@ -433,6 +434,34 @@
   </div>
 </div>
 
+<div id="item-dialog" class="find" role="dialog" aria-labelledby="it-heading" hidden>
+  <form id="it-form" class="find-box claude-box">
+    <div class="cd-head"><h2 id="it-heading">Name, notes and length</h2><button id="it-close" class="chip small" type="button">Close</button></div>
+    <label class="cs-label">Name in the service <input id="it-name" autocomplete="off" maxlength="120" list="it-ideas"></label>
+    <datalist id="it-ideas"></datalist>
+    <div class="it-line">
+      <label class="cs-label">Planned minutes <input id="it-minutes" type="number" min="0" max="600" step="1" placeholder="none"></label>
+      <label id="it-theme-label" class="cs-label">Theme for this item <select id="it-theme"></select></label>
+    </div>
+    <label id="it-show-label" class="lp-check"><input id="it-show" type="checkbox"> Show the name on the projector (otherwise just the background)</label>
+    <label class="cs-label">Notes for the team <textarea id="it-notes" rows="4" placeholder="Who, cues, key changes… Only the team sees these."></textarea></label>
+    <p id="it-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions"><button id="it-save" class="nav next cd-primary" type="submit">Save</button></div>
+  </form>
+</div>
+
+<div id="copy-dialog" class="find" role="dialog" aria-labelledby="cp-heading" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="cp-heading">Copy from another service</h2><button id="cp-close" class="chip small" type="button">Close</button></div>
+    <label class="cs-label">Service <select id="cp-file"></select></label>
+    <div class="cp-tools"><button id="cp-all" class="link-btn small" type="button">Choose all</button><button id="cp-none" class="link-btn small" type="button">Choose none</button>
+      <label class="lp-check"><input id="cp-heads" type="checkbox" checked> Bring the section headings too</label></div>
+    <div id="cp-list" class="cp-list"></div>
+    <p id="cp-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions"><button id="cp-end" class="chip" type="button">Add at the end</button><button id="cp-next" class="nav next cd-primary" type="button">Add</button></div>
+  </div>
+</div>
+
 <div id="custom-dialog" class="find" role="dialog" aria-labelledby="cs-title" hidden>
   <div class="find-box claude-box">
     <div class="cd-head"><h2 id="cs-title">Quick slide</h2><button id="cs-close" class="chip small" type="button">Close</button></div>
@@ -633,6 +662,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
+<script src="flow.js"></script>
 <script src="claude.js"></script>
 <script src="ready.js"></script>
 <script src="setlist.js"></script>
