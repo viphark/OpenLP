@@ -82,26 +82,25 @@ draft on the screen.
 Ask Claude allows about 40 questions in 10 minutes, so nobody on the Wi-Fi can run up the bill. If it says
 "asked a lot", wait a few minutes.
 
-## Click and cues for the band (first version: try at a rehearsal first)
+## Worship tracks (first version: try at a rehearsal first)
 
-A song can have a click and spoken cues, played from the Live screen to the band's in-ears.
+A song can have backing music, a click and spoken cues, played from the Live screen.
 
-1. Put the song live and press **+ Click & cues** next to its name. Choose the **Click** file, the **Cues** file, or both
-   (WAV or MP3 are safest). The volumes are kept with the song.
-2. Under **Sound from this computer** choose where it goes. It must only reach the band's ears:
-   - **Left only**, if the same output also plays your videos: the left cable goes to the band's in-ears, the right cable
-     to the speakers. Videos are then heard from their right side only.
-   - **Both sides**, if this output (for example a separate USB sound adapter) goes to nobody but the band.
-   - **Play a few seconds before the service to check the click isn't in the speakers.**
-3. At rehearsal press **● Learn slides** and move the slides while the band plays to the click. They are kept at the end,
-   or press **■ Finish**.
-4. On Sunday press **▶**. The slides follow. If you change a slide yourself, you have the slides and the click carries on;
+1. Put the song live and press **+ Tracks** next to its name. Choose the files: **Music**, and if you have them **Click**
+   and **Cues** (WAV or MP3 are safest). The volumes are kept with the song.
+2. Under **Sound from this computer** choose what it plays:
+   - **Music only** for a normal connection. The click is never heard.
+   - **Click and cues on the left, music on the right**: the left cable goes to a desk channel for the band's ears only,
+     the right cable to the speakers. **Play a few seconds before the service to check the click isn't in the speakers.**
+3. At rehearsal press **● Learn slides** and move the slides while the track plays. They are kept at the end, or press
+   **■ Finish**.
+4. On Sunday press **▶**. The slides follow. If you change a slide yourself, you have the slides and the music carries on;
    press **Slides follow** to hand them back.
 
-Good to know: the sound comes out of the computer where you press ▶. Use the round button to stop; it starts from the top
-next time (or from where you drag the slider). Reloading or closing the window stops the click. If the words or order
-change, learn the slides again. Click and cues stay on the computer they were added to: they aren't in the sync or the
-backups yet, so keep your own copy of the files.
+Good to know: the sound comes out of the computer where you press ▶. Use the round button to stop; it starts from the top next time
+(or from where you drag the slider). Reloading or closing the window stops the music. If the words or order change, learn
+the slides again. Tracks stay on the computer they were added to: they aren't in the sync or the backups yet, so keep your
+own copy of the files.
 
 ## Bible passages
 

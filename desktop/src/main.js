@@ -93,7 +93,7 @@ function toggleHideOpenLP(item) {
   if (item.checked) hello(); else tellOpenLP({ show_openlp: true });
 }
 
-// a worship track plays in the Live page itself, from memory: changing the page would cut the band's click off mid-song
+// a worship track plays in the Live page itself, from memory: changing the page would cut the music off mid-song
 let liveKept = false;
 async function trackPlaying() {
   const win = windows.live;

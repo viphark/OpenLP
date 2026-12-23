@@ -2576,7 +2576,7 @@ def song_tracks():
 
 
 def _tracks_routes(views, active):
-    """Click and cues for a song; the Live screen plays them (tracks.js)."""
+    """Backing music, click and cues for a song; the Live screen plays them (tracks.js)."""
     from flask import abort, jsonify, request, send_file
     from openlp.core.api.lib import login_required
 

@@ -117,7 +117,7 @@
         <button id="live-loop" class="chip small" type="button" title="Change how long each slide of this loop stays up" hidden>Loop</button>
         <button id="live-rec" class="chip small" type="button" title="Record when each slide changes (at rehearsal), so Auto can play the song by itself" hidden>● Rec</button>
         <button id="live-auto" class="chip small" type="button" title="Move the slides by themselves at the rehearsal timings (any click or key stops it)" hidden>▶ Auto</button>
-        <button id="live-tracks" class="chip small" type="button" title="Click and cues for the band’s in-ears" hidden>+ Click &amp; cues</button>
+        <button id="live-tracks" class="chip small" type="button" title="Backing music, click and cues for this song" hidden>+ Tracks</button>
         <button id="live-song-edit" class="chip small" type="button" title="Fix the words, sections or order of this song" hidden>Edit song</button>
         <button id="live-edit" class="chip small" type="button" title="Change the words, layout or look of this Bible passage" hidden>Edit slides</button>
         <span id="live-pos" class="muted right" aria-live="polite"></span>
@@ -165,8 +165,8 @@
         <label class="media-vol" title="Volume"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5L6 9H2v6h4l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
           <input id="media-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume"></label>
       </div>
-      <div id="track-bar" class="media-bar track-bar" role="group" aria-label="Click and cues" hidden>
-        <button id="track-play" class="media-btn play" type="button" title="Start the click and cues" aria-label="Start the click and cues">
+      <div id="track-bar" class="media-bar track-bar" role="group" aria-label="Worship track" hidden>
+        <button id="track-play" class="media-btn play" type="button" title="Play the track" aria-label="Play the track">
           <svg class="i-play" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
           <svg class="i-pause" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><rect x="5" y="5" width="14" height="14" fill="currentColor"/></svg>
         </button>
@@ -176,7 +176,7 @@
         <span id="track-length" class="media-time">0:00</span>
         <button id="track-follow" class="media-btn small labelled" type="button" aria-pressed="false">Slides follow</button>
         <button id="track-learn" class="media-btn small labelled" type="button">● Learn slides</button>
-        <label class="media-vol" title="Click volume"><span>Click</span><input id="track-volume" type="range" min="0" max="100" step="1" value="80" aria-label="Click volume"></label>
+        <label class="media-vol" title="Music volume"><span>Music</span><input id="track-volume" type="range" min="0" max="100" step="1" value="80" aria-label="Music volume"></label>
       </div>
       <div id="preview-wrap" class="preview-wrap" hidden>
         <span id="preview-strip-label" class="label muted"></span>
@@ -627,18 +627,18 @@
 
 <div id="tracks" class="find" role="dialog" aria-labelledby="tr-title" hidden>
   <div class="find-box editor-box">
-    <div class="cd-head"><h2 id="tr-title">Click and cues</h2><button id="tr-close" class="chip small" type="button">Close</button></div>
-    <p class="muted">Sound files for the band’s in-ears while they play this song (WAV, MP3, M4A, FLAC or OGG). Either one works alone.</p>
+    <div class="cd-head"><h2 id="tr-title">Tracks</h2><button id="tr-close" class="chip small" type="button">Close</button></div>
+    <p class="muted">Sound files that play along with this song (WAV, MP3, M4A, FLAC or OGG). Only the music is needed.</p>
     <table class="rs-table tr-table"><tbody id="tr-rows"></tbody></table>
     <p id="tr-status" class="muted" role="status"></p>
     <h3 class="h3">Sound from this computer</h3>
     <label class="tr-field">Play <select id="tr-route" aria-label="What this computer plays">
       <option value="">Choose…</option>
-      <option value="left">Click and cues on the left only (right stays silent)</option>
-      <option value="both">Click and cues on both sides (this output goes only to the band)</option>
+      <option value="music">Music only, on both sides (no click or cues)</option>
+      <option value="split">Click and cues on the left, music on the right</option>
     </select></label>
     <label id="tr-device-row" class="tr-field">Through <select id="tr-device" aria-label="Sound output"></select></label>
-    <p class="muted">This sound must reach the band’s ears only. If the same output also plays your videos, choose left only, and send the left cable to the band’s in-ears and the right cable to the speakers. Check it before the service, or the church will hear the click.</p>
+    <p class="muted">Left and right need a cable each to the sound desk: left to the band’s ears only, right to the speakers. Check it before the service, or the church will hear the click.</p>
   </div>
 </div>
 

@@ -451,8 +451,8 @@ def edit_done():
 
 
 def tracks_phase():
-    """A song's click and cues, with the slides following."""
-    for name, hz in (('cues', 440), ('click', 1000)):
+    """A song's backing music and click, with the slides following."""
+    for name, hz in (('music', 440), ('click', 1000)):
         subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', f'sine=frequency={hz}:duration=12',
                         '-ac', '2', str(work / f'{name}.wav')], check=True)
     (work / 'words.wav').write_text('not a sound')
