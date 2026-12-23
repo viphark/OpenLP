@@ -212,11 +212,26 @@ def run(a, b):
     # custom slides, a theme with new colours, a Bible look with a picture
     a.ask('custom-slides', {'title': 'Welcome visitors', 'slides': ['Welcome!', 'Coffee is outside']})
     a.ask('theme-edit', {'name': 'Navy Worship', 'fields': {'color': '#ffee00'}, 'new_name': 'Gold'})
+    # a theme with a video behind the words, and the words in the lower third
+    boundary, clip = 'theme-parts', b'\x1aE\xdf\xa3 not really a video' * 50
+    design = {'background': 'video', 'dim': 40, 'area': {'x': 5, 'y': 60, 'w': 90, 'h': 30},
+              'motion': {'colors': ['#112233', '#445566'], 'layers': [{'kind': 'glow'}]}}
+    parts = [('name', b'Moving'), ('new', b'1'), ('design', json.dumps(design).encode())]
+    form = b''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n'.encode() + v + b'\r\n'
+                    for k, v in parts)
+    form += (f'--{boundary}\r\nContent-Disposition: form-data; name="media"; filename="b.webm"\r\n\r\n'.encode()
+             + clip + f'\r\n--{boundary}--\r\n'.encode())
+    urllib.request.urlopen(urllib.request.Request(
+        f'http://127.0.0.1:{a.port}/api/sunday-prep/theme-design', form,
+        {'Content-Type': f'multipart/form-data; boundary={boundary}'}), timeout=60).read()
     a.ask('bible/look', {'look': {'color': '#112233', 'background': 'image', 'bg_image': str(picture)}})
     state = rounds(a, b)
     check('custom_slides', ('Welcome visitors',) in b.rows('custom', 'SELECT title FROM custom_slide'))
     themes = json.dumps(b.ask('themes'))
     check('theme', 'Gold' in themes, themes)
+    moving = b.ask('theme-design?name=Moving').get('theme') or {}
+    check('video_theme', moving.get('has_file') and moving['dim'] == 40 and moving['area']['y'] == 60
+          and moving['motion']['colors'] == ['#112233', '#445566'], moving)
     look = b.ask('bible/look')['look']
     check('bible_look', look['color'] == '#112233', look)
     there = Path(look.get('bg_image') or work / 'none')

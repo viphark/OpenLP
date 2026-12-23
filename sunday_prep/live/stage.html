@@ -642,45 +642,71 @@
   <div class="tp-head"><span class="label muted">Projector theme</span><span id="theme-level" class="muted"></span></div>
   <div id="theme-grid" class="theme-grid" role="listbox" aria-label="Themes"></div>
   <p id="theme-note" class="lp-hint muted"></p>
-  <div class="tp-actions"><button id="theme-edit" class="chip small" type="button">Edit this theme…</button><button id="theme-copy" class="chip small" type="button">New theme from this…</button></div>
+  <div class="tp-actions"><button id="theme-new" class="chip small strong" type="button">New theme…</button><button id="theme-ask" class="chip small" type="button">Design with Claude…</button><button id="theme-edit" class="chip small" type="button">Edit this theme…</button><button id="theme-copy" class="chip small" type="button">Copy this theme…</button></div>
 </div>
 
 <div id="theme-editor" class="find" role="dialog" aria-labelledby="te-title" hidden>
-  <div class="find-box editor-box">
+  <div class="find-box te-box">
     <div class="cd-head"><h2 id="te-title">Theme</h2><button id="te-close" class="chip small" type="button">Close</button></div>
-    <label id="te-newname-row" class="cs-label" hidden>Name of the new theme <input id="te-newname" autocomplete="off"></label>
-    <div id="te-preview" class="te-preview" aria-hidden="true"><div id="te-sample">WAY MAKER, MIRACLE WORKER<br>PROMISE KEEPER, LIGHT IN THE DARKNESS</div></div>
-    <div class="te-grid">
-      <fieldset><legend>Words</legend>
-        <label>Font <input id="te-font" list="te-fonts" autocomplete="off"></label>
-        <datalist id="te-fonts"><option value="Arial"><option value="Helvetica Neue"><option value="Montserrat"><option value="Open Sans"><option value="Roboto"><option value="Lato"><option value="Georgia"><option value="Khmer OS"><option value="Kantumruy Pro"><option value="Noto Sans Khmer"></datalist>
-        <label>Size <input id="te-size" type="number" min="8" max="200"></label>
-        <label>Colour <input id="te-color" type="color"></label>
-        <label>Line spacing <input id="te-line" type="number" min="-50" max="100"></label>
-        <label class="te-check"><input id="te-bold" type="checkbox"> Bold</label>
-        <label class="te-check"><input id="te-italics" type="checkbox"> Italic</label>
-        <label>Across <select id="te-align"><option value="0">Left</option><option value="2">Centre</option><option value="1">Right</option><option value="3">Justify</option></select></label>
-        <label>Up and down <select id="te-valign"><option value="0">Top</option><option value="1">Middle</option><option value="2">Bottom</option></select></label>
-      </fieldset>
-      <fieldset><legend>Outline and shadow</legend>
-        <label class="te-check"><input id="te-outline" type="checkbox"> Outline</label>
-        <label>Outline colour <input id="te-outline-color" type="color"></label>
-        <label>Outline size <input id="te-outline-size" type="number" min="0" max="20"></label>
-        <label class="te-check"><input id="te-shadow" type="checkbox"> Shadow</label>
-        <label>Shadow colour <input id="te-shadow-color" type="color"></label>
-        <label>Shadow size <input id="te-shadow-size" type="number" min="0" max="30"></label>
-      </fieldset>
-      <fieldset><legend>Background</legend>
-        <label>Background <select id="te-bg"><option value="solid">One colour</option><option value="gradient">Gradient</option><option value="image">Picture</option><option value="transparent">Transparent</option></select></label>
-        <label>Colour <input id="te-bg-color" type="color"></label>
-        <label>Gradient from <input id="te-g1" type="color"></label>
-        <label>Gradient to <input id="te-g2" type="color"></label>
-        <label>Footer size <input id="te-footer-size" type="number" min="6" max="80"></label>
-        <label>Footer colour <input id="te-footer-color" type="color"></label>
-      </fieldset>
+    <div class="te-cols">
+      <div class="te-left">
+        <div id="te-preview" class="te-preview" aria-hidden="true">
+          <canvas id="te-motion" width="960" height="540" hidden></canvas>
+          <video id="te-video" muted loop playsinline autoplay hidden></video>
+          <img id="te-image" alt="" hidden>
+          <div id="te-area"><div id="te-sample"></div></div>
+          <div id="te-foot">Amazing Grace · John Newton</div>
+        </div>
+        <p id="te-hint" class="te-hint" aria-live="polite" hidden></p>
+        <section class="te-claude" aria-label="Design with Claude">
+          <label for="te-ask">Design with Claude</label>
+          <textarea id="te-ask" rows="2" maxlength="1500" placeholder="Describe the look, e.g. a calm night sky with a soft blue glow, for slow songs"></textarea>
+          <div class="te-ask-row"><button id="te-ask-new" class="chip small strong" type="button">Show me three designs</button><button id="te-ask-change" class="chip small" type="button">Change this design</button><button id="te-ask-undo" class="chip small" type="button" hidden>Undo</button><span id="te-ask-status" class="muted" aria-live="polite"></span></div>
+          <div id="te-designs" class="te-designs" role="group" aria-label="Claude’s designs" hidden></div>
+          <p id="te-why" class="muted" hidden></p>
+        </section>
+      </div>
+      <div class="te-right">
+        <label id="te-newname-row" class="cs-label" hidden>Name of the new theme <input id="te-newname" autocomplete="off" maxlength="80"></label>
+        <fieldset><legend>Background</legend>
+          <label>Kind <select id="te-bg"><option value="motion">Moving background</option><option value="video">Video</option><option value="image">Picture</option><option value="solid">One colour</option><option value="gradient">Gradient</option><option value="transparent">Transparent</option></select></label>
+          <label data-bg="motion">Style <select id="te-style"></select></label>
+          <label data-bg="motion">Top colour <input id="te-m1" type="color"></label>
+          <label data-bg="motion">Bottom colour <input id="te-m2" type="color"></label>
+          <label data-bg="motion">Light colour <input id="te-m3" type="color"></label>
+          <label data-bg="motion">Movement <select id="te-pace"><option value="24">Very slow</option><option value="16">Slow</option><option value="10">Livelier</option></select></label>
+          <label data-bg="video">From Media <select id="te-library"></select></label>
+          <div data-bg="video image" class="te-file"><button id="te-choose" class="chip small" type="button">Choose a file…</button><span id="te-file-name" class="muted"></span><input id="te-file" type="file" hidden></div>
+          <label data-bg="motion video image">Darken <input id="te-dim" type="range" min="0" max="80" step="5"></label>
+          <label data-bg="solid">Colour <input id="te-bg-color" type="color"></label>
+          <label data-bg="gradient">From <input id="te-g1" type="color"></label>
+          <label data-bg="gradient">To <input id="te-g2" type="color"></label>
+          <label data-bg="gradient">Direction <select id="te-gdir"><option value="vertical">Top to bottom</option><option value="horizontal">Left to right</option><option value="leftTop">Corner to corner ↘</option><option value="leftBottom">Corner to corner ↗</option><option value="circular">From the middle</option></select></label>
+        </fieldset>
+        <fieldset><legend>Words</legend>
+          <label>English font <input id="te-font" list="te-fonts" autocomplete="off"></label>
+          <datalist id="te-fonts"></datalist>
+          <label>Khmer font <select id="te-khmer"></select></label>
+          <label>Size <input id="te-size" type="number" min="8" max="200"></label>
+          <label>Colour <input id="te-color" type="color"></label>
+          <label>Line spacing <input id="te-line" type="number" min="-50" max="100"></label>
+          <label>Letter spacing <input id="te-letter" type="number" min="-10" max="40"></label>
+          <div class="te-checks"><label class="te-check"><input id="te-bold" type="checkbox"> Bold</label><label class="te-check"><input id="te-italics" type="checkbox"> Italic</label><label class="te-check"><input id="te-fade" type="checkbox"> Fade between slides</label></div>
+        </fieldset>
+        <fieldset><legend>Where the words go</legend>
+          <label>Part of the screen <select id="te-place"></select></label>
+          <div id="te-place-own" class="te-place" hidden><label>From left % <input id="te-ax" type="number" min="0" max="80"></label><label>From top % <input id="te-ay" type="number" min="0" max="80"></label><label>Width % <input id="te-aw" type="number" min="20" max="100"></label><label>Height % <input id="te-ah" type="number" min="10" max="100"></label></div>
+          <label>Across <select id="te-align"><option value="0">Left</option><option value="2">Centre</option><option value="1">Right</option><option value="3">Justify</option></select></label>
+          <label>Up and down <select id="te-valign"><option value="0">Top</option><option value="1">Middle</option><option value="2">Bottom</option></select></label>
+        </fieldset>
+        <fieldset><legend>Outline, shadow and song credits</legend>
+          <div class="te-trio"><label class="te-check"><input id="te-outline" type="checkbox"> Outline</label><input id="te-outline-color" type="color" aria-label="Outline colour"><input id="te-outline-size" type="number" min="0" max="20" aria-label="Outline size"></div>
+          <div class="te-trio"><label class="te-check"><input id="te-shadow" type="checkbox"> Shadow</label><input id="te-shadow-color" type="color" aria-label="Shadow colour"><input id="te-shadow-size" type="number" min="0" max="30" aria-label="Shadow size"></div>
+          <div class="te-trio"><span>Song credits</span><input id="te-footer-color" type="color" aria-label="Song credits colour"><input id="te-footer-size" type="number" min="6" max="80" aria-label="Song credits size"></div>
+        </fieldset>
+      </div>
     </div>
-    <p id="te-status" class="muted" aria-live="polite"></p>
-    <div class="cd-actions"><button id="te-save" class="nav next cd-primary" type="button">Save theme</button></div>
+    <div class="cd-actions te-actions"><button id="te-delete" class="chip small" type="button" hidden>Delete this theme</button><p id="te-status" class="muted" aria-live="polite"></p><button id="te-save" class="nav next cd-primary" type="button">Save theme</button></div>
   </div>
 </div>
 
@@ -728,6 +754,8 @@
 <script src="i18n.js"></script>
 <script src="capability.js"></script>
 <script src="themes.js"></script>
+<script src="motion.js"></script>
+<script src="theme-designer.js"></script>
 <script src="bible-fit.js"></script>
 <script src="bible.js"></script>
 </body>

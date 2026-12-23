@@ -54,8 +54,23 @@
     }
   }
 
+  // A theme's moving background keeps playing from one item to the next while the theme is the same: OpenLP stops it
+  // and starts it again in between, which would show as a jump.
+  const KEEP_MS = 800;
+  let behind = null;    // the theme video on screen
+  let stoppedAt = 0;
+
   function syncVideo(v, serverNow) {
     if (LITE) v = null;
+    if (!v && behind) {
+      stoppedAt = stoppedAt || Date.now();
+      if (Date.now() - stoppedAt < KEEP_MS) return;
+    }
+    stoppedAt = 0;
+    if (v && v.background && behind === v.src) videoId = v.id;
+    behind = v && v.background ? v.src : null;
+    video.classList.toggle('behind', !!behind);
+    video.style.opacity = v && v.dim ? String(1 - v.dim / 100) : '';  // darker: the page underneath is black
     if (!v) {
       if (videoId !== null) {
         video.pause();
@@ -75,10 +90,11 @@
     video.loop = !!v.loop;
     video.muted = WATCH || !!v.background;
     video.volume = Math.max(0, Math.min(1, (v.volume == null ? 100 : v.volume) / 100));
-    if (v.playing) {
+    if (v.playing || v.background) {
       if (video.paused) video.play().catch((e) => console.warn('Projector: video', e));
       // Stay with OpenLP's (silent) player: it decides when the video ends, loops or is moved.
-      if (v.at && video.readyState >= 2) {
+      // (A theme's background just loops by itself.)
+      if (v.at && !v.background && video.readyState >= 2) {
         let expected = (v.position + Math.max(0, serverNow - v.at) * 1000) / 1000;
         // a looping video goes round by itself here and in OpenLP: compare positions within one time through
         if (v.loop && video.duration > 0) expected %= video.duration;

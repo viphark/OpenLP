@@ -691,6 +691,7 @@ LEVELS = {1: 'global', 2: 'service', 3: 'song'}
 def list_themes():
     """OpenLP's themes with their thumbnails, which one is in use, and the theme level (main thread)."""
     import base64
+    from . import theme_design
     r = _registry()
     manager, settings = r.get('theme_manager'), r.get('settings')
     level = LEVELS.get(int(settings.value('themes/theme level') or 1), 'global')
@@ -708,7 +709,7 @@ def list_themes():
                 thumbnail = 'data:image/png;base64,' + base64.b64encode(path.read_bytes()).decode()
         except OSError:
             pass
-        themes.append({'name': name, 'thumbnail': thumbnail})
+        themes.append(dict({'name': name, 'thumbnail': thumbnail}, **theme_design.flags(name)))
     live = r.get('live_controller').service_item
     own = getattr(live, 'theme', None) if live is not None and level == 'song' else None
     return {'level': level, 'current': current, 'global': global_theme, 'themes': themes,
@@ -2214,6 +2215,8 @@ def _blueprint():
     _band_routes(views, active)
     _recovery_routes(views, active)
     _control_routes(views, active)
+    from . import theme_design
+    theme_design.add_routes(views, active)
     return views
 
 

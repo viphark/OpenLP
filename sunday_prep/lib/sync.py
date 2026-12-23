@@ -628,7 +628,8 @@ class Themes(Shared):
         for own in ('theme_name', 'background_filename', 'background_source', 'version'):
             data.pop(own, None)
         for override, places in self.FITS_THE_SCREEN.items():
-            if not data.get(override):  # worked out by each computer for its own screen
+            # worked out by each computer for its own screen
+            if not data.get(override) or override == 'font_main_override' and data.get('allive_area'):
                 for place in places:
                     data.pop(place, None)
         content = {'name': key, 'theme': data, 'files': {}}
@@ -706,6 +707,8 @@ class Themes(Shared):
         def load():
             manager = _registry().get('theme_manager')
             manager.load_themes()
+            from . import theme_design
+            theme_design.refit()  # words that go in a part of the screen: that part of this computer's screen
             names = [k for k in keys if k in manager.get_theme_names()]
             if names:
                 manager.update_preview_images(names)
