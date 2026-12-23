@@ -2349,6 +2349,12 @@ def _band_routes(views, active):
         return answer(lambda data: on_main(lambda: band.save_chart(int(data.get('song_id', 0)),
                                                                    str(data.get('text', ''))[:50000])))
 
+    @views.route('/band/tempo', methods=['POST'])
+    @login_required
+    def band_tempo():
+        return answer(lambda data: on_main(lambda: band.set_tempo(int(data.get('song_id', 0)), data.get('bpm'),
+                                                                  str(data.get('time', '')))))
+
     @views.route('/band/practice', methods=['POST'])
     @login_required
     def band_practice():

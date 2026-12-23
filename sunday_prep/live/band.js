@@ -136,6 +136,8 @@
           el('span', { class: 'key', text: keyText }),
           el('button', { class: 'tool', type: 'button', 'aria-label': 'Up a semitone', title: 'Up a semitone', text: '+', onclick: () => setSteps(steps + 1) }),
           capoSelect,
+          el('button', { class: 'tool tempo', type: 'button', title: 'Click for this song', 'aria-label': 'Click for ' + song.title,
+            text: tempoOf(song) ? '♩ ' + tempoOf(song).bpm : '♩ Click', onclick: () => openClick(song) }),
           song.practice ? el('a', { class: 'tool', href: song.practice, target: '_blank', rel: 'noopener', text: '▶ Practice' }) : null,
           PACK ? null : el('button', { class: 'tool', type: 'button', text: 'Edit chart', onclick: () => openEditor(song) }))),
       el('p', { class: 'order', text: 'Order: ' + (song.order || []).map(shortTag).join(' ') }),
@@ -158,6 +160,7 @@
   function markLive() {
     document.querySelectorAll('.song.live, .section.live, .jump a.live').forEach((n) => n.classList.remove('live'));
     const { item, tag } = view.now;
+    followClick();
     if (!item) return;
     const card = document.getElementById('song-' + item);
     if (!card) return;
@@ -196,6 +199,173 @@
       const now = await getJson('/band/now');
       if (now.item !== view.now.item || now.tag !== view.now.tag) { view.now = now; markLive(); }
     } catch (e) { /* the next try will do */ }
+  }
+
+  // ----- the click ------------------------------------------------------------------------------------------------
+  // Made by this device, for whoever runs it into the band's in-ears. One bar is drawn as sound and looped, so it
+  // stays exactly in time however busy the page is, and nothing that happens on the Wi-Fi or the church computer
+  // can stop it. The tempo is kept with the song; a change here is this device's own until it is saved.
+  const BEATS = { '4/4': 4, '3/4': 3, '2/4': 2, '6/8': 6, '12/8': 12 };
+  const DEFAULT_TEMPO = { bpm: 72, time: '4/4' };
+  const click = { song: null, tempo: DEFAULT_TEMPO, ctx: null, gain: null, on: null, taps: [] };
+  const goodTempo = (t) => !!t && t.bpm >= 30 && t.bpm <= 300 && !!BEATS[t.time];
+  function tempoOf(song) {
+    let own = null;
+    try { own = JSON.parse(store.get('band.b.' + song.id)); } catch (e) { /* none */ }
+    return goodTempo(own) ? own : goodTempo(song.tempo) ? song.tempo : null;
+  }
+  const accent = (time, beat) => (beat === 0 ? 2 : time.endsWith('/8') && beat % 3 === 0 ? 1 : 0);  // 6/8: ONE two three FOUR five six
+
+  function barOfClicks(context, { bpm, time }) {
+    const rate = context.sampleRate;
+    const beats = BEATS[time];
+    const buffer = context.createBuffer(1, Math.round(beats * 60 / bpm * rate), rate);
+    const data = buffer.getChannelData(0);
+    for (let beat = 0; beat < beats; beat += 1) {
+      const from = Math.round(beat * 60 / bpm * rate);
+      const strong = accent(time, beat);
+      const hz = [1000, 1250, 1600][strong];
+      for (let i = 0; i < rate * 0.04 && from + i < data.length; i += 1) {
+        data[from + i] = [0.6, 0.75, 1][strong] * Math.sin(2 * Math.PI * hz * i / rate) * Math.exp(-i / (rate * 0.008));
+      }
+    }
+    return buffer;
+  }
+  const level = () => Math.pow(num('band.clickvol', 70) / 100, 2);
+  async function startClick() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!click.ctx) {
+      click.ctx = new Context();
+      click.gain = click.ctx.createGain();
+      click.gain.connect(click.ctx.destination);
+    }
+    click.gain.gain.value = level();
+    try { await click.ctx.resume(); } catch (e) { clickNote('This device couldn’t play the click.'); return; }
+    playFrom(click.ctx.currentTime + 0.05);
+  }
+  function playFrom(at) {
+    if (click.on) click.on.source.stop(at);
+    const source = click.ctx.createBufferSource();
+    source.buffer = barOfClicks(click.ctx, click.tempo);
+    source.loop = true;
+    source.connect(click.gain);
+    source.start(at);
+    const before = click.on && at > click.ctx.currentTime + 0.06 ? click.on : null;  // still sounding until then
+    if (before) before.before = null;
+    click.on = { source, at, bar: source.buffer.duration, beats: BEATS[click.tempo.time], before };
+    paintClick();
+  }
+  function stopClick() {
+    if (!click.on) return;
+    [click.on, click.on.before].forEach((c) => { if (c) c.source.stop(); });
+    click.on = null;
+    paintClick();
+    followClick();  // the screen may be on the next song by now
+  }
+  function setTempo(change) {
+    const next = Object.assign({}, click.tempo, change);
+    next.bpm = Math.max(30, Math.min(300, Math.round(next.bpm)));
+    click.tempo = next;
+    const song = click.song;
+    if (song) {
+      const saved = song.tempo && song.tempo.bpm === next.bpm && song.tempo.time === next.time;
+      store.set('band.b.' + song.id, saved ? '' : JSON.stringify(next));
+      paintTempo(song);
+    }
+    if (click.on) {  // the new tempo comes in on the next beat 1
+      const now = click.ctx.currentTime;
+      const { at, bar, before } = click.on;
+      if (now < at && before) {  // changed again before the last change was heard
+        const playing = before;
+        click.on.source.stop();
+        click.on = playing;
+        playFrom(at);
+      } else playFrom(now < at ? at : at + Math.ceil((now + 0.02 - at) / bar) * bar);
+    }
+    clickNote('');
+    paintClick();
+  }
+  function tap() {
+    const now = performance.now();
+    if (click.taps.length && now - click.taps[click.taps.length - 1] > 2200) click.taps = [];
+    click.taps.push(now);
+    click.taps = click.taps.slice(-9);
+    const n = click.taps.length;
+    if (n >= 4) setTempo({ bpm: 60000 * (n - 1) / (now - click.taps[0]) });
+    else clickNote('Keep tapping…');
+  }
+  const clickNote = (text) => { $('click-note').textContent = text; };
+  function paintTempo(song) {
+    const button = document.querySelector('#song-' + CSS.escape(song.item) + ' .tempo');
+    const tempo = tempoOf(song);
+    if (button) button.textContent = tempo ? '♩ ' + tempo.bpm : '♩ Click';
+  }
+  function paintClick() {
+    const { song, tempo, on } = click;
+    $('click-title').textContent = song ? song.title : 'No song picked';
+    $('click-play').textContent = on ? '■ Stop' : '▶ Start';
+    $('click-play').classList.toggle('on', !!on);
+    $('click-one').disabled = !on;
+    if (document.activeElement !== $('click-bpm')) $('click-bpm').value = tempo.bpm;
+    $('click-time').value = tempo.time;
+    if ($('click-beats').childElementCount !== BEATS[tempo.time]) $('click-beats').replaceChildren(...Array.from({ length: BEATS[tempo.time] }, () => el('i')));
+    const saved = song && song.tempo && song.tempo.bpm === tempo.bpm && song.tempo.time === tempo.time;
+    $('click-save').disabled = !song || !!saved;
+    $('click-save').textContent = saved ? 'Saved' : 'Save tempo';
+  }
+  function pickSong(song) {
+    if (click.on && click.song && song.id !== click.song.id) stopClick();
+    click.song = song;
+    click.taps = [];
+    click.tempo = tempoOf(song) || DEFAULT_TEMPO;
+    clickNote(tempoOf(song) ? '' : 'No tempo saved for this song yet: type it, or tap along.');
+    paintClick();
+  }
+  function showClick(shown) {
+    $('click-bar').hidden = !shown;
+    document.body.classList.toggle('with-click', shown);
+    $('click-toggle').setAttribute('aria-pressed', String(shown));
+    store.set('band.click', shown ? 'on' : 'off');
+    if (!shown) { stopClick(); return; }
+    if (!click.song) followClick();
+    if (!click.song) { const first = view.items.find((i) => i.kind === 'song'); if (first) pickSong(first); }
+    paintClick();
+  }
+  function openClick(song) { showClick(true); if (!click.song || click.song.item !== song.item) pickSong(song); }
+  // a new song on the screen is made ready, but never while a click is playing: the musician decides when it stops
+  function followClick() {
+    if ($('click-bar').hidden) return;
+    if (click.song) {  // the set was read again: use the newest copy of the song
+      const fresh = view.items.find((i) => i.kind === 'song' && i.item === click.song.item);
+      if (fresh && fresh !== click.song) { click.song = fresh; if (!click.on) click.tempo = tempoOf(fresh) || click.tempo; paintClick(); }
+    }
+    const live = view.items.find((i) => i.kind === 'song' && i.item === view.now.item);
+    if (live && !click.on && click.liveItem !== live.item) { click.liveItem = live.item; pickSong(live); }
+  }
+  async function saveTempo() {
+    const { song, tempo } = click;
+    if (!song) return;
+    $('click-save').disabled = true;
+    try {
+      const got = await send('/band/tempo', { song_id: song.id, bpm: tempo.bpm, time: tempo.time });
+      view.items.forEach((i) => { if (i.kind === 'song' && i.id === song.id) i.tempo = got.tempo; });
+      store.set('band.b.' + song.id, '');
+      setKey = '';
+      clickNote('Saved with the song.');
+    } catch (e) {
+      clickNote(e.signIn ? 'Kept on this device only. To save it for everyone, sign in once: Edit chart, then Save chart.' : 'Kept on this device only. ' + e.message);
+    }
+    paintClick();
+  }
+  function lights() {
+    const { on, ctx } = click;
+    let beat = -1;
+    if (on) {
+      const sounding = ctx.currentTime < on.at && on.before ? on.before : on;
+      const since = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - sounding.at;
+      if (since >= 0) beat = Math.floor((since % sounding.bar) / sounding.bar * sounding.beats);
+    }
+    Array.from($('click-beats').children).forEach((dot, i) => dot.classList.toggle('on', i === beat));
   }
 
   // ----- the chart editor (church Wi-Fi only) -------------------------------------------------------------------
@@ -305,6 +475,24 @@
   $('chords-toggle').addEventListener('click', () => { store.set('band.chords', store.get('band.chords') === 'off' ? 'on' : 'off'); applyLook(); });
   $('theme-toggle').addEventListener('click', () => { store.set('band.theme', store.get('band.theme') === 'light' ? 'dark' : 'light'); applyLook(); });
   $('follow-toggle').addEventListener('click', () => { view.follow = !view.follow; store.set('band.follow', view.follow ? 'on' : 'off'); applyLook(); if (view.follow) { view.lastPlace = null; markLive(); } });
+  $('click-toggle').addEventListener('click', () => showClick($('click-bar').hidden));
+  $('click-play').addEventListener('click', (e) => { e.currentTarget.blur(); if (click.on) stopClick(); else startClick(); });
+  $('click-one').addEventListener('click', (e) => { e.currentTarget.blur(); if (click.on) startClick(); });
+  $('click-down').addEventListener('click', () => setTempo({ bpm: click.tempo.bpm - 1 }));
+  $('click-up').addEventListener('click', () => setTempo({ bpm: click.tempo.bpm + 1 }));
+  $('click-tap').addEventListener('pointerdown', tap);
+  $('click-tap').addEventListener('keydown', (e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tap(); } });
+  $('click-bpm').addEventListener('change', (e) => { if (+e.target.value) setTempo({ bpm: +e.target.value }); e.target.value = click.tempo.bpm; });
+  $('click-time').addEventListener('change', (e) => { setTempo({ time: e.target.value }); e.target.blur(); });
+  $('click-volume').value = num('band.clickvol', 70);
+  $('click-volume').addEventListener('input', (e) => { store.set('band.clickvol', e.target.value); if (click.gain) click.gain.gain.setTargetAtTime(level(), click.ctx.currentTime, 0.02); });
+  $('click-save').addEventListener('click', saveTempo);
+  document.addEventListener('keydown', (e) => {  // Space: start and stop, for a laptop on a stand
+    if (e.key !== ' ' || e.repeat || $('click-bar').hidden || !$('editor').hidden || (e.target.closest && e.target.closest('button, a, input, select, textarea'))) return;
+    e.preventDefault();
+    if (click.on) stopClick(); else startClick();
+  });
+  setInterval(() => { if (!$('click-bar').hidden) lights(); }, 40);
   $('print').addEventListener('click', () => window.print());
   $('ed-close').addEventListener('click', closeEditor);
   $('ed-save').addEventListener('click', save);
@@ -313,14 +501,15 @@
   $('editor').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEditor(); });
   applyLook();
 
-  window.Band = { transpose, keyAfter, segments, chartText };
+  window.Band = { transpose, keyAfter, segments, chartText, barOfClicks, click };
   if (PACK) {
     document.body.classList.add('packed');
     $('when').textContent = 'Band pack · ' + PACK.when;
     view.items = PACK.items || [];
     draw();
+    if (store.get('band.click') === 'on') showClick(true);
   } else {
-    loadSet();
+    loadSet().then(() => { if (store.get('band.click') === 'on') showClick(true); });
     setInterval(loadSet, 20000);
     setInterval(pollNow, 1500);
   }

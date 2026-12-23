@@ -257,6 +257,19 @@ Presentations plugin must be Active (Settings → Manage Plugins).
 Copy the message with the lyrics → **Tools → Sunday Prep → Add song from text…** → paste → check the right-hand
 side → **Add to library**.
 
+## A click for the band (from a musician's own laptop)
+
+The lyrics operator does nothing here. The musician who runs the click (drummer or keys):
+
+1. On the church Wi-Fi, open the **Band** page (the **Band** button on the Live screen shows the address) and press **Click**.
+2. Plug the laptop's sound into **the band's in-ears only**, never the speakers.
+3. Press **♩** next to a song. Type its tempo, or press **Tap** in time with the song, and choose 4/4, 3/4, 6/8 and so on (in 6/8
+   and 12/8 the number counts the eighth notes). **Save tempo** keeps it with the song for every Sunday.
+4. **Start** and **Stop**, or the **space bar**. **Beat 1** starts the bar again if the band and the click have drifted apart.
+
+The next song on the screen is made ready by itself, but a click that is playing carries on until the musician stops it. It keeps
+going if the Wi-Fi drops. On a phone, keep the screen on and the silent switch off. **Download for home** has the click too.
+
 ## Making songs follow the band
 
 In ALLive, right-click a song → **Edit song…** (or **+ New** in Libraries). The slides show on the right as you type.

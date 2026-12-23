@@ -70,6 +70,26 @@ button, a.tool { font: inherit; }
 .ed-status { margin: 0; font-size: 13px; min-height: 18px; }
 .ed-status.bad { color: var(--live); }
 .ed-actions { display: flex; justify-content: flex-end; }
+/* the click */
+.click-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--panel); border-top: 1px solid var(--border); padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.with-click .set { padding-bottom: 230px; }
+.click-play { min-width: 112px; min-height: 52px; font-size: 17px; }
+.click-play.on { background: var(--live); border-color: var(--live); }
+.click-song { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.click-song strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.click-beats { display: flex; gap: 6px; }
+.click-beats i { width: 12px; height: 12px; border-radius: 50%; background: var(--border); }
+.click-beats i.on { background: var(--accent); }
+.click-beats i.on:first-child { background: var(--live); }
+.click-tempo { display: flex; align-items: center; gap: 6px; }
+.click-tempo label { display: flex; align-items: center; gap: 5px; font-size: 13px; }
+.click-bar input[type="number"] { width: 66px; min-height: 44px; font-size: 20px; font-weight: 700; text-align: center; }
+.click-bar input[type="number"], .click-bar select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; }
+.click-bar select { min-height: 44px; padding: 0 6px; font-size: 15px; }
+.click-bar .tool { min-height: 44px; }
+.click-volume { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.click-volume input { width: 100px; accent-color: var(--accent); }
+.click-note { flex: 1 1 100%; margin: 0; font-size: 12px; }
 @media (max-width: 720px) {
   .ed-cols { grid-template-columns: minmax(0, 1fr); }
   #ed-text, .ed-preview { min-height: 34vh; }
@@ -78,7 +98,7 @@ button, a.tool { font: inherit; }
 }
 @media print {
   :root { --bg: #FFF; --panel: #FFF; --text: #000; --muted: #444; --chord: #000; --border: #CCC; }
-  .bar, .song-tools button, .song-tools select, .song-tools a, .divider { display: none !important; }
+  .bar, .click-bar, .song-tools button, .song-tools select, .song-tools a, .divider { display: none !important; }
   .song { border: none; padding: 0; page-break-after: always; }
   .section.live, .song.live { border-color: transparent; }
 }

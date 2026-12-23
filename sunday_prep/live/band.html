@@ -20,6 +20,7 @@
     <button id="theme-toggle" class="tool" type="button" title="Light or dark">Light</button>
     <button id="follow-toggle" class="tool live-only" type="button" aria-pressed="true" title="Jump to the song and section on the screen">Follow live</button>
     <a id="pack-link" class="tool live-only" href="/api/sunday-prep/band/pack" title="One file with this Sunday's songs, for practising at home (works offline)">Download for home</a>
+    <button id="click-toggle" class="tool" type="button" aria-pressed="false" title="A click for the band’s in-ears, played by this device">Click</button>
     <button id="print" class="tool" type="button" title="Print the charts (one song per page)">Print</button>
   </div>
   <nav id="jump" class="jump" aria-label="Songs in this service"></nav>
@@ -28,6 +29,22 @@
 <main id="set" class="set" aria-live="polite">
   <p class="muted empty">Loading the set…</p>
 </main>
+
+<section id="click-bar" class="click-bar" aria-label="Click" hidden>
+  <button id="click-play" class="tool primary click-play" type="button">▶ Start</button>
+  <div class="click-song"><strong id="click-title"></strong><span id="click-beats" class="click-beats" aria-hidden="true"></span></div>
+  <div class="click-tempo">
+    <button id="click-down" class="tool" type="button" aria-label="Slower">−</button>
+    <label><input id="click-bpm" type="number" min="30" max="300" step="1" inputmode="numeric" aria-label="Clicks per minute"><span class="muted">bpm</span></label>
+    <button id="click-up" class="tool" type="button" aria-label="Faster">+</button>
+    <button id="click-tap" class="tool" type="button" title="Tap in time with the song to find its tempo">Tap</button>
+    <select id="click-time" aria-label="Time signature"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>12/8</option></select>
+  </div>
+  <button id="click-one" class="tool" type="button" title="Start the bar again from beat 1, now" disabled>Beat 1</button>
+  <label class="click-volume muted">Volume <input id="click-volume" type="range" min="0" max="100" value="70" aria-label="Click volume"></label>
+  <button id="click-save" class="tool live-only" type="button" title="Keep this tempo with the song, for everyone">Save tempo</button>
+  <p id="click-note" class="click-note muted" role="status"></p>
+</section>
 
 <div id="editor" class="editor" role="dialog" aria-labelledby="ed-title" hidden>
   <div class="ed-box">
