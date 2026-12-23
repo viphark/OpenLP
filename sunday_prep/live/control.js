@@ -1,5 +1,5 @@
 /*
- * Full control from the Live screen: service files (save, save as, new, open), the song editor, quick custom slides
+ * Full control from the Live screen: service files (save, save as, new, open), quick custom slides
  * and on-screen messages. Nothing here needs OpenLP's own window.
  */
 (() => {
@@ -34,12 +34,20 @@
     return fileState;
   }
 
-  async function save(asName) {
+  // true once the service is really saved: "Save, then open…" goes on only then
+  async function save(asName, replace) {
     try {
-      const done = await send('service-file/save', asName ? { name: asName } : {});
+      const done = await send('service-file/save', asName ? { name: asName, replace: !!replace } : {});
+      if (done.exists) {
+        AL.showMenu($('service-chip'), [{ heading: 'There is already a service called ' + done.exists.replace(/\.oszl?$/i, '') },
+          { label: 'Use another name…', action: () => setTimeout(saveAs) },
+          { label: 'Replace it', action: () => save(asName, true) }]);
+        return false;
+      }
       AL.toast('Saved: ' + done.saved);
       loadFileState();
-    } catch (e) { AL.toast(errorText(e, 'Couldn’t save the service.')); }
+      return true;
+    } catch (e) { AL.toast(errorText(e, 'Couldn’t save the service.')); return false; }
   }
   function saveAs() {
     AL.askText($('service-chip'), { label: 'Save the service as', value: (fileState.file || 'Service').replace(/\.oszl?$/i, ''), okText: 'Save' }, (name) => save(name));
@@ -48,19 +56,25 @@
   function whenSaved(what, run) {
     if (!fileState.modified) { run(false); return; }
     AL.showMenu($('service-chip'), [{ heading: 'This service has changes that aren’t saved' },
-      { label: 'Save, then ' + what, action: async () => { await save(); run(false); } },
+      { label: 'Save, then ' + what, action: async () => { if (await save()) run(false); } },
       { label: 'Don’t keep the changes', action: () => run(true) }]);
   }
   async function newService() {
     whenSaved('start a new service', async (discard) => {
-      try { await send('service-file/new', { discard }); AL.toast('New, empty service'); AL.refreshService(); loadFileState(); } catch (e) { AL.toast(errorText(e, 'Couldn’t start a new service.')); }
+      try {
+        const done = await send('service-file/new', { discard });
+        AL.toast(done.result === 'unsaved' ? 'The service has changes that aren’t saved yet, so it stays open' : 'New, empty service');
+        AL.refreshService();
+        loadFileState();
+      } catch (e) { AL.toast(errorText(e, 'Couldn’t start a new service.')); }
     });
   }
   async function openService(item) {
     whenSaved('open “' + item.name + '”', async (discard) => {
       try {
-        const done = await send('service-file/open', { index: Number(item.id), discard });
-        AL.toast(done.result === 'opened' ? 'Opened ' + item.name : 'Couldn’t open ' + item.name);
+        const done = await send('service-file/open', { id: item.id, discard });
+        AL.toast(done.result === 'opened' ? 'Opened ' + item.name
+          : done.result === 'unsaved' ? 'The service has changes that aren’t saved yet, so it stays open' : 'Couldn’t open ' + item.name);
         AL.refreshService();
         loadFileState();
       } catch (e) { AL.toast(errorText(e, 'Couldn’t open the service.')); }
@@ -86,111 +100,81 @@
   setInterval(loadFileState, 8000);
   loadFileState();
 
-  // ----- song editor --------------------------------------------------------------------------------------------
-  const TYPES = [['v', 'Verse'], ['c', 'Chorus'], ['p', 'Pre-Chorus'], ['b', 'Bridge'], ['i', 'Intro'], ['e', 'Ending'], ['o', 'Other']];
-  const editing = { id: null };
-  const tagOf = (row) => row.querySelector('select').value + (row.querySelector('input').value || '1');
-  function sectionRow(tag, text) {
-    const select = el('select', { 'aria-label': 'Section' }, ...TYPES.map(([v, name]) => el('option', { value: v, text: name })));
-    select.value = (tag || 'v1')[0];
-    const number = el('input', { type: 'number', min: '1', max: '20', value: (tag || 'v1').slice(1) || '1', 'aria-label': 'Number', class: 'se-num' });
-    const area = el('textarea', { rows: '4', 'aria-label': 'Words', spellcheck: 'true' });
-    area.value = text || '';
-    const split = el('button', { class: 'link-btn small', type: 'button', text: 'Split slide here', title: 'Put a slide break where the cursor is' });
-    split.addEventListener('click', () => {
-      const at = area.selectionStart || area.value.length;
-      area.value = area.value.slice(0, at).replace(/\n*$/, '') + '\n[---]\n' + area.value.slice(at).replace(/^\n*/, '');
-      area.focus();
-    });
-    const remove = el('button', { class: 'link-btn small', type: 'button', text: 'Remove', 'aria-label': 'Remove this section' });
-    const row = el('div', { class: 'se-section' }, el('div', { class: 'se-section-head' }, select, number, split, remove), area);
-    remove.addEventListener('click', () => { row.remove(); orderChips(); });
-    [select, number].forEach((x) => x.addEventListener('change', orderChips));
-    return row;
-  }
-  function orderChips() {
-    const tags = [...$('se-sections').children].map(tagOf);
-    $('se-order-chips').replaceChildren(...tags.map((t) => {
-      const b = el('button', { class: 'chip small', type: 'button', text: '+ ' + t.toUpperCase(), title: 'Add ' + t.toUpperCase() + ' to the order' });
-      b.addEventListener('click', () => { $('se-order').value = ($('se-order').value.trim() + ' ' + t).trim(); });
-      return b;
-    }), el('button', { class: 'link-btn small', type: 'button', text: 'Clear the order', onclick: () => { $('se-order').value = ''; } }));
-  }
-  async function editSong(id) {
-    editing.id = id || null;
-    $('se-status').textContent = id ? 'Loading…' : '';
-    $('se-title').textContent = id ? 'Edit song' : 'New song';
-    let song = { title: '', alternate: '', authors: [], ccli: '', copyright: '', order: '', sections: [{ tag: 'v1', text: '' }, { tag: 'c1', text: '' }] };
-    $('song-editor').hidden = false;
-    if (id) {
-      try { song = await AL.api('/api/sunday-prep/song-edit/' + id); } catch (e) { $('se-status').textContent = 'Couldn’t load the song.'; return; }
-    }
-    $('se-name').value = song.title;
-    $('se-alt').value = song.alternate;
-    $('se-authors').value = (song.authors || []).join(', ');
-    $('se-ccli').value = song.ccli;
-    $('se-copy').value = song.copyright;
-    $('se-order').value = song.order;
-    $('se-sections').replaceChildren(...song.sections.map((s) => sectionRow(s.tag, s.text)));
-    orderChips();
-    $('se-status').textContent = '';
-    $('se-name').focus();
-  }
-  function nextFreeTag(letter) {
-    const used = new Set([...$('se-sections').children].map(tagOf));
-    let n = 1;
-    while (used.has(letter + n)) n += 1;
-    return letter + n;
-  }
-  async function saveSong() {
-    const body = {
-      id: editing.id, title: $('se-name').value, alternate: $('se-alt').value, ccli: $('se-ccli').value, copyright: $('se-copy').value,
-      authors: $('se-authors').value.split(',').map((a) => a.trim()).filter(Boolean), order: $('se-order').value,
-      sections: [...$('se-sections').children].map((row) => ({ tag: tagOf(row), text: row.querySelector('textarea').value })),
+  // ----- leaving a window with changes in it: ask first ------------------------------------------------------------
+  // guard(dialog, { changed(), save(), close() }) -> leave(): closes, or asks when something would be lost
+  function guard(dialog, how) {
+    const leave = () => {
+      dialog.querySelectorAll('.leave-bar').forEach((n) => n.remove());
+      if (!how.changed()) { how.close(); return; }
+      const keep = el('button', { class: 'chip', type: 'button', text: 'Keep editing', onclick: () => bar.remove() });
+      const bar = el('div', { class: 'leave-bar', role: 'alertdialog', 'aria-label': 'Changes not saved' }, el('span', { text: 'Your changes aren’t saved yet.' }),
+        el('button', { class: 'link-btn small', type: 'button', text: 'Close without saving', onclick: () => { bar.remove(); how.close(); } }), keep,
+        el('button', { class: 'nav next cd-primary', type: 'button', text: 'Save', onclick: () => { bar.remove(); how.save(); } }));
+      (dialog.querySelector('.find-box') || dialog).append(bar);
+      bar.scrollIntoView({ block: 'nearest' });
+      keep.focus();
     };
-    $('se-status').textContent = 'Saving…';
-    try {
-      const saved = await send('song-edit', body);
-      AL.toast('Saved “' + saved.title + '”' + (editing.id ? '. The service and screen use the new words.' : ' to the song library.'));
-      $('song-editor').hidden = true;
-      if (AL.reloadSongs) AL.reloadSongs();
-      if (AL.reloadLive) AL.reloadLive();
-    } catch (e) { $('se-status').textContent = errorText(e, 'Couldn’t save the song.'); }
+    dialog.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !$('menu').hidden) return;
+      e.stopPropagation();
+      const bar = dialog.querySelector('.leave-bar');
+      if (bar) bar.remove(); else leave();
+    });
+    window.addEventListener('beforeunload', (e) => { if (!dialog.hidden && how.changed()) e.preventDefault(); });
+    return leave;
   }
-  $('se-add').addEventListener('click', () => {
-    const row = sectionRow(nextFreeTag('v'), '');
-    $('se-sections').append(row);
-    orderChips();
-    row.querySelector('textarea').focus();
-  });
-  $('se-save').addEventListener('click', saveSong);
-  $('se-close').addEventListener('click', () => { $('song-editor').hidden = true; });
-  $('song-editor').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $('song-editor').hidden = true; } });
 
-  // ----- quick custom slides and messages --------------------------------------------------------------------------
-  function openCustom() {
-    $('cs-name').value = '';
-    $('cs-text').value = '';
+  // ----- quick custom slides, and changing the ones already made ---------------------------------------------------
+  const custom = { id: null, was: '', where: 'next' };
+  const customNow = () => JSON.stringify([$('cs-name').value, $('cs-text').value, $('cs-theme').value]);
+  function fillCustom(data) {
+    // a blank line starts a slide; slides with a blank line of their own are kept apart by a line of ---
+    const apart = data.slides.some((s) => /\n\s*\n/.test(s)) ? '\n---\n' : '\n\n';
+    $('cs-name').value = data.title;
+    $('cs-text').value = data.slides.join(apart);
+    $('cs-theme').replaceChildren(el('option', { value: '', text: 'Same as the rest' }), ...(data.themes || []).map((t) => el('option', { value: t, text: t, selected: t === data.theme })));
     $('cs-status').textContent = '';
+    $('cs-title').textContent = custom.id ? 'Edit slides' : 'Quick slide';
+    $('cs-end').hidden = !!custom.id;
+    custom.where = AL.placeNext ? AL.placeNext() : { where: 'next', words: 'after the live item' };
+    $('cs-next').textContent = custom.id ? 'Save' : 'Add ' + custom.where.words;
+    custom.was = customNow();
     $('custom-dialog').hidden = false;
     $('cs-text').focus();
   }
-  async function addCustom(where) {
-    const slides = $('cs-text').value.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
-    if (!slides.length) { $('cs-status').textContent = 'Type the words for the slide.'; return; }
-    $('cs-status').textContent = 'Adding…';
+  async function openCustom() {
+    custom.id = null;
+    fillCustom({ title: '', slides: [], theme: '' });
     try {
-      const done = await send('custom-slides', { title: $('cs-name').value, slides, where });
-      AL.toast('Added “' + done.title + '” to the service');
-      $('custom-dialog').hidden = true;
-      AL.refreshService();
-    } catch (e) { $('cs-status').textContent = errorText(e, 'Couldn’t add the slide.'); }
+      const themes = (await AL.api('/api/sunday-prep/song-edit/themes')).themes;
+      if (custom.id || $('custom-dialog').hidden) return;
+      $('cs-theme').append(...themes.map((t) => el('option', { value: t, text: t })));
+    } catch (e) { /* only the usual theme then */ }
   }
+  async function editCustom(id) {
+    try {
+      const data = await AL.api('/api/sunday-prep/custom-slides/' + id);
+      custom.id = id;
+      fillCustom(data);
+    } catch (e) { AL.toast(e.reason ? 'Couldn’t open it: ' + e.reason : 'Couldn’t open those slides'); }
+  }
+  async function addCustom(where) {
+    const text = $('cs-text').value;
+    const slides = text.split(/^[ \t]*---+[ \t]*$/m.test(text) ? /^[ \t]*---+[ \t]*$/m : /\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+    if (!slides.length) { $('cs-status').textContent = 'Type the words for the slide.'; return; }
+    $('cs-status').textContent = custom.id ? 'Saving…' : 'Adding…';
+    try {
+      const done = await send('custom-slides', Object.assign({ title: $('cs-name').value, slides, theme: $('cs-theme').value }, custom.id ? { id: custom.id } : { where }));
+      AL.toast(custom.id ? 'Saved “' + done.title + '”. The service uses the new words.' : 'Added “' + done.title + '” to the service');
+      $('custom-dialog').hidden = true;
+      if (AL.reloadLive) AL.reloadLive(); else AL.refreshService();
+    } catch (e) { $('cs-status').textContent = errorText(e, custom.id ? 'Couldn’t save the slides.' : 'Couldn’t add the slide.'); }
+  }
+  const leaveCustom = guard($('custom-dialog'), { changed: () => customNow() !== custom.was, save: () => addCustom(custom.where.where), close: () => { $('custom-dialog').hidden = true; } });
   $('custom-open').addEventListener('click', openCustom);
-  $('cs-next').addEventListener('click', () => addCustom('next'));
+  $('cs-next').addEventListener('click', () => addCustom(custom.where.where));
   $('cs-end').addEventListener('click', () => addCustom('end'));
-  $('cs-close').addEventListener('click', () => { $('custom-dialog').hidden = true; });
-  $('custom-dialog').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $('custom-dialog').hidden = true; } });
+  $('cs-close').addEventListener('click', leaveCustom);
 
   $('message-open').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -210,5 +194,5 @@
     ]);
   });
 
-  AL.control = { fileMenuItems, editSong, save, loadFileState, fileName: () => fileState.file };
+  AL.control = { fileMenuItems, editCustom, guard, send, errorText, save, loadFileState, fileName: () => fileState.file };
 })();

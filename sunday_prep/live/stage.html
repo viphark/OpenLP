@@ -28,13 +28,15 @@
         <button id="settings-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings: Sunday Prep options, projector screen, Claude"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button>
         <button id="layout-open" class="layout-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Layout" title="Layout: light or dark, panel sizes, show or hide panels"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16M15 4v16"></path></svg></button>
       </div>
-      <h2 class="panel-title" title="Drag an item to move it · × removes it · click to show it">Service flow</h2>
+      <h2 class="panel-title" title="Drag an item or a heading to move it · right-click (or ⋯) for everything else · Ctrl or ⌘ click picks several">Service flow</h2>
       <div class="service-chips">
         <button id="service-chip" class="chip menu-chip" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch service">Service</button>
         <button id="start-chip" class="chip" type="button" title="Service start time (click to change)">--:--</button>
         <button id="sections-chip" class="chip" type="button" title="Name, time and arrange the sections of this service">Sections</button>
+        <button id="sync-chip" class="chip sync-chip" type="button" hidden></button>
       </div>
       <div id="flow" class="flow" role="list"></div>
+      <div id="flow-bar" class="flow-bar" role="toolbar" aria-label="Change the service flow"></div>
     </section>
     <div class="gutter row" data-drag="flow" role="separator" aria-orientation="horizontal" aria-label="Drag to resize Service flow and Libraries" title="Drag to resize"></div>
 
@@ -245,22 +247,25 @@
     <div class="bible-head">
       <div class="bible-search">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-        <input id="bible-search" type="text" placeholder="Book or reference, e.g. John 3:16" aria-label="Find a book or reference" autocomplete="off">
+        <input id="bible-search" type="text" placeholder="Book, reference or words: John 3:16-18; Rom 8:28, or “living water”" aria-label="Find a book, a reference or words" autocomplete="off">
       </div>
       <label class="bible-version"><span class="sr-only">Version</span><select id="bible-version" aria-label="Bible version"></select></label>
       <button id="bible-close" class="icon-btn" type="button" aria-label="Close the Bible" title="Close (esc)">✕</button>
     </div>
     <nav id="bible-crumb" class="crumb bible-crumb" aria-label="Where you are"></nav>
     <div id="bible-body" class="bible-body"></div>
+    <div id="bible-replacing" class="bible-replacing" hidden><span>Choosing other verses or another version for <b id="bible-replacing-what"></b>. Its slides are made again from the Bible.</span><button id="bible-replacing-stop" class="link-btn small" type="button">Leave it as it is</button></div>
     <div id="bible-foot" class="bible-foot" hidden>
       <div class="bible-show">
         <div id="bible-preview" class="bible-preview" aria-label="Slide preview"></div>
         <div id="bible-strip" class="bible-strip" role="list" aria-label="Slides"></div>
       </div>
       <div class="bible-choose">
-        <div class="bible-sel"><b id="bible-ref"></b> <span id="bible-count" class="muted"></span> <button id="bible-clear" class="link-btn small" type="button" hidden>Clear</button></div>
+        <div class="bible-sel"><b id="bible-ref"></b> <span id="bible-count" class="muted"></span> <button id="bible-clear" class="link-btn small" type="button" hidden>Clear</button> <button id="bible-keep" class="link-btn small" type="button" aria-pressed="false" title="Choose verses in another chapter or book as well" hidden>+ Add from another chapter</button></div>
+        <div id="bible-parts" class="bible-parts" aria-label="Chapters in this passage"></div>
         <div class="bible-opts">
           <label>With <select id="bible-second" aria-label="Second version"></select></label>
+          <label id="bible-third-label" hidden>and <select id="bible-third" aria-label="Third version"></select></label>
           <div class="seg small" role="radiogroup" aria-label="Two versions" id="bible-layout">
             <button type="button" role="radio" data-layout="stacked" aria-checked="true" title="One version above the other">Stacked</button>
             <button type="button" role="radio" data-layout="side" aria-checked="false" title="The two versions next to each other">Side by side</button>
@@ -268,7 +273,10 @@
           <label>First <select id="bible-order" aria-label="Which language comes first"><option value="en">English</option><option value="km">Khmer</option></select></label>
           <label>Verses per slide <select id="bible-per-slide"></select></label>
           <label class="bible-check"><input id="bible-numbers" type="checkbox"> Verse numbers</label>
+          <label class="bible-check"><input id="bible-lines" type="checkbox"> Each verse on its own line</label>
           <label>Reference <select id="bible-reference"><option value="footer">In the footer</option><option value="slide">On each slide</option><option value="off">Off</option></select></label>
+          <label title="What the reference says on the screen, if not the usual">Shown as <input id="bible-ref-text" type="text" maxlength="200" autocomplete="off"></label>
+          <label id="bible-look-label" hidden>Look <select id="bible-look-pick" aria-label="Look of this passage"></select></label>
         </div>
         <div class="bible-actions">
           <button id="bible-now" class="bbtn bible-now" type="button">Show now</button>
@@ -286,17 +294,28 @@
         <h2 id="bible-edit-title">Edit slides</h2>
         <span id="bible-edit-note" class="muted"></span>
         <span class="bp-spacer"></span>
+        <button id="bible-edit-undo" class="bbtn" type="button" title="Undo the last change to the slides (typing: Ctrl or ⌘ Z)" disabled>Undo</button>
         <button id="bible-edit-reset" class="bbtn" type="button" title="Back to the Bible's own words, one group of verses per slide">Reset to Bible text</button>
         <button id="bible-edit-cancel" class="bbtn" type="button">Cancel</button>
         <button id="bible-edit-done" class="bbtn bible-add" type="button">Done</button>
       </div>
-      <p class="bp-hint muted">Click into the words to change them. The small numbers are verse numbers. Slides you change keep your words when you add the passage.</p>
+      <div id="bible-edit-tools" class="bp-bar" role="toolbar" aria-label="Change the words">
+        <button type="button" class="se-tool se-st" data-format="b" title="Bold: the words you select">B</button>
+        <button type="button" class="se-tool se-it" data-format="i" title="Italic: the words you select">I</button>
+        <button type="button" class="se-tool se-u" data-format="u" title="Underline: the words you select">U</button>
+        <button type="button" class="se-tool bp-hl" data-format="hl" title="Highlight colour: the words you select (again to take it off)">Highlight</button>
+        <button id="bible-edit-split" type="button" class="se-tool" title="The words after the cursor go onto a new slide (Ctrl or ⌘ Enter)">New slide from here</button>
+        <button id="bible-edit-add" type="button" class="se-tool" title="An empty slide for your own words">+ Empty slide</button>
+        <span class="bp-hint muted">Click into the words to change them; Enter starts a new line. Small numbers are verse numbers.</span>
+      </div>
       <div id="bible-edit-list" class="bible-edit-list"></div>
     </div>
     <div id="bible-look" class="bible-panel" role="dialog" aria-label="Bible look" hidden>
       <div class="bp-head">
         <h2>How Bible passages look</h2>
-        <span class="muted">On the projector, for every passage from this window</span>
+        <select id="look-name" aria-label="Which look"></select>
+        <button id="look-save-as" class="bbtn" type="button" title="Keep this as a look of its own, for some passages only">Save as…</button>
+        <button id="look-delete" class="bbtn" type="button" hidden>Delete</button>
         <span class="bp-spacer"></span>
         <button id="look-defaults" class="bbtn" type="button">Standard look</button>
         <button id="look-cancel" class="bbtn" type="button">Cancel</button>
@@ -332,15 +351,23 @@
             <label>Up and down <select data-look="valign"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label>
             <label>Colour <input type="color" data-look="color"></label>
             <label>Verse numbers <input type="color" data-look="number_color"></label>
+            <label>Highlight <input type="color" data-look="highlight_color"></label>
             <label class="bible-check"><input type="checkbox" data-look="shadow"> Soft shadow</label>
           </fieldset>
           <fieldset><legend>Background</legend>
-            <label>Behind the words <select data-look="background"><option value="theme">The service theme's background</option><option value="color">A plain colour</option></select></label>
+            <label>Behind the words <select data-look="background"><option value="theme">The service theme's background</option><option value="color">A plain colour</option><option value="image">A picture</option></select></label>
             <label>Colour <input type="color" data-look="bg_color"></label>
+            <label id="look-picture" hidden>Picture <select data-look="bg_image"></select></label>
+          </fieldset>
+          <fieldset><legend>Reference on each slide</legend>
+            <label>Where <select data-look="ref_place"><option value="below">Under the words</option><option value="above">Above the words</option></select></label>
+            <label>Size <input type="range" min="25" max="100" step="5" data-look="ref_scale"> <output data-show="ref_scale"></output></label>
+            <label>Colour <input type="color" data-look="ref_color"></label>
           </fieldset>
           <fieldset><legend>New passages start with</legend>
             <label>Two versions <select data-look="layout"><option value="stacked">Stacked</option><option value="side">Side by side</option></select></label>
             <label>First <select data-look="order"><option value="en">English</option><option value="km">Khmer</option></select></label>
+            <label class="bible-check"><input type="checkbox" data-look="verse_lines"> Each verse on its own line</label>
             <label>Reference <select data-look="reference"><option value="footer">In the footer</option><option value="slide">On each slide</option><option value="off">Off</option></select></label>
           </fieldset>
           <fieldset><legend>Version names</legend>
@@ -399,22 +426,43 @@
 </div>
 
 <div id="song-editor" class="find" role="dialog" aria-labelledby="se-title" hidden>
-  <div class="find-box editor-box">
-    <div class="cd-head"><h2 id="se-title">Song</h2><button id="se-close" class="chip small" type="button">Close</button></div>
-    <div class="se-grid">
+  <div class="find-box editor-box song-box">
+    <div class="cd-head"><h2 id="se-title">Song</h2><button id="se-more" class="chip small menu-chip" type="button">More</button><button id="se-close" class="chip small" type="button">Close</button></div>
+    <div id="se-scope" class="se-scope" role="radiogroup" aria-label="Where the changes go" hidden>
+      <label><input type="radio" name="se-scope" value="library"> Change the song in the library</label>
+      <label><input type="radio" name="se-scope" value="here"> Change the words for this service only</label>
+      <button id="se-library-words" class="link-btn small" type="button" hidden>Use the library’s words again</button>
+    </div>
+    <div id="se-details" class="se-grid">
       <label>Title <input id="se-name" autocomplete="off"></label>
       <label>Other title <input id="se-alt" autocomplete="off" placeholder="optional, also found by search"></label>
       <label>Writers <input id="se-authors" autocomplete="off" placeholder="separate with commas"></label>
       <label>CCLI number <input id="se-ccli" autocomplete="off" inputmode="numeric"></label>
-      <label class="wide">Copyright <input id="se-copy" autocomplete="off"></label>
+      <label>Copyright <input id="se-copy" autocomplete="off"></label>
+      <label>Theme <select id="se-theme"></select></label>
+      <div class="wide se-folders"><span>Folders</span><span id="se-folders"></span></div>
+      <label class="wide">Notes (never on the projector) <input id="se-comments" autocomplete="off" placeholder="key, capo, where it came from…"></label>
     </div>
-    <div class="se-head"><strong>Sections</strong><span class="muted">A line with only <code>[---]</code> splits a section into two slides. Chords in [G] stay off the projector.</span></div>
-    <div id="se-sections" class="se-sections"></div>
-    <div class="se-row-actions"><button id="se-add" class="chip" type="button">+ Add a section</button></div>
-    <label class="se-order">Order (what's sung, in order) <input id="se-order" autocomplete="off" placeholder="e.g. v1 c1 v2 c1 b1 c1"></label>
+    <div class="se-head"><strong>Words</strong><button id="se-paste-open" class="chip small" type="button" aria-expanded="false" aria-controls="se-paste">Paste all the words…</button>
+      <label class="lp-check"><input id="se-show" type="checkbox"> Show the slides</label>
+      <span class="muted">Chords in [G] stay off the projector.</span></div>
+    <div id="se-paste" class="se-paste" hidden>
+      <textarea id="se-paste-text" rows="8" aria-label="All the words" placeholder="Paste the whole song. Headings like “Verse 1” or “Chorus” are understood; without them, a blank line starts a new section."></textarea>
+      <div class="se-row-actions"><label class="lp-check"><input id="se-paste-chords" type="checkbox"> Keep the chords</label>
+        <button id="se-paste-go" class="nav next cd-primary" type="button">Cut it into sections</button></div>
+    </div>
+    <div class="se-body">
+      <div>
+        <div id="se-sections" class="se-sections"></div>
+        <div class="se-row-actions"><button id="se-add" class="chip" type="button">+ Verse</button><button id="se-add-chorus" class="chip" type="button">+ Chorus</button><button id="se-add-other" class="chip menu-chip" type="button">+ Other</button></div>
+      </div>
+      <div id="se-preview" class="se-preview" aria-live="off" hidden></div>
+    </div>
+    <label class="se-order">Order (what’s sung, in order) <input id="se-order" autocomplete="off" placeholder="empty: each section once, from the top"></label>
+    <div id="se-order-now" class="se-order-now" role="list" aria-label="The order: drag to move, × to take out"></div>
     <div id="se-order-chips" class="se-order-chips" aria-label="Add a section to the order"></div>
     <p id="se-status" class="muted" aria-live="polite"></p>
-    <div class="cd-actions"><button id="se-save" class="nav next cd-primary" type="button">Save song</button></div>
+    <div class="cd-actions"><button id="se-save-add" class="chip" type="button" hidden>Save and add to the service</button><button id="se-save" class="nav next cd-primary" type="button">Save song</button></div>
   </div>
 </div>
 
@@ -433,11 +481,40 @@
   </div>
 </div>
 
+<div id="item-dialog" class="find" role="dialog" aria-labelledby="it-heading" hidden>
+  <form id="it-form" class="find-box claude-box">
+    <div class="cd-head"><h2 id="it-heading">Name, notes and length</h2><button id="it-close" class="chip small" type="button">Close</button></div>
+    <label class="cs-label">Name in the service <input id="it-name" autocomplete="off" maxlength="120" list="it-ideas"></label>
+    <datalist id="it-ideas"></datalist>
+    <div class="it-line">
+      <label class="cs-label">Planned minutes <input id="it-minutes" type="number" min="0" max="600" step="1" placeholder="none"></label>
+      <label id="it-theme-label" class="cs-label">Theme for this item <select id="it-theme"></select></label>
+    </div>
+    <label id="it-show-label" class="lp-check"><input id="it-show" type="checkbox"> Show the name on the projector (otherwise just the background)</label>
+    <label class="cs-label">Notes for the team <textarea id="it-notes" rows="4" placeholder="Who, cues, key changes… Only the team sees these."></textarea></label>
+    <p id="it-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions"><button id="it-save" class="nav next cd-primary" type="submit">Save</button></div>
+  </form>
+</div>
+
+<div id="copy-dialog" class="find" role="dialog" aria-labelledby="cp-heading" hidden>
+  <div class="find-box editor-box">
+    <div class="cd-head"><h2 id="cp-heading">Copy from another service</h2><button id="cp-close" class="chip small" type="button">Close</button></div>
+    <label class="cs-label">Service <select id="cp-file"></select></label>
+    <div class="cp-tools"><button id="cp-all" class="link-btn small" type="button">Choose all</button><button id="cp-none" class="link-btn small" type="button">Choose none</button>
+      <label class="lp-check"><input id="cp-heads" type="checkbox" checked> Bring the section headings too</label></div>
+    <div id="cp-list" class="cp-list"></div>
+    <p id="cp-status" class="muted" aria-live="polite"></p>
+    <div class="cd-actions"><button id="cp-end" class="chip" type="button">Add at the end</button><button id="cp-next" class="nav next cd-primary" type="button">Add</button></div>
+  </div>
+</div>
+
 <div id="custom-dialog" class="find" role="dialog" aria-labelledby="cs-title" hidden>
   <div class="find-box claude-box">
     <div class="cd-head"><h2 id="cs-title">Quick slide</h2><button id="cs-close" class="chip small" type="button">Close</button></div>
     <label class="cs-label">Name in the service <input id="cs-name" autocomplete="off" placeholder="e.g. Phones off"></label>
     <label class="cs-label">Words <textarea id="cs-text" rows="6" placeholder="Please silence your phones&#10;&#10;(a blank line starts a new slide)"></textarea></label>
+    <label class="cs-label">Theme <select id="cs-theme"></select></label>
     <p id="cs-status" class="muted" aria-live="polite"></p>
     <div class="cd-actions">
       <button id="cs-end" class="chip" type="button">Add at the end</button>
@@ -464,6 +541,11 @@
       <div class="st-row"><input id="st-op-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Operator PIN (4–8 numbers)" aria-label="Operator PIN"><button id="st-op-save" class="chip" type="button">Set</button></div>
       <div class="st-row"><input id="st-pr-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Presenter PIN: slides only (optional)" aria-label="Presenter PIN"><button id="st-pr-save" class="chip" type="button">Set</button><button id="st-pins-off" class="link-btn small" type="button">Remove PINs</button></div>
       <p class="muted st-hint">The church computer can always control. Other phones, iPads and laptops can watch, and control with a PIN.</p>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-sync">
+      <h3 id="st-h-sync">Keep computers the same</h3>
+      <div id="sync" class="sync"></div>
+      <p id="sync-say" class="muted" role="status"></p>
     </section>
     <section class="st-section" aria-labelledby="st-h-backup">
       <h3 id="st-h-backup">Backups</h3>
@@ -633,12 +715,15 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
+<script src="flow.js"></script>
 <script src="claude.js"></script>
 <script src="ready.js"></script>
 <script src="setlist.js"></script>
 <script src="safety.js"></script>
 <script src="control.js"></script>
+<script src="song-editor.js"></script>
 <script src="settings.js"></script>
+<script src="sync.js"></script>
 <script src="a11y.js"></script>
 <script src="i18n.js"></script>
 <script src="capability.js"></script>

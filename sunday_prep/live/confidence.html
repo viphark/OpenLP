@@ -69,7 +69,9 @@ body { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding:
 .lyrics .media img { display: block; margin: 0 auto; width: 100%; height: 75vh; object-fit: contain; }
 .lyrics .media img[src=""] { display: none; }
 .lyrics .media .cap { color: var(--next); font-size: 2.4vh; margin-top: .6vh; }
-.mirror-box { position: relative; width: min(100%, calc(75vh * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: #000; }
+.lyrics .media.video { width: 100%; }
+.current.video-mode .lyrics { max-width: none; }
+.mirror-box { position: relative; width: min(100%, calc(80vh * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: #000; }
 .mirror-box iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
 .current .chords { white-space: normal; }
 .current .chordline { display: block; line-height: 2.1; }
@@ -127,7 +129,7 @@ var SETTINGS = {
     '2026-10-18': ['11:00']   // combined service
   },
 
-  websocketPort: 4317  // OpenLP's live-update port (leave as is)
+  websocketPort: 4317  // OpenLP's live-update port, if ALLive can't tell
 };
 /* Add ?chords=1 to the end of the address to turn chords on for one screen only.
    Add ?start=11:00 to force a start time for today only. */
@@ -289,7 +291,7 @@ var SETTINGS = {
     var cur = el('current');
     cur.style.fontSize = '';
     cur.className = 'lyrics';
-    el('currentBox').className = 'current lyrics-mode';
+    el('currentBox').className = 'current lyrics-mode' + (/^media$/i.test(String(item.name || item.plugin || '')) ? ' video-mode' : '');
 
     var nowHtml, isPicture = false;
     var thumbSrc = imageSrc(s);
@@ -300,9 +302,9 @@ var SETTINGS = {
       /* videos (karaoke worship): the projector itself, playing in step and without sound, so the words in the
          video can be sung from the stage */
       isPicture = true;
-      nowHtml = '<div class="now media"><div class="mirror-box" id="mirrorBox"><iframe id="mirror" title="The projector" ' +
-        'tabindex="-1" src="projector.html?watch=1"></iframe></div>' +
-        '<div class="cap">' + escapeHtml(String(item.title || '').replace(/^Sunday Prep:\s*/, '')) + '</div></div>';
+      /* as big as the screen allows: the title is already in the bar at the top */
+      nowHtml = '<div class="now media video"><div class="mirror-box" id="mirrorBox"><iframe id="mirror" title="The projector" ' +
+        'tabindex="-1" src="projector.html?watch=1"></iframe></div></div>';
     }
     else if (picSrc || visualItem) {
       isPicture = true;
@@ -344,6 +346,7 @@ var SETTINGS = {
     el('next').innerHTML = next;
     el('next').style.display = next ? '' : 'none';
     fit();
+    if (isVideo) fitMirror();  /* again, now the bottom strip has its final size */
   }
 
   /* pictures and sermon slides (PDF / PowerPoint pages): the full picture from Sunday Prep, sized for this screen,
@@ -360,8 +363,12 @@ var SETTINGS = {
 
   /* the projector copy is drawn at the projector's size and scaled to fit the stage screen */
   function fitMirror() {
-    var box = el('mirrorBox'), frame = el('mirror');
+    var box = el('mirrorBox'), frame = el('mirror'), area = el('currentBox');
     if (!box || !frame) return;
+    /* fill the space between the top bar and the bottom strip, keeping the projector's 16:9 shape */
+    if (area && area.clientWidth && area.clientHeight) {
+      box.style.width = Math.floor(Math.min(area.clientWidth, area.clientHeight * 16 / 9)) + 'px';
+    }
     frame.style.transform = 'scale(' + (box.clientWidth / 1920) + ')';
   }
   window.addEventListener('resize', fitMirror);
@@ -471,7 +478,8 @@ var SETTINGS = {
     ws.onclose = function () { socketOk = false; setTimeout(connect, 3000); };
     ws.onerror = function () { try { ws.close(); } catch (e) { /* ignore */ } };
   }
-  connect();
+  getJSON('/api/sunday-prep/status').then(function (s) { SETTINGS.websocketPort = (s && s.ws_port) || SETTINGS.websocketPort; })
+    .catch(function () { /* the usual port */ }).then(connect);
   refresh();
   setInterval(function () { if (!socketOk) refresh(); }, 1500);
   setInterval(refresh, 10000); /* safety net even when live updates work */

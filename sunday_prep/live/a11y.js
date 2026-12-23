@@ -49,7 +49,8 @@
     ['Double-click an item', 'Show it on the projector'], ['Click an item', 'Preview it (not on the projector)'],
     ['Esc', 'Close a window, or stop previewing'], ['Alt ↑ / Alt ↓ (in the service flow)', 'Move the item up or down'],
     ['Delete (in the service flow)', 'Remove the item (asks first)'], [CMD + 'F', 'Find a song, verse or file'],
-    [CMD + 'S', 'Save the service'], ['?', 'This list'],
+    [CMD + 'S', 'Save the service (in the song editor: the song)'], [CMD + 'Z', 'Undo the last change to the service'], [CMD + 'B', 'The Bible window'],
+    [CMD + 'click (in the service flow)', 'Pick several items'], [CMD + 'Enter (editing Bible slides)', 'A new slide from the cursor'], ['?', 'This list'],
   ];
   function showKeys() {
     $('ks-list').replaceChildren(...KEYS.flatMap(([k, what]) => [el('dt', {}, el('kbd', { text: k })), el('dd', { text: what })]));
@@ -77,6 +78,7 @@
     ['#next', 'NEXT and BACK (or the arrow keys, or a clicker) move through the slides.'],
     ['.display-buttons', 'Show, blank (black) or show the desktop. B on the keyboard blanks quickly.'],
     ['#library', 'Libraries: songs, Bible, videos and presentations. Search, then drag or double-click to add.'],
+    ['#sync-chip', 'Another computer has a newer version of this service, or there is a question about syncing.'],
     ['#service-chip', 'The service: switch Morning/Afternoon, Save, Open or start a new one.'],
     ['#settings-open', 'Settings: options, PINs for other devices, and these tips again.'],
   ];

@@ -44,6 +44,12 @@ button.
 | Click an item in **Service flow** | Puts it on the projector |
 | Drag an item in **Service flow** (⋮⋮ handle) | Moves it. Or select it and press Alt+↑ / Alt+↓ |
 | **×** on an item, then **Remove?** | Takes it out of the service (asks once first). Or select it and press Delete twice |
+| **⋯** on an item or a heading (or right-click) | Everything else: rename, notes, planned minutes, a theme of its own, edit the words, duplicate, move to a section, new items go here |
+| Drag a **heading** | Moves the whole section |
+| **⌘-click** items, or **Select** under the list | Picks several at once, to move, duplicate or remove together |
+| **+ Part** (under the list) | Adds a part with no slides: a prayer, the offering, a greeting. It can show its name on the screen, or keep it black |
+| **↶ ↷** (or ⌘Z / ⇧⌘Z) | Undo and redo any change to the service: moved, removed, added, renamed |
+| **Copy from…** | Copies items (with their headings) from another saved service |
 | Theme name above **Output preview** (right) | Choose the projector theme from OpenLP's themes; the words on screen change straight away |
 | **Morning ▾** (top left) | Switch to the other service (Afternoon). Save in OpenLP first if you've changed anything |
 | Time next to it | The service start time; click to change it |
@@ -53,7 +59,7 @@ button.
 | Click a slide in the strip | Jumps to that slide |
 | Display buttons (top) | Show slides · Black screen · Show desktop. `.` or `B` blanks too |
 | **⌘F** | Find a song, Bible verse or file (shows the author and key). **↵** adds it after the live item, **⇧↵** shows it now. Not there? **Ask Claude** at the bottom adds it from a photo of the chord sheet |
-| Libraries (bottom left) | Songs show as cards with their first words. Double-click shows it now, **+** adds after the live item, or drag a card into Service flow. **‹ Songs** shows the folders (English, Khmer and your own); right-click a song to put it in a folder. **+ New** opens OpenLP's New Song window; **New folder** makes a folder. **Presentations** = PDFs and PowerPoints (add or drop one there); ⋯ = custom slides, ☰ = sort and filter |
+| Libraries (bottom left) | Songs show as cards with their first words. Double-click shows it now, **+** adds after the live item (or after the place marked **New items go here**), or drag a card into Service flow. **‹ Songs** shows the folders (English, Khmer and your own); right-click a song to put it in a folder. **+ New** opens the song editor; **New folder** makes a folder. **Presentations** = PDFs and PowerPoints (add or drop one there); ⋯ = custom slides, ☰ = sort and filter |
 | **Timers** (right) | The worship set counts down from its planned length (click the big number to change it); turns red when over. Service shows time so far / planned (click to change) |
 | Layout button (▥, next to Abundant Life) | Light or dark theme, and show or hide panels. Drag the edges between columns to resize; double-click an edge to reset. Each computer remembers its own |
 | **Ask Claude** (right) | Type a question ("how do I…") and press ↵. Buttons below it: **Set list**, **Photo → song**, **Khmer draft** |
@@ -82,18 +88,52 @@ Ask Claude allows about 40 questions in 10 minutes, so nobody on the Wi-Fi can r
 
 1. Pick the version at the top right (the list is the Bibles installed in OpenLP).
 2. Click a book (Old and New Testament are listed in Bible order), then a chapter. Or type: `john` shows John and
-   1–3 John with their chapters; `John 3:16-18` + **Enter** opens John 3 with those verses chosen.
+   1–3 John with their chapters; `John 3:16-18` + **Enter** opens John 3 with those verses chosen. Several parts work
+   too: `John 3:16-18; Romans 8:28` or `Gen 1:31-2:3`. Type some words (`living water`, or an exact phrase in
+   "quotes") to find the verse they are in.
 3. Click verses to choose them; **Shift-click** another verse to choose everything between. **‹ ›** (or the arrow
    keys) turn to the previous or next chapter.
-4. Set the slides at the bottom: **Verses per slide** (1, 2, 3, 4, 6 or Fit to screen), **Verse numbers** on or off,
-   and a **Second version** shown under each verse (e.g. English with Khmer). The black box shows the first slide.
+   **+ Add from another chapter** keeps what you chose while you pick more verses somewhere else.
+4. Set the slides at the bottom: **Verses per slide** (1 to 12, or Fit to screen), **Verse numbers** on or off,
+   **Each verse on its own line**, and a **second and third version** (e.g. English with Khmer), stacked or side by
+   side. **Shown as** changes what the reference says on the screen. The black box shows the first slide.
 5. **Show now** puts it straight on the projector; **Add after live** or **Add to end** adds it to the service.
+
+**Edit slides** changes the words on each slide: **B** *I* U and **Highlight** for the words you select, Enter for a new
+line, **New slide from here** at the cursor, and Up, Down, Duplicate, Join or Delete for whole slides. **Undo** takes back the
+last change to the slides.
+
+**Look…** sets fonts, sizes, colours, a colour or picture behind the words, and where the reference goes. **Save as…** keeps a
+look under a name (say *Psalm reading*); pick it in the **Look** list for the passages that should have it.
+
+**Already in the service?** Right-click the passage: **Edit Bible slides…** changes its words, look or reference;
+**Change verses or version…** puts other verses in the same place, keeping its name, notes and minutes.
 
 Recent passages stay in the Bible tab: click one to open it again. **Esc** steps back (chapter → book → close).
 
 **Adding a version (ESV, NIV, NLT, KJV, The Message…):** in OpenLP, File → Import → Bible…. Free versions such as
 the KJV or WEB can be downloaded right there. ESV, NIV, NLT and The Message are copyrighted: import them only from a
 file you are licensed to use, and put the publisher's copyright line in the wizard's Copyright box.
+
+## The same songs and services on every computer
+
+Settings (the cog) → **Keep computers the same**. Songs with their backing tracks, custom slides, themes, Bible looks,
+services and when songs were last sung then stay the same on every computer that joined, through a folder called
+**ALLive Sync** in your iCloud Drive, Dropbox or OneDrive. Setting it up the first time: see the install guide.
+
+- It works by itself, about once a minute while OpenLP is open. A computer that was off catches up when OpenLP opens.
+- **While something is live, nothing changes on that computer.** Changes from others wait until the projector has been
+  still for 10 minutes. In a hurry: **Bring them in now**.
+- **Newer version** beside the service name: someone saved this service on another computer. Click it to open theirs.
+- Changed the same song on two computers at once? The later one is used, the other is in the song's **earlier
+  versions**. For a service, the other one is saved next to it: *Morning, 27 December 2026 (from MacBook Air)*.
+- Deleting a song deletes it on every computer; it stays in **Deleted songs**. Deleting a service file only deletes it
+  on that computer.
+- If many songs disappear or change at once (say, an old backup was put back), it asks before telling the others.
+- Services from the last 60 days and your templates are shared. **Save as** puts a service with the shared ones.
+- Not shared: Bibles, pictures and videos in the libraries (those inside a saved service are), which theme is the
+  default, screens, PINs and the Claude key.
+- Before closing a laptop, let the cloud app finish uploading, or the others get the changes later.
 
 ## Before Sunday
 
@@ -203,7 +243,12 @@ side → **Add to library**.
 
 ## Making songs follow the band
 
-In the song editor, **Verse order** sets what → plays, e.g. `V1 C V2 C B C C`.
-Long verse? Put `[---]` on its own line where the slide should split.
+In ALLive, right-click a song → **Edit song…** (or **+ New** in Libraries). The slides show on the right as you type.
+
+- **Order:** click sections to add them, drag them to move them; **×** takes one out. Renaming a section keeps the order right.
+- **New slide here** cuts the slide at the cursor. **Split here if it's too long** only cuts when the words don't fit.
+- **Paste lyrics** sorts a pasted song into verses and choruses.
+- **For this service only** changes the words this Sunday and leaves the library as it is.
+- **Earlier versions** has the song as it was before the last changes; a deleted song can be put back as well.
 
 **Tools → Sunday Prep → Check song library** lists songs that need fixing.

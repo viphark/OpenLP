@@ -111,6 +111,8 @@
   const plan = () => { try { return JSON.parse(store.get(sheetKey())) || {}; } catch (e) { return {}; } };
   const savePlan = (p) => store.set(sheetKey(), JSON.stringify(p));
   const itemKey = (item) => String(item.title || '').toLowerCase();
+  // The minutes are kept with the item, in the service file; older run sheets were kept in this browser only
+  const planned = (item, p) => Number(item.minutes || p[itemKey(item)] || 0);
   function startDate() {
     const [h, m] = String(AL.startTime ? AL.startTime() : '10:00').split(':').map(Number);
     const d = new Date();
@@ -123,13 +125,17 @@
     let at = startDate().getTime();
     let total = 0;
     $('rs-rows').replaceChildren(...(AL.state.service || []).map((item) => {
-      const minutes = Number(p[itemKey(item)] || 0);
+      const minutes = planned(item, p);
       const input = el('input', { type: 'number', min: '0', max: '120', step: '1', value: minutes ? String(minutes) : '', 'aria-label': 'Minutes for ' + item.title });
-      input.addEventListener('change', () => {
+      input.addEventListener('change', async () => {
         const q = plan();
         const v = Math.max(0, Math.min(120, Math.round(Number(input.value) || 0)));
-        if (v) q[itemKey(item)] = v; else delete q[itemKey(item)];
+        const kept = await window.AbundantFlow.run('change', { id: item.id, fields: { minutes: v } });
+        if (!kept) { renderSheet(); return; }
+        delete q[itemKey(item)];
         savePlan(q);
+        const now = (AL.state.service || []).find((i) => i.id === item.id);
+        if (now) now.minutes = v || null;
         renderSheet();
         status();
       });
@@ -145,14 +151,14 @@
     const p = plan();
     const items = AL.state.service || [];
     const box = $('run-status');
-    if (!Object.keys(p).length) { box.textContent = 'No run sheet yet'; box.className = 'run-status muted'; return; }
+    if (!items.some((i) => planned(i, p))) { box.textContent = 'No run sheet yet'; box.className = 'run-status muted'; return; }
     const index = items.findIndex((i) => i.id === AL.state.liveId);
     const now = Date.now();
     const start = startDate().getTime();
     if (index < 0 || now < start) { box.textContent = 'Starts at ' + clock(new Date(start)); box.className = 'run-status muted'; return; }
     let plannedStart = start;
-    for (let i = 0; i < index; i += 1) plannedStart += Number(p[itemKey(items[i])] || 0) * 60000;
-    const late = Math.round((now - plannedStart - Number(p[itemKey(items[index])] || 0) * 60000) / 60000);
+    for (let i = 0; i < index; i += 1) plannedStart += planned(items[i], p) * 60000;
+    const late = Math.round((now - plannedStart - planned(items[index], p) * 60000) / 60000);
     const lateStart = Math.round((now - plannedStart) / 60000);
     let text = 'On time';
     let cls = 'ok';
@@ -165,7 +171,7 @@
   $('rs-close').addEventListener('click', () => { $('runsheet').hidden = true; });
   $('runsheet').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $('runsheet').hidden = true; } });
   setInterval(status, 5000);
-  window.addEventListener('al-service', () => setTimeout(status, 300));
+  window.addEventListener('al-service', () => setTimeout(() => { status(); if (!$('runsheet').hidden && !$('runsheet').contains(document.activeElement)) renderSheet(); }, 300));
 
   // ----- Settings: backups, report, livestream, pedal -------------------------------------------------------------
   async function loadBackup() {

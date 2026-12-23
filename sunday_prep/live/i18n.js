@@ -23,11 +23,19 @@
     'Add at the end': 'បន្ថែមនៅចុងបញ្ចប់', '+ New': '+ ថ្មី', 'New folder': 'ថតឯកសារថ្មី', 'Search': 'ស្វែងរក',
     'Nothing live yet': 'មិនទាន់មានអ្វីបង្ហាញទេ', 'Click any slide below to jump to it': 'ចុចស្លាយខាងក្រោម ដើម្បីបង្ហាញវា',
     'View only': 'មើលតែប៉ុណ្ណោះ', 'Presenter': 'អ្នកបង្ហាញ', 'Keyboard shortcuts': 'ផ្លូវកាត់ក្ដារចុច', 'Next': 'បន្ទាប់', 'Done': 'រួចរាល់',
+    '+ Part': '+ ផ្នែក', 'Select': 'ជ្រើសរើស', 'Copy from…': 'ចម្លងពី…', 'Undo': 'មិនធ្វើវិញ', 'Redo': 'ធ្វើឡើងវិញ', 'Duplicate': 'ចម្លង',
+    'Remove': 'ដកចេញ', 'Move…': 'ផ្លាស់ទី…', 'Notes': 'កំណត់ចំណាំ', 'Minutes': 'នាទី', 'Name': 'ឈ្មោះ', 'Cancel': 'បោះបង់', 'Save': 'រក្សាទុក',
+    'Keep editing': 'បន្តកែ', 'Close without saving': 'បិទដោយមិនរក្សាទុក', 'Show now': 'បង្ហាញឥឡូវ', 'Add after live': 'បន្ថែមបន្ទាប់',
+    'Keep computers the same': 'រក្សាកុំព្យូទ័រឱ្យដូចគ្នា', 'Sync now': 'ធ្វើសមកាលកម្មឥឡូវ', 'Set it up…': 'រៀបចំ…', 'Start': 'ចាប់ផ្ដើម',
+    'Newer version': 'កំណែថ្មីជាង', 'Open the newer version': 'បើកកំណែថ្មីជាង', 'Not now': 'មិនមែនឥឡូវទេ', 'Share this service': 'ចែករំលែកកម្មវិធីនេះ',
+    'Add to end': 'បន្ថែមនៅចុង', 'Edit slides': 'កែស្លាយ', 'Highlight': 'រំលេច', 'Usual look': 'រចនាប័ទ្មធម្មតា', 'Clear': 'សម្អាត',
+    '+ Add from another chapter': '+ បន្ថែមពីជំពូកផ្សេង', 'Verse numbers': 'លេខខ', 'New slide from here': 'ស្លាយថ្មីពីទីនេះ', '+ Empty slide': '+ ស្លាយទទេ',
+    'Join with next': 'បញ្ចូលជាមួយបន្ទាប់', 'Delete slide': 'លុបស្លាយ',
     'Finish': 'បញ្ចប់', 'Song': 'ចម្រៀង', 'Sections': 'ផ្នែក', 'Title': 'ចំណងជើង', 'Writers': 'អ្នកនិពន្ធ',
   };
   const PLACEHOLDERS = { 'Search': 'ស្វែងរក', 'Find a song': 'ស្វែងរកចម្រៀង', 'Add a check…': 'បន្ថែមការពិនិត្យ…' };
   // text drawn by other scripts that we must not touch (slide words, song titles...)
-  const SKIP = '.screen, .strip, #flow, .lib-list, .preview-wrap, #confidence, #outputs, .lyrics, .se-sections, textarea, input, select, code, kbd';
+  const SKIP = '.screen, .strip, #flow, .bp-text, .bp-thumb, .bible-body, #toast, .lib-list, .preview-wrap, #confidence, #outputs, .lyrics, .se-sections, textarea, input, select, code, kbd';
 
   let on = false;
   const original = new WeakMap();

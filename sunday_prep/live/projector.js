@@ -79,7 +79,9 @@
       if (video.paused) video.play().catch((e) => console.warn('Projector: video', e));
       // Stay with OpenLP's (silent) player: it decides when the video ends, loops or is moved.
       if (v.at && video.readyState >= 2) {
-        const expected = (v.position + Math.max(0, serverNow - v.at) * 1000) / 1000;
+        let expected = (v.position + Math.max(0, serverNow - v.at) * 1000) / 1000;
+        // a looping video goes round by itself here and in OpenLP: compare positions within one time through
+        if (v.loop && video.duration > 0) expected %= video.duration;
         const nearEnd = video.duration && video.duration - video.currentTime < 1;
         if (Math.abs(video.currentTime - expected) > 0.6 && !nearEnd) video.currentTime = expected;
       }
