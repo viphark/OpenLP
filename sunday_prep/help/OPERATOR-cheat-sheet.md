@@ -117,7 +117,7 @@ file you are licensed to use, and put the publisher's copyright line in the wiza
 
 ## The same songs and services on every computer
 
-Settings (the cog) → **Keep computers the same**. Songs with their backing tracks, custom slides, themes, Bible looks,
+Settings (the cog) → **Keep computers the same**. Songs with their backing tracks and spoken names, custom slides, themes, Bible looks,
 services and when songs were last sung then stay the same on every computer that joined, through a folder called
 **ALLive Sync** in your iCloud Drive, Dropbox or OneDrive. Setting it up the first time: see the install guide.
 
@@ -256,6 +256,25 @@ Presentations plugin must be Active (Settings → Manage Plugins).
 
 Copy the message with the lyrics → **Tools → Sunday Prep → Add song from text…** → paste → check the right-hand
 side → **Add to library**.
+
+## A click for the band (from a musician's own laptop)
+
+The lyrics operator does nothing here. The musician who runs the click (drummer or keys):
+
+1. On the church Wi-Fi, open the **Band** page (the **Band** button on the Live screen shows the address) and press **Click**.
+2. Plug the laptop's sound into **the band's in-ears only**, never the speakers.
+3. Before Sunday, press **Set up songs**. For each song press **Tap** in time with it (or type its BPM), choose 4/4, 3/4, 6/8
+   and so on (in 6/8 and 12/8 the number counts the eighth notes), and **Save**. You do this once for each song.
+4. On Sunday, press **Start** beside a song. The band hears its name, then the click. **Stop**, or the **space bar**, ends it.
+   **Start** beside another song goes straight to that one. **Beat 1** starts the bar again if the band and the click drift apart.
+
+**Chords** shows the song's chart; **Big beats** shows large beat numbers for a drummer. **Say the song's name first** can be
+turned off. The next song on the screen is made ready by itself, but a click that is playing carries on until the musician
+stops it, even if the Wi-Fi drops. On a phone, keep the screen on and the silent switch off. **Download for home** has it too.
+
+**The songs' names:** without a recording, the laptop's own voice says the name. To use another voice, press **Record** in
+**Set up songs** on the church computer (browsers don't let other devices record here), or **Add name files**: sound files
+called after their songs, such as "Amazing Grace.mp3". Record Khmer names, as most computers have no Khmer voice.
 
 ## Making songs follow the band
 

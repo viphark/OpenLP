@@ -10,6 +10,9 @@ import re
 
 log = logging.getLogger(__name__)
 
+# the click's tempo, a line in the song's comments (so it is synced and backed up with the song): 'Tempo: 72 bpm, 4/4'
+TEMPO = re.compile(r'^Tempo: *(\d{2,3}) *bpm, *(\d{1,2}/\d{1,2}) *$', re.M | re.I)
+TIMES = ('4/4', '3/4', '2/4', '6/8', '12/8')
 URL = re.compile(r'https?://[^\s<>"\']+')
 TAG_NAMES = {'v': 'Verse', 'c': 'Chorus', 'b': 'Bridge', 'p': 'Pre-Chorus', 'i': 'Intro', 'e': 'Ending', 'o': 'Other'}
 
@@ -36,6 +39,27 @@ def tag_name(tag):
     return name
 
 
+def song_tempo(comments):
+    """{'bpm': 72, 'time': '4/4'} from a song's comments, or None."""
+    found = TEMPO.search(str(comments or ''))
+    if not found or found.group(2) not in TIMES:
+        return None
+    return {'bpm': int(found.group(1)), 'time': found.group(2)}
+
+
+def comments_with_tempo(comments, bpm, time):
+    """The comments with this tempo (0: without one). Everything else in them stays."""
+    bpm = int(bpm or 0)
+    if bpm and not 30 <= bpm <= 300:
+        raise ValueError('the tempo must be between 30 and 300')
+    if bpm and time not in TIMES:
+        raise ValueError('that time signature isn\'t one the click knows')
+    lines = [line for line in str(comments or '').splitlines() if not TEMPO.match(line)]
+    if bpm:
+        lines.append(f'Tempo: {bpm} bpm, {time}')
+    return '\n'.join(lines)
+
+
 def song_chart(song):
     """One song for the band: title, key, sections with chords, the order to play them, and a practice link."""
     from openlp.plugins.songs.lib.openlyricsxml import SongXML
@@ -57,6 +81,7 @@ def song_chart(song):
     practice = URL.search(str(song.comments or ''))
     return {'id': int(song.id), 'title': str(song.title), 'key': song_key(song.lyrics), 'authors': authors,
             'ccli': str(song.ccli_number or ''), 'copyright': str(song.copyright or ''),
+            'tempo': song_tempo(song.comments),
             'has_chords': '[' in ''.join(''.join(v['lines']) for v in verses),
             'practice': practice.group(0).rstrip('.,);') if practice else '', 'sections': verses, 'order': order}
 
@@ -64,8 +89,10 @@ def song_chart(song):
 def service_set():
     """The open service for the band: songs with their charts, other items as headings ('Announcements')."""
     from openlp.plugins.songs.lib.db import Song
+    from . import band_names
     from .live_api import describe_service
     manager = _songs_manager()
+    names = band_names.stored()
     service = _registry().get('service_manager').service_items
     described = {d['id']: d for d in describe_service()}
     items = []
@@ -80,7 +107,9 @@ def service_set():
             except Exception:
                 song = None
         if song is not None:
-            items.append(dict(song_chart(song), item=item_id, kind='song'))
+            spoken = band_names.find(song.title, names=names)
+            items.append(dict(song_chart(song), item=item_id, kind='song',
+                              spoken=band_names.version(spoken) if spoken else ''))
         else:
             items.append({'item': item_id, 'kind': info.get('kind', 'other'), 'title': info.get('title', '')})
     return items
@@ -148,5 +177,17 @@ def set_practice_link(song_id, url):
     if url:
         lines.append('Practice: ' + url)
     song.comments = '\n'.join(lines)
+    manager.save_object(song)
+    return song_chart(song)
+
+
+def set_tempo(song_id, bpm, time):
+    """Keep the song's tempo for the Band page's click."""
+    from openlp.plugins.songs.lib.db import Song
+    manager = _songs_manager()
+    song = manager.get_object(Song, int(song_id)) if manager else None
+    if song is None:
+        raise ValueError('that song isn\'t in the library')
+    song.comments = comments_with_tempo(song.comments, bpm, time)
     manager.save_object(song)
     return song_chart(song)
