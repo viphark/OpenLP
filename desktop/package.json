@@ -1,7 +1,7 @@
 {
   "name": "abundant-life-live",
   "productName": "Abundant Life Live",
-  "version": "0.3.1",
+  "version": "0.3.3",
   "description": "Abundant Life Live as its own app: the Live control screen, the projector and the stage screen, with OpenLP behind it.",
   "main": "src/main.js",
   "private": true,
@@ -33,6 +33,9 @@
       "icon": "build/icon-mac.png",
       "identity": null,
       "minimumSystemVersion": "11.0",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Abundant Life Live shows this camera on the projector when you choose it."
+      },
       "artifactName": "Abundant-Life-Live-${version}-mac-${arch}.${ext}"
     },
     "win": {

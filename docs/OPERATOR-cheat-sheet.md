@@ -111,9 +111,35 @@ look under a name (say *Psalm reading*); pick it in the **Look** list for the pa
 
 Recent passages stay in the Bible tab: click one to open it again. **Esc** steps back (chapter → book → close).
 
-**Adding a version (ESV, NIV, NLT, KJV, The Message…):** in OpenLP, File → Import → Bible…. Free versions such as
-the KJV or WEB can be downloaded right there. ESV, NIV, NLT and The Message are copyrighted: import them only from a
-file you are licensed to use, and put the publisher's copyright line in the wizard's Copyright box.
+**Adding a version:** in the Bible window press **Add a Bible…**.
+- **Free ones** (Berean Standard, World English, King James, American Standard): press **Get**. Needs the internet.
+- **From a file:** press **Choose a file…**. For the NIV, ESV, NLT, Khmer and other copyrighted versions, use only a
+  file the publisher or Bible Society lets your church use, and fill in its copyright line. It reads OSIS, Zefania,
+  OpenSong, USFX and USFM files (also zipped), and a Bible (.sqlite) copied from another computer's OpenLP.
+- Check the name and the verse it shows, then **Add this Bible**. **Remove** on the same page takes one out.
+
+Bibles don't sync: add them on each computer.
+
+## Printing the order of service
+
+**Run sheet** (in the Timers panel) → **Print…**, or click the service name → **Print…**. It opens in the web browser. Choose
+times, notes and the words of songs and readings, click the heading to change it, then **Print** (or save as PDF there).
+
+## Projector on and off
+
+For a projector on the church network that speaks PJLink. Set it up once: Settings (the cog) → **Turn the projector on
+and off from here**; the address and password are in the projector's own menu (turn on "standby network" there too).
+Then **Turn on** / **Turn off** are under the projector preview. Turning off asks once more. Leave the mains power on
+while it cools down.
+
+## A live camera on the projector
+
+Needs the **Abundant Life Live app** showing the projector (**Screens → Projector**). Plug the camera into the church
+computer; one with HDMI needs a small USB capture box. Then **Camera** (top) → **Show**. The first time, and after the app
+updates, a Mac asks if the app may use the camera: choose **OK**.
+
+- **Stop camera** (red), or any slide you show, puts the slides back. Blank hides the camera too.
+- A camera has no sound here, and a **Message** doesn't show over it.
 
 ## The same songs and services on every computer
 

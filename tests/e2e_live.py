@@ -11,6 +11,7 @@ Needs Node with Playwright (tests/e2e_live_browser.js). Prints a JSON result and
 import json
 import os
 import shutil
+import socketserver
 import subprocess
 import sys
 import traceback
@@ -32,12 +33,15 @@ from openlp.core.version import get_version  # noqa: E402
 # E2E_ONLY=edit: only the editing checks (service flow, songs, Bible passages; e2e_edit_browser.js).
 # E2E_ONLY=early: the Live screen, projector and Claude; E2E_ONLY=late: the Bible window and everything after it.
 #   early, late and edit together are all the checks, and can run at the same time on ports of their own.
+# E2E_ONLY=bibles: adding a Bible and taking one out (e2e_bible_add_browser.js); 'late' has these too.
+# E2E_ONLY=extras: printing, projector power and the live camera (e2e_extras_browser.js); 'edit' has these too.
 # E2E_ONLY=serve: no checks; the test service stays open for trying things by hand.
 PORT = int(os.environ.get('E2E_PORT', 14316))
 WS_PORT, CLAUDE_PORT = PORT + 1, PORT + 83
 ONLY = os.environ.get('E2E_ONLY', '')
 os.environ['SUNDAY_PREP_DISPLAY_GUARD'] = '1'  # the Mac's screen guard, here too
 os.environ['SUNDAY_PREP_CLAUDE_URL'] = f'http://127.0.0.1:{CLAUDE_PORT}/v1/messages'  # stand-in for the Claude API
+os.environ['SUNDAY_PREP_BIBLE_URL'] = f'http://127.0.0.1:{CLAUDE_PORT}/{{}}_usfm.zip'  # and for eBible.org
 shutil.rmtree(work, ignore_errors=True)
 data = work / 'Data'
 sunday = work / 'Sunday'
@@ -128,9 +132,31 @@ PHOTO = ('Amazing Grace\n\nVerse 1\nAmazing grace how sweet the sound\nThat save
          'Chorus\nMy chains are gone\nI\'ve been set free\n')
 
 
+CODES = ('GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK '
+         'DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH '
+         '2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV').split()
+
+
 class FakeClaude(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+    def do_GET(self):  # a whole Bible, as eBible.org sends it, with made-up verses
+        import io
+        import zipfile
+        from contrib.plugins.sunday_prep.lib.bible_files import NAMES
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for number in range(1, 67):
+                book = [f'\\id {CODES[number - 1]}', f'\\h {NAMES[number]}']
+                for chapter in range(1, 11):
+                    book += [f'\\c {chapter}', '\\p']
+                    book += [f'\\v {n} Downloaded words of {NAMES[number]} {chapter} {n}.' for n in range(1, 49)]
+                archive.writestr(f'{number:02}.usfm', '\n'.join(book))
+        self.send_response(404 if 'asv' in self.path else 200)
+        self.send_header('Content-Length', str(len(out.getvalue())))
+        self.end_headers()
+        self.wfile.write(out.getvalue())
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -243,6 +269,12 @@ def prepare(sm, plugin, live_api):
         projector.set_enabled(True)  # Chrome may draw the projector (nothing polls until phase 2)
         if ONLY == 'late':
             bible_phase()
+        elif ONLY == 'bibles':
+            install_test_bibles()
+            bible_add_phase()
+        elif ONLY == 'extras':
+            install_test_bibles()
+            extras_phase()
         elif ONLY in ('edit', 'serve'):
             edit_phase()
         else:
@@ -446,6 +478,66 @@ def edit_done():
     result['edit'] = seen
     result['edit_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
     bad = browser['process'].returncode or result['edit_failed'] or seen.get('error') or seen.get('page_errors')
+    if bad or seen.get('missing'):
+        finish(2)
+        return
+    extras_phase()
+
+
+class FakeProjector(socketserver.BaseRequestHandler):
+    """A PJLink projector with the password "hall": off, then warming up for one question, then on."""
+    power = '0'
+
+    def handle(self):
+        import hashlib
+        self.request.sendall(b'PJLINK 1 498e4a67\r')
+        login = hashlib.md5(b'498e4a67hall').hexdigest()
+        first = True
+        while True:
+            line = b''
+            while not line.endswith(b'\r'):
+                byte = self.request.recv(1)
+                if not byte:
+                    return
+                line += byte
+            line = line.decode().strip()
+            if first and not line.startswith(login):
+                self.request.sendall(b'PJLINK ERRA\r')
+                return
+            line = line[len(login):] if first else line
+            first = False
+            kind = type(self)
+            answer = {'%1POWR ?': kind.power, '%1ERST ?': '000010', '%1LAMP ?': '1234 1'}.get(line, 'OK')
+            if line == '%1POWR ?' and kind.power in '23':
+                kind.power = '1' if kind.power == '3' else '0'
+            if line in ('%1POWR 1', '%1POWR 0'):
+                kind.power = '3' if line.endswith('1') else '2'
+            self.request.sendall(f'{line[:6]}={answer}\r'.encode())
+
+
+def extras_phase():
+    """Printing the order of service, a networked projector on and off, a live camera on the projector."""
+    try:
+        from openlp.core.common.registry import Registry
+        from openlp.core.projectors.db import Projector
+        server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), FakeProjector)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        # one set up in OpenLP's own Projector Manager, unplugged
+        Registry().get('projector_manager').projectordb.add_projector(
+            Projector(ip='127.0.0.1', port='9', name='Foyer', pin='', location='', notes=''))
+        (work / 'pjlink-port').write_text(str(server.server_address[1]))
+        start_browser('e2e_extras_browser.js', 'extras.json', then=extras_done)
+    except Exception:
+        result['error'] = traceback.format_exc()
+        finish(1)
+
+
+def extras_done():
+    out = browser['out']
+    seen = json.loads(out.read_text()) if out.exists() else {'missing': True}
+    result['extras'] = seen
+    result['extras_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
+    bad = browser['process'].returncode or result['extras_failed'] or seen.get('error') or seen.get('page_errors')
     finish(2 if bad or seen.get('missing') else 0)
 
 
@@ -491,6 +583,50 @@ def bible_done():
             result['bible_failed'].append('bible_theme_size')
         if result['bible_exit'] or result['bible_failed'] or b.get('error') or b.get('page_errors'):
             finish(2)
+            return
+        bible_add_phase()
+    except Exception:
+        result['error'] = traceback.format_exc()
+        finish(1)
+
+
+def bible_add_phase():
+    """A free Bible and one from a file, added from the Live screen; then taken out."""
+    # Zefania, from the Khmer side: names of the books in Khmer, numbers as usual
+    (work / 'Khmer test.xml').write_text(
+        '<XMLBIBLE biblename="Khmer Test Bible"><BIBLEBOOK bnumber="43" bname="យ៉ូហាន"><CHAPTER cnumber="3">'
+        '<VERS vnumber="16">ព្រះបន្ទូលសាកល្បង</VERS></CHAPTER></BIBLEBOOK></XMLBIBLE>', encoding='utf-8')
+    (work / 'Not a Bible.txt').write_text('Amazing Grace\n\nVerse 1\nAmazing grace', encoding='utf-8')
+    start_browser('e2e_bible_add_browser.js', 'bible-add.json', then=bible_add_done)
+
+
+def bible_add_done():
+    try:
+        from openlp.core.common.registry import Registry
+        out = browser['out']
+        seen = json.loads(out.read_text()) if out.exists() else {'missing': True}
+        result['bible_add'] = seen
+        result['bible_add_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
+        plugin = Registry().get('plugin_manager').get_plugin_by_name('bibles')
+        # OpenLP's own list has the new Bible, its own search works in it, and the one taken out is gone but kept
+        combo = plugin.media_item.version_combo_box
+        listed = [combo.itemText(i) for i in range(combo.count())]
+        folder = Path(str(plugin.manager.path))
+        result['bible_add_openlp'] = {
+            'listed': listed, 'kept': sorted(p.name for p in (folder / 'removed').iterdir()),
+            'files': sorted(p.name for p in folder.iterdir() if p.is_file()),
+            'found': len(plugin.manager.verse_search('Berean Standard Bible', 'Romans 8 28') or [])}
+        seen_there = result['bible_add_openlp']
+        ok = 'Berean Standard Bible' in listed and 'Khmer Test Bible' not in listed and seen_there['found'] == 10 and \
+            seen_there['kept'] == ['Khmer Test Bible.sqlite'] and not any('.part' in f for f in seen_there['files'])
+        plugin.manager.reload_bibles()  # as after a restart
+        ok = ok and 'Berean Standard Bible' in plugin.manager.get_bibles()
+        if not ok or result['bible_add_failed'] or browser['process'].returncode or seen.get('error') or \
+                seen.get('page_errors') or seen.get('missing'):
+            finish(2)
+            return
+        if ONLY == 'bibles':
+            finish(0)
             return
         # edges: OpenLP's remote password switched on, phone/iPad screens, keyboard, end of service
         settings = Registry().get('settings')

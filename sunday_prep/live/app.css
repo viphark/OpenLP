@@ -636,6 +636,20 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 /* Edit slides and Look… sit over the Bible window */
 .bible-panel { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--panel); }
 .bible-panel[hidden] { display: none; }
+.bf-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 18px 24px; max-width: 760px; }
+.bf-body h3 { margin: 20px 0 4px; font-size: 15px; }
+.bf-body p { margin: 4px 0 10px; font-size: 13px; line-height: 1.55; }
+.bf-row { display: flex; align-items: center; gap: 12px; padding: 9px 12px; margin-top: 6px; border-radius: 8px; background: var(--raised); }
+.bf-row > span:first-child { flex: 1; min-width: 0; font-size: 14px; }
+.bf-row small { display: block; font-size: 12px; color: var(--muted); }
+.bf-say { font-size: 13.5px; }
+.bf-say:empty { margin: 0; }
+.bf-say.bad { color: var(--live); font-weight: 600; }
+.bf-verse { margin: 10px 0; padding: 12px 14px; border-left: 3px solid var(--accent); background: var(--bg); font-size: 16px; line-height: 1.7; }
+.bf-verse b { display: block; font-size: 12px; color: var(--muted); }
+.bf-field { display: block; margin: 12px 0; font-size: 13px; font-weight: 600; }
+.bf-field input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; height: 36px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; }
+.bf-actions { display: flex; gap: 10px; margin-top: 14px; }
 .bible-box { position: relative; }
 .bp-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .bp-head h2 { margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50%; }
@@ -791,7 +805,7 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 /* Simple mode: big, hard-to-miss buttons for new volunteers */
 .simple-only { display: none; }
 .app.simple .simple-only { display: inline-flex; }
-.app.simple #setlist-open, .app.simple #band-open, .app.simple .find-field, .app.simple .flow-item .del { display: none; }
+.app.simple #setlist-open, .app.simple #band-open, .app.simple #camera-open, .app.simple .find-field, .app.simple .flow-item .del { display: none; }
 .app.simple .nav { height: 110px; line-height: 108px; font-size: 40px; }
 .app.simple .dbtn { width: 64px; height: 52px; }
 .app.simple .dbtn svg { width: 40px; height: 34px; }
@@ -917,13 +931,13 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 
 /* Roles: a device without the PIN can watch; the presenter PIN moves slides only */
 .role-chip { border-color: #F59E0B; color: #FBBF24; }
-:root.role-viewer .nav-buttons, :root.role-viewer .display-buttons, :root.role-viewer #setlist-open, :root.role-viewer #band-open,
+:root.role-viewer .nav-buttons, :root.role-viewer .display-buttons, :root.role-viewer #setlist-open, :root.role-viewer #band-open, :root.role-viewer #camera-open, :root.role-viewer #pj-row button,
 :root.role-viewer #custom-open, :root.role-viewer #message-open, :root.role-viewer .lib-foot, :root.role-viewer .flow-item .del, :root.role-viewer .flow-item .more, :root.role-viewer .flow-bar,
 :root.role-viewer #live-song-edit, :root.role-viewer #live-edit, :root.role-viewer #live-loop, :root.role-viewer .preview-actions,
 :root.role-viewer #ready-form, :root.role-viewer .claude-tools { display: none !important; }
 :root.role-viewer .strip, :root.role-viewer #preroll-grid, :root.role-viewer .lib-list, :root.role-viewer .media-bar,
 :root.role-viewer #flow, :root.role-viewer #theme-open { pointer-events: none; }
-:root.role-presenter #setlist-open, :root.role-presenter #band-open, :root.role-presenter #custom-open, :root.role-presenter #message-open,
+:root.role-presenter #setlist-open, :root.role-presenter #band-open, :root.role-presenter #camera-open, :root.role-presenter #pj-row button, :root.role-presenter #custom-open, :root.role-presenter #message-open,
 :root.role-presenter .lib-foot, :root.role-presenter .flow-item .del, :root.role-presenter .flow-item .more, :root.role-presenter .flow-item .grip, :root.role-presenter .fh-more, :root.role-presenter .flow-bar, :root.role-presenter #live-song-edit, :root.role-presenter #live-edit,
 :root.role-presenter #live-loop, :root.role-presenter #theme-open, :root.role-presenter .claude { display: none !important; }
 
@@ -960,7 +974,7 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 #toolbar-more { display: none; }
 @media (max-width: 1400px) {
   #toolbar-more { display: inline-flex; }
-  #setlist-open, #custom-open, #message-open, #band-open { display: none; }
+  #setlist-open, #custom-open, #message-open, #band-open, #camera-open { display: none; }
 }
 /* short screens (an iPad on its side, a small laptop): the slides keep their room */
 @media (max-height: 900px) {
@@ -1012,3 +1026,18 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
   .bible-choose { flex: none; }
   .bible-foot .bible-actions { position: sticky; bottom: -12px; background: var(--panel); padding: 8px 0; }
 }
+
+/* projector power (under the projector preview, and in Settings) and the live camera */
+.pj-row { display: flex; flex-direction: column; gap: 4px; }
+.pj-item { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.pj-item .pj-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pj-item.bad .pj-text { color: var(--bad-text); }
+.pj-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.pj-dot.on { background: #30A46C; }
+.pj-dot.warming, .pj-dot.cooling { background: #F5A524; }
+.pj-list { display: flex; flex-direction: column; gap: 6px; }
+.pj-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.pj-form input { flex: 1 1 180px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 7px 9px; }
+.cam-list { display: flex; flex-direction: column; gap: 6px; }
+.cam-list .chip { text-align: left; }
+#camera-open.on { background: #C62828; border-color: #C62828; color: #FFF; }

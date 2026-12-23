@@ -31,7 +31,7 @@ if 'PySide6' in sys.modules:
 else:
     from PyQt5 import QtCore
 
-from . import bible_look, bible_ref, main_thread
+from . import bible_files, bible_look, bible_ref, main_thread
 
 log = logging.getLogger(__name__)
 
@@ -2209,6 +2209,7 @@ def _blueprint():
 
     from . import projector
     projector.add_routes(views, active)
+    _bible_file_routes(views, active)
     _claude_routes(views, active)
     _setlist_routes(views, active)
     _band_routes(views, active)
@@ -2370,7 +2371,7 @@ def _control_routes(views, active):
     """Full control without OpenLP's window: service files, song editing, custom slides, messages."""
     from flask import jsonify, request
     from openlp.core.api.lib import login_required
-    from . import control, song_edit, sync
+    from . import camera, control, pjlink, song_edit, sync
 
     def answer(work):
         active()
@@ -2383,6 +2384,8 @@ def _control_routes(views, active):
             return jsonify({'error': f'Something went wrong: {error}'}), 500
 
     sync.add_routes(views, answer)
+    camera.add_routes(views, answer, login_required, on_main)
+    pjlink.add_routes(views, answer, login_required, on_main)
 
     @views.route('/service-file')
     def service_file_state():
@@ -2611,6 +2614,55 @@ def _recovery_routes(views, active):
         active()
         on_main(recovery.dismiss)
         return jsonify({'ok': True})
+
+
+def _bible_file_routes(views, active):
+    """Adding a Bible from a file or from eBible.org, and taking one out."""
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import bible_add
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep Bible file')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    @views.route('/bible/free')
+    def bible_free():
+        return answer(lambda data: {'free': bible_add.FREE})
+
+    @views.route('/bible/read-file', methods=['POST'])
+    @login_required
+    def bible_read_file():
+        def work(data):
+            upload = request.files.get('file')
+            if upload is None or not upload.filename:
+                raise ValueError('Choose a file.')
+            if (request.content_length or 0) > bible_files.MAX_BYTES:
+                raise ValueError('This file is too big to be a Bible.')
+            return bible_add.read_file(Path(upload.filename.replace('\\', '/')).name, upload.read())
+        return answer(work)
+
+    @views.route('/bible/download', methods=['POST'])
+    @login_required
+    def bible_download():
+        return answer(lambda data: bible_add.download(str(data.get('id', ''))))
+
+    @views.route('/bible/save', methods=['POST'])
+    @login_required
+    def bible_save():
+        return answer(lambda data: bible_add.save(str(data.get('token', '')), data.get('name'), data.get('copyright'),
+                                                  on_main))
+
+    @views.route('/bible/remove', methods=['POST'])
+    @login_required
+    def bible_remove():
+        return answer(lambda data: {'kept': on_main(lambda: bible_add.remove(str(data.get('name', ''))))})
 
 
 def _claude_routes(views, active):
