@@ -41,6 +41,9 @@ jobs:
       - run: npm ci
       # ad-hoc signed ("-"): opens on Apple Silicon and Intel Macs after the one-time Gatekeeper fix
       - run: npx electron-builder --mac zip --x64 --arm64 --publish never -c.mac.identity=-
+      # with the stage screen up, the app must still be a normal program: menu bar, Dock, Force Quit, at the front
+      - run: bash test/mac-front.sh
+        timeout-minutes: 3
       - uses: actions/upload-artifact@v4
         with:
           name: abundant-life-live-mac
