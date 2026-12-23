@@ -219,14 +219,30 @@ the slides.
 
 Save the PDF into **Documents → Sunday → Sermon**, then Prepare this Sunday.
 
-**Got a PowerPoint (.pptx)?** Turn it into a PDF first:
+**Got a PowerPoint (.pptx)?** If it has no animations or videos, turn it into a PDF first:
 - **Keynote:** open the .pptx → File → Export To → PDF (tick "Include each stage of builds" if points appear
   one at a time) → save into the Sermon folder.
 - **No Keynote:** slides.google.com → upload the .pptx → File → Download → PDF document.
-- **Videos or key animations in the slides?** Drag the .pptx into OpenLP's Presentations panel instead. The slides
-  then run in Keynote (or PowerPoint) on the projector, with animations, and the presenter remote works. One-time
-  setup: install Keynote (free, App Store), then OpenLP → Settings → Configure OpenLP → Presentations → tick
-  **Keynote**, and restart OpenLP. Fonts used in the slides must be installed on this Mac. Test it before the service.
+- **Animations or videos in the slides?** See the next part.
+
+### PowerPoint and Keynote with animations
+
+The slides run in Keynote (or PowerPoint) on the projector, with their animations and videos.
+
+**Once per computer.** Mac: install Keynote (App Store), then OpenLP → Settings → Configure OpenLP → Presentations →
+tick **Keynote**, and restart OpenLP. In the Mac's settings, Security & Privacy → Privacy → **Accessibility**, tick
+OpenLP (it presses Keynote's Play for you). Windows: install PowerPoint and tick **PowerPoint** in the same place.
+
+**Each time.**
+1. Mac: open the .pptx in Keynote, look through the animations, and save it as a **.key** file. Keynote keeps most
+   PowerPoint animations, not all. Windows: use the .pptx as it is.
+2. Live screen: Libraries → **Presentations** → **+ Add PDFs or PowerPoints**, choose the file, then **+**.
+3. **NEXT** plays the next animation, or shows the next slide when this one is finished. **BACK** goes back one. They
+   never leave the presentation; when nothing is left the screen says so. **BLANK** and back keeps your place.
+4. Clicking a slide's picture starts that slide again, before its first animation.
+
+Fonts used in the slides must be installed on that computer. Try it on the projector before the service.
+**Must it work on any computer?** Export the slides as a video (MP4) and add that under Media: it plays by itself.
 
 Move old sermons out of the Sermon folder now and then; Sunday Prep uses the newest PDF.
 
