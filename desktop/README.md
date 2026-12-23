@@ -60,6 +60,9 @@ adds Sunday Prep; quit OpenLP and open the app, and from then on only the app is
 | Screens → Stage screen → *display* | The words-now-and-next stage screen on that display |
 | Screens → Turn projector and stage screen off (⌘⇧P / Ctrl+Shift+P) | OpenLP draws the projector again |
 
+The stage screen can also be moved or closed from the screen itself: move the mouse over it for a small bar, or click it
+and press Esc. Right-click works on both the stage screen and the projector.
+
 Each display holds one of the two: picking the stage screen for the projector's display moves the projector off it.
 The choices are remembered for that computer. Unplug the projector and its window closes; plug it back in and
 it comes back.

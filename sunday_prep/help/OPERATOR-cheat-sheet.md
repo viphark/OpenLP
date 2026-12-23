@@ -36,6 +36,7 @@ button.
 
 - **Screens → Projector →** pick the projector. The app shows the slides there; OpenLP's own projector steps aside.
 - **Screens → Stage screen →** pick the stage TV for words now and next.
+  To move or close it from the TV itself: move the mouse onto it and use the bar at the top, or click it and press **Esc**.
 - Anything odd during a service: **Screens → Turn projector and stage screen off** (**⌘⇧P**, Windows **Ctrl+Shift+P**)
   and OpenLP shows the projector again. Quitting the app does the same within 3 seconds.
 

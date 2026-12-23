@@ -16,6 +16,7 @@ const updater = require('./updater');
 const TITLE = 'Abundant Life Live';
 const ICON = path.join(__dirname, 'icon.png');
 const PRELOAD = path.join(__dirname, 'preload.js');
+const OUTPUT_PRELOAD = path.join(__dirname, 'output-preload.js');
 const PAGE = { live: '', projector: 'projector.html?claim=1', confidence: 'confidence.html' };
 const CHECK_MS = 2000;
 const HELLO_MS = 4000;
@@ -32,6 +33,7 @@ let checkTimer = null;
 let startedOpenLP = false;
 let pluginResult = { result: 'not-checked' };
 let helloTimer = null;
+let frontOnConnect = true;  // OpenLP takes the front while it starts: take it back once, when it is ready
 
 const base = () => `http://${settings.get('host')}:${settings.get('port')}`;
 const pageUrl = (which) => `${base()}/stage/abundant-life/${PAGE[which]}`;
@@ -80,8 +82,13 @@ async function tellOpenLP(body) {
 }
 function hello() {
   clearTimeout(helloTimer);
-  if (connected) tellOpenLP({ hide_openlp: settings.get('hideOpenLP') !== false, version: app.getVersion() });
   helloTimer = setTimeout(hello, HELLO_MS);
+  return connected ? tellOpenLP({ hide_openlp: settings.get('hideOpenLP') !== false, version: app.getVersion() }) : Promise.resolve(false);
+}
+// The Mac shows the menus of the program at the front, which can be OpenLP even with its window hidden
+function comeToFront() {
+  if (process.platform === 'darwin') app.focus({ steal: true });
+  if (windows.live && !windows.live.isDestroyed()) windows.live.focus();
 }
 function showOpenLP() {
   settings.set('hideOpenLP', false);
@@ -94,7 +101,9 @@ function toggleHideOpenLP(item) {
 }
 
 function onConnected() {
-  hello();
+  const front = frontOnConnect;
+  frontOnConnect = false;
+  hello().then(() => { if (front) comeToFront(); });
   if (windows.live) windows.live.loadURL(pageUrl('live'));
   for (const which of ['projector', 'confidence']) {
     if (windows[which]) windows[which].loadURL(pageUrl(which));
@@ -140,7 +149,7 @@ function openLive() {
   if (windows.live && !windows.live.isDestroyed()) {
     if (windows.live.isMinimized()) windows.live.restore();
     windows.live.show();
-    windows.live.focus();
+    comeToFront();
     return windows.live;
   }
   const saved = settings.get('liveBounds');
@@ -154,7 +163,7 @@ function openLive() {
   });
   windows.live = win;
   keepLinksOutside(win);
-  win.once('ready-to-show', () => { if (settings.get('liveMaximized')) win.maximize(); win.show(); });
+  win.once('ready-to-show', () => { if (settings.get('liveMaximized')) win.maximize(); win.show(); comeToFront(); });
   const save = () => {
     if (win.isDestroyed()) return;
     settings.set('liveMaximized', win.isMaximized());
@@ -191,12 +200,22 @@ function openOutput(which) {
     ...display.bounds, frame: false, show: false, backgroundColor: '#000000', title: which === 'projector' ? 'Projector' : 'Stage screen',
     icon: ICON, skipTaskbar: true, fullscreenable: true, hasShadow: false, resizable: false, movable: false,
     enableLargerThanScreen: true, autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
+    webPreferences: { ...(which === 'confidence' ? { preload: OUTPUT_PRELOAD } : {}), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   windows[which] = win;
   keepLinksOutside(win);
   win.setAlwaysOnTop(true, which === 'projector' ? 'screen-saver' : 'floating');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // skipTransformProcessType: without it Electron turns the whole app into a background helper on the Mac, with no
+  // menu bar, no Dock icon and no line in Force Quit (so no Screens menu to turn this window off again)
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  win.webContents.on('context-menu', () => Menu.buildFromTemplate([
+    ...otherPlaces(which).map((d) => ({ label: `Move to ${d.name}`, click: () => pickDisplay(which, d.id) })),
+    { type: 'separator' },
+    { label: which === 'projector' ? 'Turn projector off here' : 'Close stage screen', click: () => chooseDisplay(which, null) },
+  ]).popup({ window: win }));
+  if (which === 'confidence') win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape') { event.preventDefault(); chooseDisplay(which, null); }
+  });
   win.once('ready-to-show', () => {
     win.showInactive();  // don't take the keyboard from the operator
     if (process.platform !== 'darwin') win.setFullScreen(true);  // the Mac: exact bounds, no extra Space
@@ -225,6 +244,27 @@ function displayName(d, i) {
   return `${label} — ${d.size.width}×${d.size.height}${primary ? ' (this screen)' : ''}`;
 }
 
+// chosen by hand: ask first if it would cover the Live screen
+function pickDisplay(which, id) {
+  if (id === screen.getPrimaryDisplay().id && screen.getAllDisplays().length > 1) {
+    const answer = dialog.showMessageBoxSync(windows.live || undefined, {
+      type: 'question', buttons: ['Cancel', 'Use this screen'], defaultId: 0, cancelId: 0,
+      message: `Show the ${which === 'projector' ? 'projector' : 'stage screen'} on this screen?`,
+      detail: 'It will cover the Live screen. Turn it off again from the Screens menu (or press ' +
+        (process.platform === 'darwin' ? '⌘' : 'Ctrl+') + 'Shift+P).',
+    });
+    if (answer !== 1) { buildMenu(); return; }
+  }
+  chooseDisplay(which, id);
+}
+
+// where this window could go: every screen but its own and the one the other output is on
+function otherPlaces(which) {
+  const other = settings.get((which === 'projector' ? 'confidence' : 'projector') + 'Display');
+  return screen.getAllDisplays().map((d, i) => ({ id: d.id, name: displayName(d, i) }))
+    .filter((d) => String(d.id) !== String(settings.get(which + 'Display')) && String(d.id) !== String(other));
+}
+
 function screensChanged() {
   // a projector unplugged: its window closes; plugged back in: it comes back on its own
   openOutput('projector');
@@ -250,18 +290,7 @@ function outputMenu(which, label) {
       { type: 'separator' },
       ...displays.map((d, i) => ({
         label: displayName(d, i), type: 'radio', checked: String(current) === String(d.id) && !!displayFor(which),
-        click: () => {
-          if (d.id === screen.getPrimaryDisplay().id && displays.length > 1) {
-            const answer = dialog.showMessageBoxSync(windows.live || undefined, {
-              type: 'question', buttons: ['Cancel', 'Use this screen'], defaultId: 0, cancelId: 0,
-              message: `Show the ${which === 'projector' ? 'projector' : 'stage screen'} on this screen?`,
-              detail: 'It will cover the Live screen. Turn it off again from the Screens menu (or press ' +
-                (process.platform === 'darwin' ? '⌘' : 'Ctrl+') + 'Shift+P).',
-            });
-            if (answer !== 1) { buildMenu(); return; }
-          }
-          chooseDisplay(which, d.id);
-        },
+        click: () => pickDisplay(which, d.id),
       })),
     ],
   };
@@ -329,6 +358,7 @@ function openSettings() {
 
 function startOpenLP() {
   startedOpenLP = openlp.start(settings.get('openlpPath'));
+  frontOnConnect = true;
   sendWaiting();
   return startedOpenLP;
 }
@@ -364,6 +394,15 @@ handle('waiting:retry', () => { check(); return true; });
 handle('waiting:start-openlp', () => startOpenLP());
 handle('waiting:settings', () => { openSettings(); return true; });
 handle('app:info', () => ({ version: app.getVersion(), address: base(), plugin: pluginResult }));
+
+// the bar on the stage screen (output-preload.js): only that window may ask, and only about itself
+const fromStage = (name, work) => ipcMain.handle(name, (event, ...args) => {
+  if (!windows.confidence || event.sender !== windows.confidence.webContents) throw new Error('not allowed');
+  return work(...args);
+});
+fromStage('output:places', () => otherPlaces('confidence'));
+fromStage('output:move', (id) => { if (otherPlaces('confidence').some((d) => d.id === id)) setImmediate(pickDisplay, 'confidence', id); });
+fromStage('output:close', () => { setImmediate(chooseDisplay, 'confidence', null); });
 
 // ----- updates ----------------------------------------------------------------------------------------------------
 

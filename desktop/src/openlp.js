@@ -32,7 +32,7 @@ function start(custom) {
   const where = resolve(custom);
   try {
     let child;
-    if (process.platform === 'darwin') child = spawn('open', where.endsWith('.app') ? ['-a', where] : [where], { detached: true, stdio: 'ignore' });
+    if (process.platform === 'darwin') child = spawn('open', where.endsWith('.app') ? ['-g', '-a', where] : ['-g', where], { detached: true, stdio: 'ignore' });
     else child = spawn(where, [], { detached: true, stdio: 'ignore', cwd: path.dirname(where) === '.' ? undefined : path.dirname(where) });
     child.on('error', (e) => console.error('OpenLP did not start:', e.message));
     child.unref();

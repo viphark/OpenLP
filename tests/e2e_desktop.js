@@ -164,6 +164,21 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       await stage.waitForLoadState();
       await stage.waitForTimeout(1500);
       await stage.screenshot({ path: path.join(shotDir, 'desktop-stage.png') });
+      // no title bar: the mouse brings up a bar to move or close it, and Esc closes it
+      check('stage_bar_hidden_at_first', (await stage.locator('#al-output-bar').count()) === 0);
+      await stage.mouse.move(300, 300);
+      await stage.mouse.move(340, 320);
+      check('stage_bar', await waitFor(async () => (await stage.locator('#al-output-close').count()) === 1, 'bar'));
+      await stage.screenshot({ path: path.join(shotDir, 'desktop-stage-bar.png') });
+      await stage.locator('#al-output-close').click().catch(() => {});
+      check('stage_closed_from_bar', await waitFor(async () => !windowWith('confidence.html'), 'closed'));
+      await clickMenu(['Screens', 'Stage screen', 1]);
+      check('stage_opens_again', await waitFor(async () => { stage = windowWith('confidence.html'); return !!stage; }, 'again'));
+      await stage.waitForLoadState();
+      await stage.keyboard.press('Escape').catch(() => {});
+      check('stage_closed_with_esc', await waitFor(async () => !windowWith('confidence.html'), 'esc'));
+      await clickMenu(['Screens', 'Stage screen', 1]);
+      check('stage_opens_third_time', await waitFor(async () => !!windowWith('confidence.html'), 'third'));
     }
     await clickMenu(['Screens', 'Turn projector and stage screen off']);
     check('all_off', await waitFor(async () => !windowWith('confidence.html') && !windowWith('projector.html'), 'off'));
