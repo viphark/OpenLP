@@ -2371,7 +2371,7 @@ def _control_routes(views, active):
     """Full control without OpenLP's window: service files, song editing, custom slides, messages."""
     from flask import jsonify, request
     from openlp.core.api.lib import login_required
-    from . import control, song_edit, sync
+    from . import camera, control, pjlink, song_edit, sync
 
     def answer(work):
         active()
@@ -2384,6 +2384,8 @@ def _control_routes(views, active):
             return jsonify({'error': f'Something went wrong: {error}'}), 500
 
     sync.add_routes(views, answer)
+    camera.add_routes(views, answer, login_required, on_main)
+    pjlink.add_routes(views, answer, login_required, on_main)
 
     @views.route('/service-file')
     def service_file_state():

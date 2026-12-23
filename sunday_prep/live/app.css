@@ -805,7 +805,7 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 /* Simple mode: big, hard-to-miss buttons for new volunteers */
 .simple-only { display: none; }
 .app.simple .simple-only { display: inline-flex; }
-.app.simple #setlist-open, .app.simple #band-open, .app.simple .find-field, .app.simple .flow-item .del { display: none; }
+.app.simple #setlist-open, .app.simple #band-open, .app.simple #camera-open, .app.simple .find-field, .app.simple .flow-item .del { display: none; }
 .app.simple .nav { height: 110px; line-height: 108px; font-size: 40px; }
 .app.simple .dbtn { width: 64px; height: 52px; }
 .app.simple .dbtn svg { width: 40px; height: 34px; }
@@ -931,13 +931,13 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 
 /* Roles: a device without the PIN can watch; the presenter PIN moves slides only */
 .role-chip { border-color: #F59E0B; color: #FBBF24; }
-:root.role-viewer .nav-buttons, :root.role-viewer .display-buttons, :root.role-viewer #setlist-open, :root.role-viewer #band-open,
+:root.role-viewer .nav-buttons, :root.role-viewer .display-buttons, :root.role-viewer #setlist-open, :root.role-viewer #band-open, :root.role-viewer #camera-open, :root.role-viewer #pj-row button,
 :root.role-viewer #custom-open, :root.role-viewer #message-open, :root.role-viewer .lib-foot, :root.role-viewer .flow-item .del, :root.role-viewer .flow-item .more, :root.role-viewer .flow-bar,
 :root.role-viewer #live-song-edit, :root.role-viewer #live-edit, :root.role-viewer #live-loop, :root.role-viewer .preview-actions,
 :root.role-viewer #ready-form, :root.role-viewer .claude-tools { display: none !important; }
 :root.role-viewer .strip, :root.role-viewer #preroll-grid, :root.role-viewer .lib-list, :root.role-viewer .media-bar,
 :root.role-viewer #flow, :root.role-viewer #theme-open { pointer-events: none; }
-:root.role-presenter #setlist-open, :root.role-presenter #band-open, :root.role-presenter #custom-open, :root.role-presenter #message-open,
+:root.role-presenter #setlist-open, :root.role-presenter #band-open, :root.role-presenter #camera-open, :root.role-presenter #pj-row button, :root.role-presenter #custom-open, :root.role-presenter #message-open,
 :root.role-presenter .lib-foot, :root.role-presenter .flow-item .del, :root.role-presenter .flow-item .more, :root.role-presenter .flow-item .grip, :root.role-presenter .fh-more, :root.role-presenter .flow-bar, :root.role-presenter #live-song-edit, :root.role-presenter #live-edit,
 :root.role-presenter #live-loop, :root.role-presenter #theme-open, :root.role-presenter .claude { display: none !important; }
 
@@ -974,7 +974,7 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 #toolbar-more { display: none; }
 @media (max-width: 1400px) {
   #toolbar-more { display: inline-flex; }
-  #setlist-open, #custom-open, #message-open, #band-open { display: none; }
+  #setlist-open, #custom-open, #message-open, #band-open, #camera-open { display: none; }
 }
 /* short screens (an iPad on its side, a small laptop): the slides keep their room */
 @media (max-height: 900px) {
@@ -1026,3 +1026,18 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
   .bible-choose { flex: none; }
   .bible-foot .bible-actions { position: sticky; bottom: -12px; background: var(--panel); padding: 8px 0; }
 }
+
+/* projector power (under the projector preview, and in Settings) and the live camera */
+.pj-row { display: flex; flex-direction: column; gap: 4px; }
+.pj-item { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.pj-item .pj-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pj-item.bad .pj-text { color: var(--bad-text); }
+.pj-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.pj-dot.on { background: #30A46C; }
+.pj-dot.warming, .pj-dot.cooling { background: #F5A524; }
+.pj-list { display: flex; flex-direction: column; gap: 6px; }
+.pj-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.pj-form input { flex: 1 1 180px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 7px 9px; }
+.cam-list { display: flex; flex-direction: column; gap: 6px; }
+.cam-list .chip { text-align: left; }
+#camera-open.on { background: #C62828; border-color: #C62828; color: #FFF; }

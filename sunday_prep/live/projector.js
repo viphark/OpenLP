@@ -101,6 +101,7 @@
       data.scripts.forEach(run);
       seq = data.seq;
       syncVideo(data.video, data.now);
+      if (window.sundayPrepCamera) window.sundayPrepCamera(data.camera, data.blanked);
       document.body.dataset.state = 'ok';
     } catch (error) {
       document.body.dataset.state = 'waiting';  // OpenLP closed or restarting: keep the last picture

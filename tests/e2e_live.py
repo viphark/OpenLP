@@ -11,6 +11,7 @@ Needs Node with Playwright (tests/e2e_live_browser.js). Prints a JSON result and
 import json
 import os
 import shutil
+import socketserver
 import subprocess
 import sys
 import traceback
@@ -33,6 +34,7 @@ from openlp.core.version import get_version  # noqa: E402
 # E2E_ONLY=early: the Live screen, projector and Claude; E2E_ONLY=late: the Bible window and everything after it.
 #   early, late and edit together are all the checks, and can run at the same time on ports of their own.
 # E2E_ONLY=bibles: adding a Bible and taking one out (e2e_bible_add_browser.js); 'late' has these too.
+# E2E_ONLY=extras: printing, projector power and the live camera (e2e_extras_browser.js); 'edit' has these too.
 # E2E_ONLY=serve: no checks; the test service stays open for trying things by hand.
 PORT = int(os.environ.get('E2E_PORT', 14316))
 WS_PORT, CLAUDE_PORT = PORT + 1, PORT + 83
@@ -270,6 +272,9 @@ def prepare(sm, plugin, live_api):
         elif ONLY == 'bibles':
             install_test_bibles()
             bible_add_phase()
+        elif ONLY == 'extras':
+            install_test_bibles()
+            extras_phase()
         elif ONLY in ('edit', 'serve'):
             edit_phase()
         else:
@@ -473,6 +478,66 @@ def edit_done():
     result['edit'] = seen
     result['edit_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
     bad = browser['process'].returncode or result['edit_failed'] or seen.get('error') or seen.get('page_errors')
+    if bad or seen.get('missing'):
+        finish(2)
+        return
+    extras_phase()
+
+
+class FakeProjector(socketserver.BaseRequestHandler):
+    """A PJLink projector with the password "hall": off, then warming up for one question, then on."""
+    power = '0'
+
+    def handle(self):
+        import hashlib
+        self.request.sendall(b'PJLINK 1 498e4a67\r')
+        login = hashlib.md5(b'498e4a67hall').hexdigest()
+        first = True
+        while True:
+            line = b''
+            while not line.endswith(b'\r'):
+                byte = self.request.recv(1)
+                if not byte:
+                    return
+                line += byte
+            line = line.decode().strip()
+            if first and not line.startswith(login):
+                self.request.sendall(b'PJLINK ERRA\r')
+                return
+            line = line[len(login):] if first else line
+            first = False
+            kind = type(self)
+            answer = {'%1POWR ?': kind.power, '%1ERST ?': '000010', '%1LAMP ?': '1234 1'}.get(line, 'OK')
+            if line == '%1POWR ?' and kind.power in '23':
+                kind.power = '1' if kind.power == '3' else '0'
+            if line in ('%1POWR 1', '%1POWR 0'):
+                kind.power = '3' if line.endswith('1') else '2'
+            self.request.sendall(f'{line[:6]}={answer}\r'.encode())
+
+
+def extras_phase():
+    """Printing the order of service, a networked projector on and off, a live camera on the projector."""
+    try:
+        from openlp.core.common.registry import Registry
+        from openlp.core.projectors.db import Projector
+        server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), FakeProjector)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        # one set up in OpenLP's own Projector Manager, unplugged
+        Registry().get('projector_manager').projectordb.add_projector(
+            Projector(ip='127.0.0.1', port='9', name='Foyer', pin='', location='', notes=''))
+        (work / 'pjlink-port').write_text(str(server.server_address[1]))
+        start_browser('e2e_extras_browser.js', 'extras.json', then=extras_done)
+    except Exception:
+        result['error'] = traceback.format_exc()
+        finish(1)
+
+
+def extras_done():
+    out = browser['out']
+    seen = json.loads(out.read_text()) if out.exists() else {'missing': True}
+    result['extras'] = seen
+    result['extras_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
+    bad = browser['process'].returncode or result['extras_failed'] or seen.get('error') or seen.get('page_errors')
     finish(2 if bad or seen.get('missing') else 0)
 
 

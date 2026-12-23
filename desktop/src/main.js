@@ -6,7 +6,7 @@
 //          running, OpenLP hides its own projector, and takes it back by itself if the app closes or stops.
 'use strict';
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, screen, session, shell, systemPreferences } = require('electron');
 const path = require('path');
 const settings = require('./store');
 const openlp = require('./openlp');
@@ -232,6 +232,22 @@ function screensChanged() {
   buildMenu();
 }
 
+// ----- the live camera: only the projector window may open one, and never a microphone ------------------------------
+
+async function mayUseCamera(contents, details) {
+  const projector = windows.projector;
+  if (!projector || projector.isDestroyed() || contents !== projector.webContents) return false;
+  if (!isLocal(details.requestingUrl || contents.getURL()) || (details.mediaTypes || []).includes('audio')) return false;
+  // the Mac asks the person once (and again after an update of the app)
+  return process.platform !== 'darwin' || systemPreferences.askForMediaAccess('camera');
+}
+function guardCamera() {
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (permission !== 'media') { callback(true); return; }  // as Electron does without a handler
+    mayUseCamera(contents, details).then(callback, () => callback(false));
+  });
+}
+
 // ----- menus ------------------------------------------------------------------------------------------------------
 
 function zoom(step) {
@@ -429,6 +445,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', openLive);
   app.whenReady().then(async () => {
     app.setName(TITLE);
+    guardCamera();
     // the Mac's Dock wants a rounded icon with a margin, like every other Mac app
     if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-mac.png'));
     buildMenu();

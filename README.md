@@ -27,6 +27,9 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
   versions, found by reference or by words, with editable slides and saved looks.
 - **Add Bibles from ALLive:** free public domain ones from eBible.org, or a file the church may use (OSIS, Zefania, OpenSong,
   USFX, USFM, verse-per-line, or a Bible from another OpenLP).
+- **Print the order of service** with times, notes and, if wanted, the words.
+- **Projector power:** turn networked (PJLink) projectors on and off, and see lamp hours and faults.
+- **Live camera on the projector** (in the desktop app): a USB camera or HDMI capture box; the next slide replaces it.
 - **Keep computers the same:** songs, custom slides, themes, Bible looks and services stay the same on every computer
   through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
   people change the same thing.
@@ -54,6 +57,8 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/sync_core.py` | The rules for keeping computers the same: versions, conflicts, safety stops (no OpenLP code) |
 | `sunday_prep/lib/sync.py` | Syncs OpenLP's songs, slides, themes and services by those rules |
 | `sunday_prep/lib/bible_files.py` | Reads Bible files of every kind and keeps them as a small database (no OpenLP code) |
+| `sunday_prep/lib/pjlink.py` | Turning networked projectors on and off (no OpenLP code) |
+| `sunday_prep/lib/camera.py` | Which live camera is on the projector; the app's projector window opens it |
 | `sunday_prep/lib/bible_add.py` | Adding and removing Bibles from the Live screen |
 | `sunday_prep/lib/claude.py` | The Ask Claude features (Claude API over HTTPS) |
 | `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |

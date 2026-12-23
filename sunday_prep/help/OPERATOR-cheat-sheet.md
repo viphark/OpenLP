@@ -120,6 +120,27 @@ Recent passages stay in the Bible tab: click one to open it again. **Esc** steps
 
 Bibles don't sync: add them on each computer.
 
+## Printing the order of service
+
+**Run sheet** (in the Timers panel) → **Print…**, or click the service name → **Print…**. It opens in the web browser. Choose
+times, notes and the words of songs and readings, click the heading to change it, then **Print** (or save as PDF there).
+
+## Projector on and off
+
+For a projector on the church network that speaks PJLink. Set it up once: Settings (the cog) → **Turn the projector on
+and off from here**; the address and password are in the projector's own menu (turn on "standby network" there too).
+Then **Turn on** / **Turn off** are under the projector preview. Turning off asks once more. Leave the mains power on
+while it cools down.
+
+## A live camera on the projector
+
+Needs the **Abundant Life Live app** showing the projector (**Screens → Projector**). Plug the camera into the church
+computer; one with HDMI needs a small USB capture box. Then **Camera** (top) → **Show**. The first time, and after the app
+updates, a Mac asks if the app may use the camera: choose **OK**.
+
+- **Stop camera** (red), or any slide you show, puts the slides back. Blank hides the camera too.
+- A camera has no sound here, and a **Message** doesn't show over it.
+
 ## The same songs and services on every computer
 
 Settings (the cog) → **Keep computers the same**. Songs with their backing tracks, custom slides, themes, Bible looks,

@@ -80,10 +80,11 @@
         <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
         <span>Find a song, verse or file</span><kbd>⌘F</kbd>
       </button>
-      <button id="toolbar-more" class="chip" type="button" aria-haspopup="menu" title="Set list, quick slide, message, band">More ▾</button>
+      <button id="toolbar-more" class="chip" type="button" aria-haspopup="menu" title="Set list, quick slide, message, camera, band">More ▾</button>
       <button id="setlist-open" class="chip" type="button" title="Build Sunday's set list: see when each song was last played">Set list</button>
       <button id="custom-open" class="chip" type="button" title="A quick text slide (e.g. Please silence your phones)">+ Slide</button>
       <button id="message-open" class="chip" type="button" title="A message across the bottom of the projector, without leaving the slide">Message</button>
+      <button id="camera-open" class="chip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Show a live camera on the projector">Camera</button>
       <button id="band-open" class="chip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Chord charts for the band: on their phones and tablets, and to take home">Band</button>
       <div class="display-buttons" role="toolbar" aria-label="Display">
         <button class="dbtn" data-display="show" aria-pressed="false" aria-label="Show" title="Show">
@@ -189,6 +190,7 @@
       </div>
       <div class="screen mini" id="proj-screen"><img id="proj-image" alt="Projector preview"><iframe id="proj-mirror" class="mirror" title="What the projector shows" tabindex="-1" aria-hidden="true"></iframe></div>
       <span class="out-name">Projector</span>
+      <div id="pj-row" class="pj-row" role="group" aria-label="Projector power" hidden></div>
       <div class="confidence" id="confidence" title="The stage screen, as the band sees it (Tools → Sunday Prep → Open confidence monitor)">
         <!-- the real confidence monitor page, drawn at 1920×1080 and scaled down (app.js) -->
         <iframe id="conf-frame" class="conf-frame" title="Confidence monitor" tabindex="-1" aria-hidden="true"></iframe>
@@ -545,6 +547,18 @@
       <h3 id="st-h-screen">Projector screen</h3>
       <div id="st-screens" class="st-screens" role="radiogroup" aria-labelledby="st-h-screen"></div>
     </section>
+    <section class="st-section" aria-labelledby="st-h-power">
+      <h3 id="st-h-power">Turn the projector on and off from here</h3>
+      <p class="muted st-hint">For projectors on the church network that speak PJLink (most with a network socket). The address and PJLink password are in the projector's own menu.</p>
+      <div id="pj-list" class="pj-list"></div>
+      <form id="pj-form" class="pj-form">
+        <input id="pj-name" maxlength="40" autocomplete="off" placeholder="Name (Main hall)" aria-label="Projector name">
+        <input id="pj-host" maxlength="100" autocomplete="off" placeholder="Address (192.168.1.50)" aria-label="Projector address" required>
+        <input id="pj-password" type="password" maxlength="64" autocomplete="off" placeholder="PJLink password (if it has one)" aria-label="PJLink password">
+        <button id="pj-add" class="chip" type="submit">Add projector</button>
+      </form>
+      <p id="pj-say" class="muted" role="status"></p>
+    </section>
     <section class="st-section" aria-labelledby="st-h-pins">
       <h3 id="st-h-pins">Who can control ALLive from other devices</h3>
       <p id="st-pin-state" class="muted"></p>
@@ -614,7 +628,7 @@
 
 <div id="runsheet" class="find" role="dialog" aria-labelledby="rs-title" hidden>
   <div class="find-box editor-box">
-    <div class="cd-head"><h2 id="rs-title">Run sheet</h2><button id="rs-close" class="chip small" type="button">Close</button></div>
+    <div class="cd-head"><h2 id="rs-title">Run sheet</h2><a id="rs-print" class="chip small" href="print.html" target="_blank" rel="noopener" title="Print the order of service, with or without the words">Print…</a><button id="rs-close" class="chip small" type="button">Close</button></div>
     <p class="muted">Minutes for each item. The Timers panel then says if the service is running late or early.</p>
     <table class="rs-table"><thead><tr><th>Starts</th><th>Item</th><th>Minutes</th></tr></thead><tbody id="rs-rows"></tbody></table>
     <p id="rs-total" class="muted"></p>
@@ -635,6 +649,14 @@
       <button id="cd-primary" class="nav next cd-primary" type="button"></button>
     </div>
   </div>
+</div>
+
+<div id="camera-pop" class="layout-pop band-pop" role="dialog" aria-label="Camera" hidden>
+  <span class="label muted">Live camera on the projector</span>
+  <p id="cam-say" class="band-help" role="status"></p>
+  <div id="cam-list" class="cam-list"></div>
+  <div class="band-actions"><button id="cam-look" class="chip small" type="button">Look for cameras again</button></div>
+  <p class="band-help">No sound comes with it. The next slide you show takes the projector back.</p>
 </div>
 
 <div id="band-pop" class="layout-pop band-pop" role="dialog" aria-label="Band" hidden>
@@ -741,5 +763,7 @@
 <script src="bible-fit.js"></script>
 <script src="bible.js"></script>
 <script src="bible-add.js"></script>
+<script src="power.js"></script>
+<script src="camera.js"></script>
 </body>
 </html>

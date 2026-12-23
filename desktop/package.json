@@ -33,6 +33,9 @@
       "icon": "build/icon-mac.png",
       "identity": null,
       "minimumSystemVersion": "11.0",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Abundant Life Live shows this camera on the projector when you choose it."
+      },
       "artifactName": "Abundant-Life-Live-${version}-mac-${arch}.${ext}"
     },
     "win": {
