@@ -2209,6 +2209,7 @@ def _blueprint():
 
     from . import projector
     projector.add_routes(views, active)
+    _song_file_routes(views, active)
     _claude_routes(views, active)
     _setlist_routes(views, active)
     _band_routes(views, active)
@@ -2611,6 +2612,80 @@ def _recovery_routes(views, active):
         active()
         on_main(recovery.dismiss)
         return jsonify({'ok': True})
+
+
+def _song_file_routes(views, active):
+    """Songs from and to other programs, and songs that are in the library twice (song_add.py)."""
+    from flask import Response, jsonify, request
+    from urllib.parse import quote
+    from openlp.core.api.lib import login_required
+    from . import song_add, song_files, sync
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep song files')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    @views.route('/song-files/read', methods=['POST'])
+    @login_required
+    def song_files_read():
+        def work(data):
+            if (request.content_length or 0) > song_files.MAX_BYTES:
+                raise ValueError('That is too much for one time. Send the files in parts.')
+            files = [(f.filename.replace('\\', '/'), f.read()) for f in request.files.getlist('file') if f.filename]
+            if not files:
+                raise ValueError('Choose a file.')
+            return song_add.read(files, on_main)
+        return answer(work)
+
+    @views.route('/song-files/look', methods=['POST'])
+    def song_files_look():
+        return answer(lambda data: song_add.look(data.get('token'), data.get('n', -1)))
+
+    @views.route('/song-files/add', methods=['POST'])
+    @login_required
+    def song_files_add():
+        def work(data):
+            done = song_add.add(data.get('token'), list(data.get('songs') or []), str(data.get('folder') or ''),
+                                bool(data.get('own_folders')), bool(data.get('last')), on_main)
+            if data.get('last'):
+                sync.nudge()
+            return done
+        return answer(work)
+
+    @views.route('/song-files/export')
+    def song_files_export():
+        active()
+        try:
+            name, body = song_add.send_out(request.args.get('kind', ''), request.args.get('folder', ''),
+                                           request.args.get('id', ''), on_main)
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        return Response(body, mimetype='application/octet-stream', headers={
+            'Content-Disposition': f"attachment; filename*=UTF-8''{quote(name)}"})
+
+    @views.route('/song-duplicates')
+    def song_duplicates_get():
+        return answer(lambda data: song_add.duplicates(on_main))
+
+    @views.route('/song-duplicates/different', methods=['POST'])
+    @login_required
+    def song_duplicates_different():
+        return answer(lambda data: song_add.different(list(data.get('ids') or []), on_main))
+
+    @views.route('/song-duplicates/keep', methods=['POST'])
+    @login_required
+    def song_duplicates_keep():
+        def work(data):
+            done = on_main(lambda: song_add.keep_one(data.get('keep', 0), list(data.get('remove') or [])))
+            sync.nudge()
+            return done
+        return answer(work)
 
 
 def _claude_routes(views, active):

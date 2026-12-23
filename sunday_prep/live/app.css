@@ -874,6 +874,45 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .se-chip button { color: inherit; opacity: .8; font-size: 14px; line-height: 1; padding: 0 4px; }
 .se-chip-c { background: #B91C1C; } .se-chip-b { background: #7E22CE; } .se-chip-p { background: #B45309; } .se-chip-i, .se-chip-e, .se-chip-o { background: #475569; }
 .se-chip.missing { background: transparent; color: var(--bad-text); outline: 1px dashed var(--bad-text); }
+.sf-body { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.sf-body p, #sf-say { margin: 0; line-height: 1.5; }
+#sf-say:empty { display: none; }
+.sf-bad, #sf-say.sf-bad { color: var(--bad-text); font-weight: 600; }
+.sf-how { margin: 0; padding-left: 20px; line-height: 1.7; }
+.sf-problems { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.sf-problems summary { cursor: pointer; font-weight: 700; }
+.sf-problems ul { margin: 6px 0 0; padding-left: 20px; max-height: 120px; overflow-y: auto; }
+.sf-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.sf-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; max-height: 50vh; overflow-y: auto; }
+.sf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 7px 10px; border-bottom: 1px solid var(--border); content-visibility: auto; contain-intrinsic-size: auto 48px; }
+.sf-row:last-child { border-bottom: 0; }
+.sf-row > label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.sf-row input, .sf-card input, .sf-choice input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
+.sf-song { min-width: 0; }
+.sf-song b, .sf-song small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-song b { font-size: 14px; }
+.sf-body small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.sf-mark { font-size: 11px; font-weight: 700; border: 1px solid var(--border); border-radius: 4px; padding: 2px 7px; }
+.sf-mark.have { color: var(--muted); font-weight: 400; }
+.sf-words { flex-basis: 100%; max-height: 220px; overflow-y: auto; background: var(--bg); border-radius: 4px; padding: 8px 10px; font-size: 13px; line-height: 1.6; }
+.sf-words p { margin: 0 0 8px; padding-left: 34px; position: relative; white-space: pre-line; }
+.sf-words p b { position: absolute; left: 0; font-size: 11px; color: var(--muted); }
+.sf-folder { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-right: auto; }
+.sf-folder select { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 6px 8px; font: inherit; max-width: 260px; }
+.sf-choice { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.sf-choice b, .sf-choice small { display: block; }
+.sf-body hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 2px 0; }
+a.cd-primary { text-decoration: none; }
+#song-files .cd-actions { flex-wrap: wrap; }
+#song-files .cd-actions:empty { display: none; }
+#song-files .cd-actions .cd-primary { flex: 0 1 auto; padding: 0 28px; }
+.sf-groups { display: flex; flex-direction: column; gap: 14px; }
+.sf-group { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.sf-group h3 { margin: 0; font-size: 13px; }
+.sf-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.sf-card { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 6px; padding: 10px; cursor: pointer; min-width: 0; }
+.sf-card:has(input:checked) { border-color: var(--accent); }
+.sf-keep { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .leave-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; background: var(--pop); border: 1px solid var(--sel); border-radius: 6px; padding: 10px 12px; font-size: 13px; }
 .leave-bar span { margin-right: auto; font-weight: 700; }
 @media (max-width: 760px) { .se-body { flex-direction: column; } .se-preview { position: static; width: 100%; max-height: 40vh; } }

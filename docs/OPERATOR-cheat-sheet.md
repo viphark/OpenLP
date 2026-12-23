@@ -257,6 +257,19 @@ Presentations plugin must be Active (Settings → Manage Plugins).
 Copy the message with the lyrics → **Tools → Sunday Prep → Add song from text…** → paste → check the right-hand
 side → **Add to library**.
 
+## Songs from SongSelect, ProPresenter or EasyWorship
+
+In Libraries → **Songs**, press **+ Import** (or drop the files there). You see every song that was found before anything
+is added: new ones are ticked, ones the library already has are not. **Words** shows a song. Choose a folder, then **Add**.
+- **SongSelect:** the lyrics downloaded as .txt or .usr.
+- **ProPresenter:** its .pro, .pro6, .pro5 or .pro4 files, as many as you like, or a zip of them.
+- **EasyWorship 6 and 7:** *Songs.db* and *SongWords.db*, both at once. **2009:** *Songs.DB* and *Songs.MB*, both at once.
+- **OpenLP:** *songs.sqlite* from the other computer.
+
+**⋯** beside it has **Export songs…** (for OpenLP, or plain text for other programs), **Find double songs…** and **Bring
+back a deleted song…**. Double songs are found by their words: choose the one to keep, and the other goes to the deleted
+songs. A translation with the same title is listed too: press **They're different** and it won't be listed again.
+
 ## Making songs follow the band
 
 In ALLive, right-click a song → **Edit song…** (or **+ New** in Libraries). The slides show on the right as you type.

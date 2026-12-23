@@ -17,7 +17,7 @@ TAG = re.compile(r'^[vcbpieo](\d[\w.\-]{0,11}|[a-z]{1,2})$')
 FORCED_BREAK = '[--}{--]'  # OpenLP always starts a new slide here ("[---]" only when the words don't fit)
 WORDS_KEY = 'sunday_prep_words'
 KEEP_VERSIONS = 10
-KEEP_DELETED = 30
+KEEP_DELETED = 1000  # taking out double songs can delete many at once
 
 
 def _registry():
@@ -165,9 +165,10 @@ def deleted_songs():
 
 # ----- saving -----------------------------------------------------------------------------------------------------
 
-def save_song(data):
+def save_song(data, refresh=True):
     """Create or update a song and refresh it in the service. With 'only_here' (an item's id) the words change in
-    this service only. A new song with a title already in the library answers {'duplicate': [titles]} first."""
+    this service only. A new song with a title already in the library answers {'duplicate': [titles]} first.
+    ``refresh``: False when many songs are added one after another, and OpenLP's list is drawn again at the end."""
     from openlp.plugins.songs.lib import clean_song
     from openlp.plugins.songs.lib.db import Author, Song, Topic
     from openlp.plugins.songs.lib.openlyricsxml import SongXML
@@ -232,7 +233,8 @@ def save_song(data):
         raise ValueError('OpenLP couldn\'t save the song')
     if before is not None and before != song_content(song):
         _keep_version(song.id, before)
-    refresh_song_everywhere(plugin, song.id)
+    if refresh:
+        refresh_song_everywhere(plugin, song.id)
     return {'id': int(song.id), 'title': str(song.title)}
 
 

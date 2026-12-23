@@ -21,8 +21,8 @@ TAG_NAMES = {VERSE: 'Verse', CHORUS: 'Chorus', BRIDGE: 'Bridge', PRE_CHORUS: 'Pr
 
 _SECTION_WORDS = [
     (r'pre[\s-]?chorus|pre|lift|channel|build', PRE_CHORUS),
-    (r'chorus|refrain|ch|chor', CHORUS),
-    (r'verse|vs|v', VERSE),
+    (r'chorus|refrain|ch|chor|បន្ទរ', CHORUS),
+    (r'verse|vs|v|វគ្គ', VERSE),
     (r'bridge|br', BRIDGE),
     (r'intro', INTRO),
     (r'outro|ending|end|tag|coda', ENDING),
@@ -47,9 +47,12 @@ _CCLI_LICENCE = re.compile(r'ccli\s*licen[cs]e', re.IGNORECASE)
 _COPYRIGHT = re.compile(r'^\s*(?:©|\(c\)|copyright\b)', re.IGNORECASE)
 _SONGSELECT_TERMS = re.compile(r'songselect|terms of use|all rights reserved|used by permission|www\.ccli\.com',
                                re.IGNORECASE)
-_WRITERS = re.compile(r'^\s*(?:words\s*(?:and|&)\s*music\s*(?:by)?|written\s*by|writers?|by)\s*:?\s*(.+)$',
+_WRITERS = re.compile(r'^\s*(?:words\s*(?:and|&)\s*music\s*(?:by\b)?|written\s*by\b|writers?\s*:|by\s*:)\s*:?\s*(.+)$',
                       re.IGNORECASE)
-_KEY_TEMPO = re.compile(r'^\s*(?:key|tempo|time|bpm|capo)\b\s*[:=-]?\s*\S.*$', re.IGNORECASE)
+_BY = re.compile(r'^\s*by\s+(.+)$', re.IGNORECASE)  # only right under the title: "By Your side" is a lyric
+# "Key: G", "Tempo 72", "Time 4/4", "Capo 2"; not "Time after time"
+_KEY_TEMPO = re.compile(r'^\s*(?:(?:key|tempo|time|bpm|capo)\s*[:=]\s*\S.*|key\s+(?:of\s+)?[A-G][#b♯♭]?m?|'
+                        r'(?:tempo|time|bpm|capo)\s+\d[\d/]*(?:\s*bpm)?)\s*$', re.IGNORECASE)
 
 
 @dataclass
@@ -89,7 +92,7 @@ def is_chord_line(line: str) -> bool:
     return any(_CHORD.match(t) or re.fullmatch(r'n\.?c\.?', t, re.IGNORECASE) for t in tokens)
 
 
-def _heading(line: str):
+def heading(line: str):
     """(tag, number or None, repeat count) if the line is a section heading, else None."""
     match = _HEADING.match(line.strip())
     if not match:
@@ -105,28 +108,47 @@ def _heading(line: str):
 
 _CHORDPRO_TITLE = re.compile(r'^\s*\{\s*(?:title|t)\s*:\s*(.+?)\s*\}\s*$', re.IGNORECASE)
 _CHORDPRO_HEADING = re.compile(r'^\s*\{\s*(?:comment|c|ci|start_of_|so)(?:\s*:\s*|_?)([^}]*)\}\s*$', re.IGNORECASE)
+_CHORDPRO_ABOUT = re.compile(r'^\s*\{\s*(?:meta\s*:\s*)?(lyricist|composer|artist|author|ccli|copyright)'
+                             r'\s*[:\s]\s*(.+?)\s*\}\s*$', re.IGNORECASE)
+_SECTION_ENDS = '\x1e'  # a line of our own: what follows doesn't belong to the section before it
 _CHORDPRO_OTHER = re.compile(r'^\s*\{[^}]*\}\s*$')
 
 
 def _chordpro(lines: List[str], song: ParsedSong) -> List[str]:
     """ChordPro files: {title: ...} becomes the title, {c: Chorus} / {start_of_chorus} headings, other {...} go."""
     out = []
-    for line in lines:
+    for at, line in enumerate(lines):
+        about = _CHORDPRO_ABOUT.match(line)
+        if about:
+            what, value = about.group(1).lower(), about.group(2)
+            if what == 'ccli':
+                song.ccli_number = re.sub(r'\D', '', value)
+            elif what == 'copyright':
+                song.copyright = value
+            else:
+                song.authors += [a for a in _split_authors(value) if a not in song.authors]
+            continue
         title = _CHORDPRO_TITLE.match(line)
         if title:
             song.title = song.title or title.group(1)
             continue
-        heading = _CHORDPRO_HEADING.match(line)
-        if heading:
-            text = heading.group(1).strip()
+        named = _CHORDPRO_HEADING.match(line)
+        if named:
+            text = named.group(1).strip()
             if text.lower() in ('c', 'oc', 'chorus'):
                 text = 'Chorus'
             elif text.lower() in ('v', 'ov', 'verse'):
                 text = 'Verse'
             elif text.lower() in ('b', 'ob', 'bridge'):
                 text = 'Bridge'
-            if _heading(text):
+            if heading(text):
                 out.append(text)
+                # "{c: Chorus}" alone: the chorus again, and the next words are a verse
+                if not re.match(r'\s*\{\s*(?:start_of|so)', line) and not ''.join(lines[at + 1:at + 2]).strip():
+                    out.append(_SECTION_ENDS)
+            continue
+        if re.match(r'\s*\{\s*(?:end_of_|eo[cvb]\b)', line, re.IGNORECASE):
+            out.append(_SECTION_ENDS)
             continue
         if _CHORDPRO_OTHER.match(line):
             continue
@@ -150,7 +172,7 @@ def merge_chord_lines(lines: List[str]) -> Tuple[List[str], int]:
         line = lines[i].expandtabs(4)
         if line.strip() and is_chord_line(line):
             below = lines[i + 1].expandtabs(4) if i + 1 < len(lines) else ''
-            if below.strip() and not is_chord_line(below) and not _heading(below.strip()):
+            if below.strip() and not is_chord_line(below) and not heading(below.strip()):
                 merged = below.rstrip()
                 tokens = _chord_tokens(line)
                 past_end = [chord for column, chord in tokens if column >= len(merged)]
@@ -199,7 +221,8 @@ def _split_metadata(lines: List[str], song: ParsedSong) -> List[str]:
             song.copyright = re.split(r'\s*(?:All rights reserved|Used by permission)', text,
                                       flags=re.IGNORECASE)[0].strip(' .,;')
             continue
-        writers = _WRITERS.match(stripped)
+        under_title = kept and kept[-1].strip() and sum(1 for k in kept if k.strip()) == 1
+        writers = _WRITERS.match(stripped) or (under_title and _BY.match(stripped))
         if writers:
             song.authors = _split_authors(writers.group(1))
             continue
@@ -243,8 +266,8 @@ def parse_lyrics(text: str, title: str = '', keep_chords: bool = False) -> Parse
     non_empty = [i for i, line in enumerate(lines) if line.strip()]
     if not song.title and non_empty:
         first = non_empty[0]
-        next_is_gap = first + 1 >= len(lines) or not lines[first + 1].strip() or _heading(lines[first + 1])
-        if not _heading(lines[first]) and next_is_gap and len(lines[first]) <= 60:
+        next_is_gap = first + 1 >= len(lines) or not lines[first + 1].strip() or heading(lines[first + 1])
+        if not heading(lines[first]) and next_is_gap and len(lines[first]) <= 60:
             song.title = _clean_line(lines[first])  # never a chord in a title
             lines = lines[first + 1:]
     if not song.title:
@@ -254,10 +277,13 @@ def parse_lyrics(text: str, title: str = '', keep_chords: bool = False) -> Parse
     sections = []  # [(tag letter, number or None, repeat, [lines], had_heading)]
     current = None
     for raw in lines:
+        if raw == _SECTION_ENDS:
+            current = None
+            continue
         line = raw.strip()
-        heading = _heading(line) if line else None
-        if heading:
-            current = [heading[0], heading[1], heading[2], [], True]
+        found = heading(line) if line else None
+        if found:
+            current = [found[0], found[1], found[2], [], True]
             sections.append(current)
             continue
         if not line:
