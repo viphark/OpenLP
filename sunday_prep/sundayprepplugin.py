@@ -35,7 +35,7 @@ try:
 except Exception:
     log.exception('Sunday Prep: screen guard')
 
-__version__ = '2.5.0'
+__version__ = '2.5.1'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -215,6 +215,7 @@ class SundayPrepPlugin(Plugin):
         self._apply_background_setting()
         self._start_watching_templates()
         self._install_presenter_keys()
+        self._install_slideshow()
         self._apply_video_setting()
         self._apply_black_setting()
         self._install_live_screen()
@@ -289,6 +290,13 @@ class SundayPrepPlugin(Plugin):
                                    lambda: self.is_active() and bool(self.settings.value(REMOTE_KEY)))
         except Exception:
             log.exception('Sunday Prep: presenter remote keys not available')
+
+    def _install_slideshow(self):
+        try:
+            from .lib import slideshow
+            slideshow.install()
+        except Exception:
+            log.exception('Sunday Prep: animation steps not available')
 
     def on_toggle_remote(self, checked=None):
         if checked is None and self.remote_action is not None:

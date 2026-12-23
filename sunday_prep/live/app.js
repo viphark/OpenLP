@@ -779,14 +779,16 @@
     const atEnd = !nextSlide;
     // BACK and NEXT stay inside the live item: at its last (or first) slide they stop. Another item goes live by
     // double-clicking it in the service flow, so a song can't run on into the next one by accident.
-    const lastSlide = atEnd && !live.loop_seconds;
-    const firstSlide = index === 0 && !live.loop_seconds;
+    // A PowerPoint or Keynote has animations on those slides too (null: this file type can't tell how many).
+    const show = live.slideshow;
+    const lastSlide = atEnd && !live.loop_seconds && !(show && show.last !== 0);
+    const firstSlide = index === 0 && !live.loop_seconds && !(show && show.first !== 0);
     $('next').textContent = 'NEXT';
     $('next').disabled = lastSlide;
     $('back').textContent = 'BACK';
     $('back').disabled = firstSlide;
-    $('back').title = firstSlide ? 'First slide of this item' : 'Back one slide';
-    $('next').title = lastSlide ? 'Last slide of this item · double-click the next item in the service flow to show it' : 'Next slide';
+    $('back').title = firstSlide ? 'First slide of this item' : show ? 'Back one animation or slide' : 'Back one slide';
+    $('next').title = lastSlide ? 'Last slide of this item · double-click the next item in the service flow to show it' : show ? 'Next animation or slide' : 'Next slide';
     // the slide after next, ready before it is needed
     if (slides[index + 2] && fullSlide(live, index + 2)) new Image().src = fullSlide(live, index + 2);
     if (atEnd && following) {
@@ -1037,10 +1039,20 @@
     const slides = (state.live && state.live.slides) || [];
     const following = nextItem();
     if (!state.live) { if (following) goLive(following.id, 0); return; }
+    if (state.live.slideshow) { step('next'); return; }
     if (state.slide >= slides.length - 1 && !state.live.loop_seconds) return;  // stays on this item's last slide
     act(post('/api/v2/controller/progress', { action: 'next' }));
   }
+  // One click in a live PowerPoint or Keynote: its next animation, or the next slide. It never leaves the item.
+  async function step(action) {
+    if ($(action === 'next' ? 'next' : 'back').disabled) return;
+    try {
+      const done = await post('/api/sunday-prep/step', { action });
+      if (done && done.moved === false) toast(action === 'next' ? 'That was the last animation in this presentation' : 'This is the start of the presentation');
+    } catch (e) { toast('That didn’t reach OpenLP. Try again.'); }
+  }
   function back() {
+    if (state.live && state.live.slideshow) { step('previous'); return; }
     if (!state.live || (state.slide <= 0 && !state.live.loop_seconds)) return;  // stays on this item's first slide
     act(post('/api/v2/controller/progress', { action: 'previous' }));
   }

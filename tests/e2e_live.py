@@ -108,6 +108,8 @@ seed.setValue('api/websocket port', WS_PORT)
 seed.setValue('api/update check', False)
 for plugin in ('images', 'presentations', 'songs', 'custom', 'media', 'bibles', 'sunday_prep'):
     seed.setValue(f'{plugin}/status', PluginStatus.Active)
+if os.environ.get('E2E_IMPRESS'):  # real slideshows (e2e_slideshow.py)
+    seed.setValue('presentations/Impress', QtCore.Qt.Checked)
 seed.setValue('sunday_prep/folder', str(sunday))
 seed.setValue('sunday_prep/auto prepare templates', False)
 seed.setValue('sunday_prep/claude api key', 'sk-ant-test-key')
