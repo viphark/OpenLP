@@ -1307,6 +1307,7 @@
     const filing = ['songs', 'media', 'presentations'].includes(tab);
     $('lib-new').hidden = tab !== 'songs';
     $('lib-new-folder').hidden = !filing;
+    $('lib-more').hidden = tab !== 'songs';
     $('lib-upload').hidden = !filing;
     $('lib-upload').textContent = ADD_LABEL[tab] || '+ Add files';
     $('lib-file').accept = ACCEPT[tab] || '';
@@ -1374,8 +1375,8 @@
   // ----- folders inside folders: Media (and its Pictures), Presentations: OpenLP's own library folders -----------
   const FOLDER_PLUGINS = ['media', 'presentations', 'images'];
   const TAB_NAME = { media: 'Media', presentations: 'Presentations' };
-  const ADD_LABEL = { songs: '+ Add lyric files', media: '+ Add videos or pictures', presentations: '+ Add PDFs or PowerPoints' };
-  const ACCEPT = { songs: '.txt,text/plain', media: 'video/*,audio/*,image/*', presentations: '.pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf' };
+  const ADD_LABEL = { songs: '+ Import', media: '+ Add videos or pictures', presentations: '+ Add PDFs or PowerPoints' };
+  const ACCEPT = { songs: '', media: 'video/*,audio/*,image/*', presentations: '.pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf' };
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   const baseOf = (tab) => (tab === 'media' ? 'media' : 'presentations');
   function place(tab) {
@@ -1552,7 +1553,7 @@
     const folderNodes = subfolders.map((path) => folderRow(path, leafOf(path), { real: true }));
     if (!songs.length) {
       list.classList.remove('grid');
-      list.replaceChildren(...folderNodes, el('div', { class: 'empty', text: text ? 'No songs match “' + text + '”.' : (catalog.length ? (folderNodes.length ? 'No songs directly in this folder.' : 'No songs in this folder yet.') + ' Right-click a song (or drag it onto a folder) to file it here, or use + Add lyric files.' : 'The song library is empty. Use + New, + Add lyric files, or Ask Claude → Photo → song.') }));
+      list.replaceChildren(...folderNodes, el('div', { class: 'empty', text: text ? 'No songs match “' + text + '”.' : (catalog.length ? (folderNodes.length ? 'No songs directly in this folder.' : 'No songs in this folder yet.') + ' Right-click a song (or drag it onto a folder) to file it here, or use + Import.' : 'The song library is empty. Use + New, + Import, or Ask Claude → Photo → song.') }));
       return;
     }
     const cards = songs.slice(0, 400).map((song) => songCard(song));
@@ -1633,6 +1634,7 @@
       { label: 'Add at the end', action: () => addTo(row, 'end', 'at the end') }];
     if (row.plugin === 'songs' && row.song) {
       items.push({ label: 'Edit song…', action: () => window.AbundantLife.control.editSong(Number(row.id)) },
+        { label: 'Export song…', action: () => window.AbundantLife.control.exportSong(row.song) },
         { label: 'Delete song…', action: () => window.AbundantLife.control.deleteSong(Number(row.id), row.title) });
       items.push('sep', { heading: 'Folders' });
       for (const folder of allSongFolders()) {
@@ -1725,6 +1727,7 @@
   async function uploadFiles(fileList) {
     const files = [...(fileList || [])];
     if (!files.length) return;
+    if (state.library.tab === 'songs') { window.AbundantLife.control.importSongs(files); return; }  // looked at first (song-files.js)
     const target = uploadTarget();
     const added = [];
     const already = [];

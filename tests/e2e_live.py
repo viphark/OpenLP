@@ -32,6 +32,7 @@ from openlp.core.version import get_version  # noqa: E402
 # E2E_ONLY=edit: only the editing checks (service flow, songs, Bible passages; e2e_edit_browser.js).
 # E2E_ONLY=early: the Live screen, projector and Claude; E2E_ONLY=late: the Bible window and everything after it.
 #   early, late and edit together are all the checks, and can run at the same time on ports of their own.
+# E2E_ONLY=songfiles: songs from and to other programs, and double songs; 'edit' has these too.
 # E2E_ONLY=serve: no checks; the test service stays open for trying things by hand.
 PORT = int(os.environ.get('E2E_PORT', 14316))
 WS_PORT, CLAUDE_PORT = PORT + 1, PORT + 83
@@ -243,6 +244,8 @@ def prepare(sm, plugin, live_api):
         projector.set_enabled(True)  # Chrome may draw the projector (nothing polls until phase 2)
         if ONLY == 'late':
             bible_phase()
+        elif ONLY == 'songfiles':
+            song_files_phase()
         elif ONLY in ('edit', 'serve'):
             edit_phase()
         else:
@@ -446,6 +449,22 @@ def edit_done():
     result['edit'] = seen
     result['edit_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
     bad = browser['process'].returncode or result['edit_failed'] or seen.get('error') or seen.get('page_errors')
+    if bad or seen.get('missing'):
+        finish(2)
+        return
+    song_files_phase()
+
+
+def song_files_phase():
+    start_browser('e2e_song_files_browser.js', 'song-files.json', then=song_files_done)
+
+
+def song_files_done():
+    out = browser['out']
+    seen = json.loads(out.read_text()) if out.exists() else {'missing': True}
+    result['song_files'] = seen
+    result['song_files_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
+    bad = browser['process'].returncode or result['song_files_failed'] or seen.get('error') or seen.get('page_errors')
     finish(2 if bad or seen.get('missing') else 0)
 
 

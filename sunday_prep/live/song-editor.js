@@ -361,7 +361,7 @@
   async function deletedMenu(anchor) {
     try {
       const { songs } = await api('/api/sunday-prep/songs-deleted');
-      AL.showMenu(anchor, [{ heading: songs.length ? 'Bring back a deleted song' : 'No songs were deleted from ALLive' }, ...songs.map((s) => ({ label: s.title, note: when(s.deleted), action: () => bringBack(s) }))]);
+      AL.showMenu(anchor, [{ heading: songs.length ? 'Bring back a deleted song' : 'No songs were deleted from ALLive' }, ...songs.slice(0, 60).map((s) => ({ label: s.title, note: when(s.deleted), action: () => bringBack(s) }))]);
     } catch (e) { toast('Couldn’t load the deleted songs'); }
   }
   async function bringBack(song) {
@@ -407,5 +407,5 @@
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); save(); }
   });
 
-  Object.assign(AL.control, { editSong, deleteSong });
+  Object.assign(AL.control, { editSong, deleteSong, deletedSongs: deletedMenu });
 })();

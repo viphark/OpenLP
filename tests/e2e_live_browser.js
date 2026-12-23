@@ -240,6 +240,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('song_subfolder_made', await waitFor(async () => (await api('/api/sunday-prep/songs')).folders.includes('Christmas / Carols'), 'subfolder'));
     check('song_subfolder_crumb', await waitFor(async () => /Christmas\s*›\s*Carols/.test(await page.locator('#lib-crumb').innerText()), 'sub crumb'));
     await page.setInputFiles('#lib-file', path.join(shotDir, 'Holy Holy Holy.txt'));
+    await page.click('#sf-add');  // the import window shows what was found, with this folder chosen
     check('lyric_file_into_subfolder', await waitFor(async () => {
       const song = (await api('/api/sunday-prep/songs')).songs.find((x) => x.title === 'Holy Holy Holy');
       return (song && song.folders.includes('Christmas / Carols')) || song || 'not yet';

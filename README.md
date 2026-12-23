@@ -25,6 +25,9 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Full control from ALLive:** move, copy, group, rename, time and undo anything in the service flow; write and edit songs
   with live slides, earlier versions and "this service only" words; Bible passages from several chapters in up to three
   versions, found by reference or by words, with editable slides and saved looks.
+- **Songs from and to other programs:** import from SongSelect, ProPresenter 4 to 7, EasyWorship, OpenSong, OpenLyrics,
+  ChordPro or another OpenLP, seeing what is found (and what the library already has) before it's added; export as
+  OpenLyrics or plain text; and find songs that are in the library twice by their words, in English and Khmer.
 - **Keep computers the same:** songs, custom slides, themes, Bible looks and services stay the same on every computer
   through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
   people change the same thing.
@@ -51,6 +54,9 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/projector.py` | Records what OpenLP draws on the projector so Chrome can replay it; hides OpenLP's window while Chrome is in charge |
 | `sunday_prep/lib/sync_core.py` | The rules for keeping computers the same: versions, conflicts, safety stops (no OpenLP code) |
 | `sunday_prep/lib/sync.py` | Syncs OpenLP's songs, slides, themes and services by those rules |
+| `sunday_prep/lib/song_files.py` | Reads and writes other programs' song files (no OpenLP code) |
+| `sunday_prep/lib/song_duplicates.py` | Finds double songs by their words (no OpenLP code) |
+| `sunday_prep/lib/song_add.py` | Importing, exporting and tidying up songs from the Live screen |
 | `sunday_prep/lib/claude.py` | The Ask Claude features (Claude API over HTTPS) |
 | `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |
 | `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |
