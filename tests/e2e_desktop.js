@@ -115,7 +115,7 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('openlp_hidden_again', await waitFor(async () => (await desktopStatus()).hidden === true, 'hidden again', 12000));
     await live.screenshot({ path: path.join(shotDir, 'desktop-live.png') });
 
-    // ----- OpenLP stops answering while a worship track plays: the page (and the music) stays; then the waiting screen -----
+    // ----- OpenLP stops answering while a worship track plays: the page (and the click) stays; then the waiting screen -----
     await live.evaluate(() => { window.stillHere = true; AbundantLife.tracks.playing = () => window.stillHere; });
     const cut = (on) => app.evaluate(({ net }, on) => { if (on) { net.realFetch = net.fetch; net.fetch = () => Promise.reject(new Error('cut')); } else net.fetch = net.realFetch; }, on);
     await cut(true);

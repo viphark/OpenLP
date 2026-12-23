@@ -25,8 +25,8 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Full control from ALLive:** move, copy, group, rename, time and undo anything in the service flow; write and edit songs
   with live slides, earlier versions and "this service only" words; Bible passages from several chapters in up to three
   versions, found by reference or by words, with editable slides and saved looks.
-- **Worship tracks (first version):** a song's backing music, click and guide cues play from the Live screen, with the
-  click and cues on the left output and the music on the right. The slides follow the track once learned at rehearsal.
+- **Click and cues (first version):** a song's click and guide cues play from the Live screen to the band's in-ears, on
+  the left output only or both. The slides follow the click once learned at rehearsal.
 - **Keep computers the same:** songs, custom slides, themes, Bible looks and services stay the same on every computer
   through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
   people change the same thing.
@@ -53,7 +53,7 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/projector.py` | Records what OpenLP draws on the projector so Chrome can replay it; hides OpenLP's window while Chrome is in charge |
 | `sunday_prep/lib/sync_core.py` | The rules for keeping computers the same: versions, conflicts, safety stops (no OpenLP code) |
 | `sunday_prep/lib/sync.py` | Syncs OpenLP's songs, slides, themes and services by those rules |
-| `sunday_prep/lib/tracks.py` | Keeps each song's worship tracks, volumes and slide times (no OpenLP code); `live/tracks.js` plays them |
+| `sunday_prep/lib/tracks.py` | Keeps each song's click and cues, volumes and slide times (no OpenLP code); `live/tracks.js` plays them |
 | `sunday_prep/lib/claude.py` | The Ask Claude features (Claude API over HTTPS) |
 | `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |
 | `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |

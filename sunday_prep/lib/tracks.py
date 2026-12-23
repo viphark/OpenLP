@@ -1,5 +1,5 @@
 """
-Worship tracks: a song's backing music, click and guide cues, played by the Live screen (live/tracks.js).
+Worship tracks: a song's click and guide cues for the band's in-ears, played by the Live screen (live/tracks.js).
 
 Each song's audio files are kept in OpenLP's data folder, in sunday_prep/tracks/<song id>, with a small tracks.json:
 their names, volumes, and when each slide changes ("steps", learned at rehearsal). Plain Python, no OpenLP imports,
@@ -11,7 +11,7 @@ import threading
 import uuid
 from pathlib import Path
 
-PARTS = ('music', 'click', 'cues')
+PARTS = ('click', 'cues')
 AUDIO = ('.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg')
 VOLUME = 80
 LONGEST = 60 * 60 * 1000
@@ -40,7 +40,7 @@ class Tracks:
         tmp.replace(folder / 'tracks.json')
 
     def info(self, song_id):
-        """{'title', 'parts': {'music': {'file', 'name'}}, 'volumes': {'music': 80...}, 'steps', 'order'}"""
+        """{'title', 'parts': {'click': {'file', 'name'}}, 'volumes': {'click': 80...}, 'steps', 'order'}"""
         data = self._load(song_id)
         folder = self._song(song_id)
         parts = {part: value for part, value in (data.get('parts') or {}).items()
@@ -59,7 +59,7 @@ class Tracks:
     def add(self, song_id, title, part, name, save):
         """Keep one audio file for a song. save(path) writes it (a web upload's own save)."""
         if part not in PARTS:
-            raise ValueError('choose music, click or cues')
+            raise ValueError('choose click or cues')
         name = Path(str(name).replace('\\', '/')).name
         suffix = Path(name).suffix.lower()
         if suffix not in AUDIO:
@@ -75,7 +75,7 @@ class Tracks:
                 old = parts.get(part)
                 parts[part] = {'file': target.name, 'name': name[:200]}
                 data['title'] = str(title)
-                if part == 'music' and old:  # other music: the slide times no longer fit
+                if old and (part == 'click' or 'click' not in parts):  # another click: the slide times no longer fit
                     data.pop('steps', None)
                     data.pop('order', None)
                 self._write(song_id, data)
@@ -101,7 +101,7 @@ class Tracks:
     def change(self, song_id, volumes=None, steps=None, order=None):
         """Volumes (0-100), and the slide times: [{'slide': 0, 'at': ms}] for the slides in this order."""
         if not self.has(song_id):
-            raise ValueError('this song has no tracks')
+            raise ValueError('this song has no click or cues')
         with _lock:
             data = self._load(song_id)
             if volumes:

@@ -1,12 +1,12 @@
 /*
- * Worship tracks: a song's backing music, click and guide cues, played by this page (the files are kept by OpenLP's
- * computer: lib/tracks.py).
+ * Worship tracks: a song's click and guide cues for the band's in-ears, played by this page (the files are kept by
+ * OpenLP's computer: lib/tracks.py).
  *
- * The files are loaded whole before they can be played, so a slow or lost connection can't stop the music, and one
+ * The files are loaded whole before they can be played, so a slow or lost connection can't stop the click, and one
  * audio clock starts them together. The slides follow that same clock, from times learned at rehearsal. An operator
- * who moves the slides takes them over; the music carries on.
+ * who moves the slides takes them over; the click carries on.
  *
- * What a computer plays (everything, or music only) is its own setting and must be chosen before the first Play, so
+ * Which side of a computer's sound output is used is its own setting and must be chosen before the first Play, so
  * the click is never sent to the church's speakers by surprise.
  */
 (() => {
@@ -16,11 +16,11 @@
   if (!AL || !$('track-bar')) return;
   const { el, store } = AL;
   const API = '/api/sunday-prep/tracks/';
-  const PARTS = [['music', 'Music'], ['click', 'Click'], ['cues', 'Cues']];
+  const PARTS = [['click', 'Click'], ['cues', 'Cues']];
   const OURS_MS = 2500;  // a slide change this soon after we asked for it is ours, not the operator's
 
   let info = null;      // the live song's tracks: { songId, title, parts, volumes, steps, order }
-  let loaded = null;    // its sound, ready to play: { key, buffers: { music: AudioBuffer... } }
+  let loaded = null;    // its sound, ready to play: { key, buffers: { click: AudioBuffer... } }
   let loading = null;   // key being loaded
   let problem = '';
   let play = null;      // the track playing now (it may be another song than the live one)
@@ -89,7 +89,7 @@
       }
       loaded = { key, buffers };
     } catch (e) {
-      if (loading === key) problem = 'The track couldn’t be loaded. Open Tracks and check its files.';
+      if (loading === key) problem = 'The click couldn’t be loaded. Open Click & cues and check its files.';
     }
     if (loading === key) loading = null;
     paint();
@@ -97,22 +97,22 @@
   const ready = () => !!(loaded && hasParts(info) && loaded.key === keyOf(info));
 
   // ----- playing ------------------------------------------------------------------------------------------------
-  function connect(buffers, volumes, split) {
+  function connect(buffers, volumes, leftOnly) {
     const gains = {};
     const master = ctx.createGain();
-    const sides = split ? ctx.createChannelMerger(2) : null;
-    if (sides) sides.connect(master);
-    master.connect(ctx.destination);
+    master.channelCount = 1;  // stereo files are mixed to mono, so nothing is lost on one side
+    master.channelCountMode = 'explicit';
+    if (leftOnly) {
+      const sides = ctx.createChannelMerger(2);
+      master.connect(sides, 0, 0);
+      sides.connect(ctx.destination);
+    } else master.connect(ctx.destination);
     const sources = [];
     PARTS.forEach(([part]) => {
-      if (!buffers[part] || (!split && part !== 'music')) return;
+      if (!buffers[part]) return;
       const gain = ctx.createGain();
       gain.gain.value = level(volumes[part]);
-      if (split) {  // one side each: stereo files are mixed to mono first
-        gain.channelCount = 1;
-        gain.channelCountMode = 'explicit';
-        gain.connect(sides, 0, part === 'music' ? 1 : 0);
-      } else gain.connect(master);
+      gain.connect(master);
       const source = ctx.createBufferSource();
       source.buffer = buffers[part];
       source.connect(gain);
@@ -129,8 +129,7 @@
   async function start(learning) {
     const live = liveSong();
     if (play || !live || !ready()) return;
-    if (!route()) { openPanel('Choose what this computer plays first.'); return; }
-    if (route() === 'music' && !loaded.buffers.music) { AL.toast('This song has no music file yet. Open Tracks to add it.'); return; }
+    if (!route()) { openPanel('Choose where the click goes first.'); return; }
     const songId = info.songId;
     const sound = loaded;
     try {
@@ -143,7 +142,7 @@
     if (play || !info || info.songId !== songId || !liveSong() || liveSong().song_id !== songId) return;  // changed meanwhile
     const offset = learning ? 0 : Math.min(from, Math.max(0, lengthOf(sound.buffers) - 0.1));
     const at = ctx.currentTime + 0.1;
-    const wired = connect(sound.buffers, info.volumes, route() === 'split');
+    const wired = connect(sound.buffers, info.volumes, route() === 'left');
     wired.sources.forEach((s) => s.start(at, offset));
     play = Object.assign(wired, {
       songId, title: AL.cleanTitle(live.title), zero: at - offset, length: lengthOf(sound.buffers),
@@ -158,7 +157,7 @@
   function stop() {
     if (!play) return;
     const { sources, master } = play;
-    if (play.learn) AL.toast('Track stopped. The slide times weren’t kept.');
+    if (play.learn) AL.toast('Stopped. The slide times weren’t kept.');
     play = null;
     from = 0;
     master.gain.setTargetAtTime(0, ctx.currentTime, 0.02);  // no pop
@@ -173,7 +172,7 @@
       const got = await send(songId + '/change', { steps, order });
       if (info && info.songId === songId) Object.assign(info, got);
       follow = true;
-      AL.toast('Kept ' + steps.length + ' slide changes. Next time, the slides follow the track.');
+      AL.toast('Kept ' + steps.length + ' slide changes. Next time, the slides follow the click.');
     } catch (e) { AL.toast(e.message); }
     paint();
   }
@@ -223,7 +222,7 @@
   }
   function takeOver() {
     play.follow = false;
-    AL.toast('You have the slides. The track carries on.');
+    AL.toast('You have the slides. The click carries on.');
     paint();
   }
   function followAgain() {
@@ -240,19 +239,19 @@
     const song = liveSong();
     const chip = $('live-tracks');
     chip.hidden = !song;
-    chip.textContent = hasParts(info) ? 'Tracks' : '+ Tracks';
+    chip.textContent = hasParts(info) ? 'Click & cues' : '+ Click & cues';
     const bar = $('track-bar');
     bar.hidden = !play && !hasParts(info);
     bar.classList.toggle('playing', !!play);
     if (bar.hidden) return;
     const button = $('track-play');
-    const words = play ? 'Stop the track' : 'Play the track';
+    const words = play ? 'Stop the click and cues' : 'Start the click and cues';
     button.title = words;
     button.setAttribute('aria-label', words);
     button.disabled = !play && !!route() && !ready();
     // named after the song it was added for, if that isn't this one (a new song can get a deleted song's number)
     const other = !play && song && info.title && AL.cleanTitle(info.title) !== AL.cleanTitle(song.title);
-    $('track-title').textContent = play ? play.title : problem || (loading ? 'Loading the track…' : other ? 'Track for “' + info.title + '”' : 'Track');
+    $('track-title').textContent = play ? play.title : problem || (loading ? 'Loading…' : other ? 'Click for “' + info.title + '”' : 'Click & cues');
     $('track-title').title = $('track-title').textContent;
     const length = play ? play.length : ready() ? lengthOf(loaded.buffers) : 0;
     const seek = $('track-seek');
@@ -265,17 +264,17 @@
     const chipFollow = $('track-follow');
     chipFollow.disabled = !able;
     chipFollow.setAttribute('aria-pressed', String(on));
-    chipFollow.title = able ? 'The slides change by themselves with the track'
+    chipFollow.title = able ? 'The slides change by themselves with the click'
       : play && play.learn ? 'Learning the slides now' : info && info.steps.length ? 'This song’s slides were changed since. Press Learn slides again.' : 'Press Learn slides once at rehearsal first';
     const learn = $('track-learn');
     const learning = !!(play && play.learn);
     learn.textContent = learning ? '■ Finish' : '● Learn slides';
     learn.classList.toggle('learning', learning);
     learn.disabled = !learning && (!!play || !ready());
-    learn.title = learning ? 'Keep the slide times so far' : 'Play from the start and move the slides yourself once; next time they follow the track';
+    learn.title = learning ? 'Keep the slide times so far' : 'Play from the start and move the slides yourself once; next time they follow the click';
     const volumes = info && (!play || play.songId === info.songId) ? info.volumes : null;
-    $('track-volume').disabled = !volumes;
-    if (volumes && document.activeElement !== $('track-volume')) $('track-volume').value = volumes.music;
+    $('track-volume').disabled = !volumes || !info.parts.click;
+    if (volumes && document.activeElement !== $('track-volume')) $('track-volume').value = volumes.click;
   }
   function volume(part, value, keep) {
     if (!info) return;
@@ -287,7 +286,7 @@
   $('track-play').addEventListener('click', (e) => {
     e.currentTarget.blur();  // Space goes back to meaning NEXT
     if (play) stop();
-    else if (!route()) openPanel('Choose what this computer plays first.');
+    else if (!route()) openPanel('Choose where the click goes first.');
     else start(false);
   });
   $('track-learn').addEventListener('click', (e) => { e.currentTarget.blur(); if (play && play.learn) finishLearning(); else start(true); });
@@ -300,8 +299,8 @@
   });
   $('track-seek').addEventListener('input', (e) => { from = +e.target.value; $('track-time').textContent = clock(from); });
   $('track-seek').addEventListener('change', (e) => e.target.blur());
-  $('track-volume').addEventListener('input', (e) => volume('music', +e.target.value, false));
-  $('track-volume').addEventListener('change', (e) => { volume('music', +e.target.value, true); e.target.blur(); });
+  $('track-volume').addEventListener('input', (e) => volume('click', +e.target.value, false));
+  $('track-volume').addEventListener('change', (e) => { volume('click', +e.target.value, true); e.target.blur(); });
 
   // ----- the Tracks window ----------------------------------------------------------------------------------------
   let editing = 0;
@@ -343,7 +342,7 @@
     } catch (e) { say(e.message); }
   }
   async function remove(songId, part) {
-    if (play && play.songId === songId) { say('Stop the track first.'); return; }
+    if (play && play.songId === songId) { say('Stop the click first.'); return; }
     try { changed(songId, await send(songId + '/remove', { part })); say('Removed. Your own copy of the file isn’t touched.'); } catch (e) { say(e.message); }
   }
   async function drawDevices() {
@@ -360,7 +359,7 @@
     const song = liveSong();
     if (!song || !info || info.songId !== song.song_id) return;
     editing = info.songId;
-    $('tr-title').textContent = 'Tracks for ' + AL.cleanTitle(song.title);
+    $('tr-title').textContent = 'Click and cues for ' + AL.cleanTitle(song.title);
     $('tr-route').value = route();
     say(message);
     drawRows();
@@ -381,14 +380,14 @@
       const outputs = await navigator.mediaDevices.enumerateDevices();
       if (play && !outputs.some((d) => d.deviceId === device())) {  // never let the click jump to other speakers
         stop();
-        AL.toast('The track stopped: its sound output was unplugged.');
+        AL.toast('The click stopped: its sound output was unplugged.');
       }
     });
   }
 
   AL.tracks = { playing: () => !!play, has: (songId) => !!(info && info.songId === songId && hasParts(info)),
     // for tests
-    _state: () => ({ play: play && { at: place(), follow: play.follow, learning: !!play.learn }, ready: ready(), problem }), _connect: (context, buffers, volumes, split) => { const was = ctx; ctx = context; try { return connect(buffers, volumes, split); } finally { ctx = was; } } };
+    _state: () => ({ play: play && { at: place(), follow: play.follow, learning: !!play.learn }, ready: ready(), problem }), _connect: (context, buffers, volumes, leftOnly) => { const was = ctx; ctx = context; try { return connect(buffers, volumes, leftOnly); } finally { ctx = was; } } };
   setInterval(tick, 100);
   paint();
 })();
