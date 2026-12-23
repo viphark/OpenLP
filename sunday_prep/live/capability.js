@@ -27,13 +27,15 @@
   };
   function paintChips() {
     const song = liveSong();
-    $('live-rec').hidden = !song || !!run.auto;
-    $('live-auto').hidden = !song || !!run.rec || !run.steps.length;
+    const tracks = !!(song && AL.tracks && AL.tracks.has(song.song_id));  // a track moves its slides itself (tracks.js)
+    $('live-rec').hidden = !song || !!run.auto || tracks;
+    $('live-auto').hidden = !song || tracks || !!run.rec || !run.steps.length;
     $('live-rec').classList.toggle('on', !!run.rec);
     $('live-rec').textContent = run.rec ? '■ Stop rec' : '● Rec';
     $('live-auto').classList.toggle('on', !!run.auto);
     $('live-auto').textContent = run.auto ? '■ Stop auto' : '▶ Auto';
   }
+  AL.paintTimings = paintChips;
   async function loadSteps(songId) {
     run.steps = [];
     try { run.steps = (await AL.api('/api/sunday-prep/timings/' + songId)).steps || []; } catch (e) { run.steps = []; }

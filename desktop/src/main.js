@@ -61,8 +61,8 @@ async function check() {
   const ok = await openlpAnswers();
   if (ok !== connected) {
     connected = ok;
-    if (ok) onConnected(); else onLost();
-  }
+    if (ok) await onConnected(); else await onLost();
+  } else if (!ok && liveKept) await onLost();
   if (!ok) sendWaiting();
   checkTimer = setTimeout(check, CHECK_MS);
 }
@@ -93,19 +93,32 @@ function toggleHideOpenLP(item) {
   if (item.checked) hello(); else tellOpenLP({ show_openlp: true });
 }
 
-function onConnected() {
+// a worship track plays in the Live page itself, from memory: changing the page would cut the music off mid-song
+let liveKept = false;
+async function trackPlaying() {
+  const win = windows.live;
+  if (!win || win.isDestroyed() || !isLocal(win.webContents.getURL())) return false;
+  const ask = win.webContents.executeJavaScript('!!(window.AbundantLife && AbundantLife.tracks && AbundantLife.tracks.playing())');
+  return Promise.race([ask, new Promise((resolve) => setTimeout(() => resolve(false), 1000))]).catch(() => false);
+}
+
+async function onConnected() {
   hello();
-  if (windows.live) windows.live.loadURL(pageUrl('live'));
+  const keep = liveKept && await trackPlaying();  // the page finds OpenLP again by itself
+  liveKept = false;
+  if (windows.live && !keep) windows.live.loadURL(pageUrl('live'));
   for (const which of ['projector', 'confidence']) {
     if (windows[which]) windows[which].loadURL(pageUrl(which));
   }
   buildMenu();
 }
 
-function onLost() {
-  // the Live window shows the waiting screen; the projector and stage screen keep their last picture (their pages
-  // keep asking and pick up again when OpenLP is back)
-  if (windows.live) windows.live.loadFile(path.join(__dirname, 'waiting.html'));
+async function onLost() {
+  // the Live window shows the waiting screen (after the track, if one is playing); the projector and stage screen
+  // keep their last picture (their pages keep asking and pick up again when OpenLP is back)
+  liveKept = await trackPlaying();
+  if (connected) return;  // back already
+  if (windows.live && !liveKept) windows.live.loadFile(path.join(__dirname, 'waiting.html'));
   buildMenu();
 }
 

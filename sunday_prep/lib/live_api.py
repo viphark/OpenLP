@@ -2197,6 +2197,7 @@ def _blueprint():
     _claude_routes(views, active)
     _setlist_routes(views, active)
     _band_routes(views, active)
+    _tracks_routes(views, active)
     _recovery_routes(views, active)
     _control_routes(views, active)
     return views
@@ -2566,6 +2567,70 @@ def _control_routes(views, active):
     @login_required
     def message():
         return answer(lambda data: on_main(lambda: control.show_message(data.get('text', ''))))
+
+
+def song_tracks():
+    from openlp.core.common.applocation import AppLocation
+    from .tracks import Tracks
+    return Tracks(AppLocation.get_directory(AppLocation.DataDir) / 'sunday_prep' / 'tracks')
+
+
+def _tracks_routes(views, active):
+    """Backing music, click and cues for a song; the Live screen plays them (tracks.js)."""
+    from flask import abort, jsonify, request, send_file
+    from openlp.core.api.lib import login_required
+
+    def answer(work):
+        try:
+            return jsonify(work())
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep tracks')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    @views.route('/tracks/<int:song_id>')
+    def tracks_info(song_id):
+        active()
+        return jsonify(song_tracks().info(song_id))
+
+    @views.route('/tracks/<int:song_id>/<part>')
+    def tracks_file(song_id, part):
+        active()
+        path = song_tracks().path(song_id, part) if request_role() == 'operator' else None
+        if path is None:
+            abort(404)
+        return send_file(str(path), conditional=True)
+
+    @views.route('/tracks/<int:song_id>/<part>', methods=['POST'])
+    @login_required
+    def tracks_add(song_id, part):
+        active()
+        upload = request.files.get('file')
+        if upload is None or not upload.filename:
+            abort(400)
+        if (request.content_length or 0) > UPLOAD_LIMIT:
+            return jsonify({'error': 'That file is too big (500 MB at most).'}), 413
+
+        def work():
+            from . import song_edit
+            title = on_main(lambda: str(song_edit._song(song_id).title))
+            return song_tracks().add(song_id, title, part, upload.filename, upload.save)
+        return answer(work)
+
+    @views.route('/tracks/<int:song_id>/remove', methods=['POST'])
+    @login_required
+    def tracks_remove(song_id):
+        active()
+        data = request.get_json(silent=True) or {}
+        return answer(lambda: song_tracks().remove(song_id, str(data.get('part'))))
+
+    @views.route('/tracks/<int:song_id>/change', methods=['POST'])
+    @login_required
+    def tracks_change(song_id):
+        active()
+        data = request.get_json(silent=True) or {}
+        return answer(lambda: song_tracks().change(song_id, data.get('volumes'), data.get('steps'), data.get('order')))
 
 
 def _recovery_routes(views, active):

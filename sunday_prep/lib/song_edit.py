@@ -270,6 +270,10 @@ def delete_song(song_id):
     song = _song(song_id)
     if song.media_files:
         raise ValueError('this song has a backing track; delete it in OpenLP, so the track isn\'t lost by mistake')
+    from .live_api import song_tracks
+    if song_tracks().has(song_id):
+        raise ValueError('this song has worship tracks; remove them first (put the song live, then Tracks), so they '
+                         'aren\'t lost by mistake')
     data = _store()
     data['deleted'].insert(0, {'deleted': _now(), 'song': song_content(song)})
     del data['deleted'][KEEP_DELETED:]

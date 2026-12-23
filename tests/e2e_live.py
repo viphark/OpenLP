@@ -32,6 +32,7 @@ from openlp.core.version import get_version  # noqa: E402
 # E2E_ONLY=edit: only the editing checks (service flow, songs, Bible passages; e2e_edit_browser.js).
 # E2E_ONLY=early: the Live screen, projector and Claude; E2E_ONLY=late: the Bible window and everything after it.
 #   early, late and edit together are all the checks, and can run at the same time on ports of their own.
+# E2E_ONLY=tracks: only the worship tracks (e2e_tracks_browser.js).
 # E2E_ONLY=serve: no checks; the test service stays open for trying things by hand.
 PORT = int(os.environ.get('E2E_PORT', 14316))
 WS_PORT, CLAUDE_PORT = PORT + 1, PORT + 83
@@ -241,6 +242,8 @@ def prepare(sm, plugin, live_api):
         projector.set_enabled(True)  # Chrome may draw the projector (nothing polls until phase 2)
         if ONLY == 'late':
             bible_phase()
+        elif ONLY == 'tracks':
+            tracks_phase()
         elif ONLY in ('edit', 'serve'):
             edit_phase()
         else:
@@ -445,6 +448,15 @@ def edit_done():
     result['edit_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
     bad = browser['process'].returncode or result['edit_failed'] or seen.get('error') or seen.get('page_errors')
     finish(2 if bad or seen.get('missing') else 0)
+
+
+def tracks_phase():
+    """A song's backing music and click, with the slides following."""
+    for name, hz in (('music', 440), ('click', 1000)):
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', f'sine=frequency={hz}:duration=12',
+                        '-ac', '2', str(work / f'{name}.wav')], check=True)
+    (work / 'words.wav').write_text('not a sound')
+    start_browser('e2e_tracks_browser.js', 'edit.json', then=edit_done)
 
 
 def bible_phase():

@@ -352,6 +352,18 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .media-seek { flex: 1; min-width: 60px; accent-color: var(--accent); }
 .media-vol { flex: none; display: flex; align-items: center; gap: 4px; color: var(--muted); }
 .media-vol input { width: 80px; accent-color: var(--accent); }
+/* worship tracks (tracks.js) */
+.track-title { flex: 0 1 auto; min-width: 0; max-width: 220px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track-bar { flex-wrap: wrap; }
+.track-bar .media-seek { min-width: 90px; }
+.track-bar .media-vol { font-size: 12px; }
+.track-bar .learning { background: var(--live); border-color: var(--live); color: #FFF; }
+.tr-table td { padding: 6px 8px 6px 0; }
+.tr-table .tr-file { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-field { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }
+.tr-field[hidden] { display: none; }
+.tr-field select { flex: 1; min-width: 0; padding: 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--raised); color: var(--text); font: inherit; }
+:root.role-viewer .track-bar, :root.role-viewer #live-tracks, :root.role-presenter .track-bar, :root.role-presenter #live-tracks { display: none; }
 .nav { flex: 1; min-width: 0; height: 48px; padding: 0 12px; border-radius: 0; font-size: 20px; font-weight: 800; letter-spacing: .04em; display: block; line-height: 46px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav.back { border: 1px solid var(--border); background: var(--raised); }
 .nav.next { background: var(--accent); color: #FFF; }
