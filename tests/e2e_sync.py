@@ -4,7 +4,8 @@ computers share one through their cloud. What is changed on one has to arrive on
 
     OPENLP_SRC=/path/to/openlp-3.1.5 python tests/e2e_sync.py /tmp/some-empty-dir
 
-Starts both with tests/e2e_live.py (E2E_ONLY=serve) under xvfb-run. Needs Node with Playwright. Prints the checks as JSON; exits 0 when all passed.
+Starts both with tests/e2e_live.py (E2E_ONLY=serve) under xvfb-run. Needs Node with Playwright. Prints the
+checks as JSON; exits 0 when all passed.
 E2E_KEEP=1 leaves both open afterwards.
 """
 import json

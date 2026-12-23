@@ -195,7 +195,8 @@ so it looks the same: themes, transitions, blank, images and videos. OpenLP stil
 3. To go back: untick it, or press ⌘Q in the projector Chrome window. OpenLP's own window comes back within a
    second.
 4. **Keynote or PowerPoint** sermon slides: when one goes live, the projector Chrome window steps aside so Keynote
-   can show; it comes back when the next song or image goes live.
+   can show; it comes back when the next song or image goes live. Setting it up, and how NEXT and BACK play the
+   animations: see "PowerPoint and Keynote with animations" in the operator's cheat sheet.
 
 **Confidence monitor:** **Tools → Sunday Prep → Open confidence monitor** opens a page with the current words big
 and the next line in amber, for a screen facing the stage. From an iPad or another computer on the church Wi-Fi:
@@ -250,6 +251,7 @@ Khmer drafts are a starting point: always have a Khmer speaker check them before
 - **A video vanishes from the projector when you click another app:** tick **Keep videos on screen when using other apps** and restart OpenLP once.
 - **The desktop flashes on the projector between videos:** tick **Tools → Sunday Prep → Keep the projector black between videos**. Also set the projector's desktop picture to solid black (System Preferences → Desktop & Screen Saver, on the projector's screen) as a backup.
 - **A .pptx says "not supported" in Presentations:** install Keynote (free) or PowerPoint, then Settings → Configure OpenLP → Presentations → tick it, and restart OpenLP.
+- **Keynote slides don't start on the projector:** System Preferences → Security & Privacy → Privacy → Accessibility: tick OpenLP. If macOS asks whether OpenLP may control Keynote, say yes.
 - **Sermon PDF won't load:** drag the PDF into the service by hand as usual. Check Settings → Presentations has
   PDF enabled.
 - **The Live screen says "Not connected":** OpenLP is closed, or Settings → Remote is off, or the port isn't 4316. Open OpenLP, then reload the page (⌘R).

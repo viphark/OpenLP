@@ -812,7 +812,7 @@ def _edit_id(service_item):
 
 
 def describe_item(item_id):
-    from . import flow
+    from . import flow, slideshow
     index, service_item = _find(item_id)
     if service_item is None:
         # still on the projector after being removed from the service: describe what's on screen
@@ -831,6 +831,7 @@ def describe_item(item_id):
     data['live'] = live is not None and str(live.unique_identifier) == data['id']
     data['live_slide'] = live_controller.selected_row if data['live'] else None
     data['loop_seconds'] = getattr(service_item, 'timed_slide_interval', 0) or 0
+    data['slideshow'] = slideshow.describe(service_item)  # PowerPoint or Keynote: animations take clicks too
     if str(service_item.name) == 'songs' and getattr(service_item, 'edit_id', None):
         data['song_id'] = int(service_item.edit_id) if str(service_item.edit_id).isdigit() else None
         try:
@@ -1885,6 +1886,20 @@ def _blueprint():
             abort(404)  # it was taken out of the service
         _state['bridge'].go(item_id, slide)
         return '', 204
+
+    @views.route('/step', methods=['POST'])
+    @login_required
+    def slideshow_step():
+        """NEXT and BACK in a live PowerPoint or Keynote: one animation or slide, never out of the item."""
+        active()
+        data = request.get_json(silent=True) or {}
+        if data.get('action') not in ('next', 'previous'):
+            abort(400)
+        from . import slideshow
+        moved = on_main(lambda: slideshow.step(data['action'] == 'next'))
+        if moved is None:
+            abort(409)
+        return jsonify({'moved': moved})
 
     @views.route('/loop', methods=['POST'])
     @login_required
