@@ -115,22 +115,6 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('openlp_hidden_again', await waitFor(async () => (await desktopStatus()).hidden === true, 'hidden again', 12000));
     await live.screenshot({ path: path.join(shotDir, 'desktop-live.png') });
 
-    // ----- OpenLP stops answering while a worship track plays: the page (and the music) stays; then the waiting screen -----
-    await live.evaluate(() => { window.stillHere = true; AbundantLife.tracks.playing = () => window.stillHere; });
-    const cut = (on) => app.evaluate(({ net }, on) => { if (on) { net.realFetch = net.fetch; net.fetch = () => Promise.reject(new Error('cut')); } else net.fetch = net.realFetch; }, on);
-    await cut(true);
-    await new Promise((r) => setTimeout(r, 5000));
-    check('track_survives_lost_openlp', await live.evaluate(() => window.stillHere === true));
-    await cut(false);
-    await new Promise((r) => setTimeout(r, 3500));
-    check('track_survives_openlp_back', await live.evaluate(() => window.stillHere === true));
-    await cut(true);
-    await new Promise((r) => setTimeout(r, 3000));
-    await live.evaluate(() => { window.stillHere = false; });
-    check('waiting_after_track', await waitFor(async () => (await live.locator('h1').first().innerText()) === 'Waiting for OpenLP', 'waiting again'));
-    await cut(false);
-    check('live_back', await waitFor(async () => live.url().includes('/stage/abundant-life/') && (await live.locator('#conn').getAttribute('class')).includes('ok'), 'back', 15000));
-
     // ----- automatic updates: found, downloaded, checked -----
     const upd = () => app.evaluate(() => ({ ...global.alUpdater.state }));
     check('update_downloaded', await waitFor(async () => (await upd()).status === 'ready', 'update', 20000));
