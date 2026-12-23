@@ -17,6 +17,7 @@ adds the few things OpenLP's API is missing, under /api/sunday-prep/:
 and puts the screen's files in OpenLP's "stages" folder, so it is served at  http://<mac>:4316/stage/abundant-life/
 Requests that change anything need OpenLP's remote login if that is switched on (same as OpenLP's own remote).
 """
+import base64
 import logging
 import re
 import shutil
@@ -2310,7 +2311,7 @@ def _band_routes(views, active):
     """Band view: the service's songs with chords for musicians, a chart editor, and a take-home copy."""
     from flask import Response, jsonify, request
     from openlp.core.api.lib import login_required
-    from . import band
+    from . import band, band_names
     from .folders import upcoming_sunday
     from .lyrics import parse_lyrics
 
@@ -2355,6 +2356,27 @@ def _band_routes(views, active):
         return answer(lambda data: on_main(lambda: band.set_tempo(int(data.get('song_id', 0)), data.get('bpm'),
                                                                   str(data.get('time', '')))))
 
+    @views.route('/band/name')
+    def band_name():
+        active()
+        path = band_names.find(str(request.args.get('title', '')))
+        if path is None:
+            return jsonify({'error': 'That song\'s name isn\'t recorded.'}), 404
+        return Response(path.read_bytes(), mimetype='audio/wav')
+
+    @views.route('/band/name', methods=['POST'])
+    @login_required
+    def band_name_save():
+        def work(data):
+            title, sound = str(data.get('title', '')), str(data.get('sound') or '')
+            if not sound:
+                band_names.remove(title)
+                return {'spoken': ''}
+            if len(sound) > band_names.BIGGEST * 2:
+                raise ValueError('that recording is too long')
+            return {'spoken': band_names.version(band_names.save(title, base64.b64decode(sound)))}
+        return answer(work)
+
     @views.route('/band/practice', methods=['POST'])
     @login_required
     def band_practice():
@@ -2366,7 +2388,11 @@ def _band_routes(views, active):
         active()
         sunday = upcoming_sunday()
         when = f'{sunday:%A} {sunday.day} {sunday:%B %Y}'
-        page = band_pack_html(on_main(band.service_set), when)
+        items = on_main(band.service_set)
+        for item in items:  # the file has to work without the church computer, so the names go inside it
+            path = band_names.find(item['title']) if item.get('spoken') else None
+            item['sound'] = base64.b64encode(path.read_bytes()).decode('ascii') if path else ''
+        page = band_pack_html(items, when)
         name = f'Band pack {sunday:%Y-%m-%d}.html'
         return Response(page, mimetype='text/html',
                         headers={'Content-Disposition': f'attachment; filename="{name}"'})

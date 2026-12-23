@@ -89,8 +89,10 @@ def song_chart(song):
 def service_set():
     """The open service for the band: songs with their charts, other items as headings ('Announcements')."""
     from openlp.plugins.songs.lib.db import Song
+    from . import band_names
     from .live_api import describe_service
     manager = _songs_manager()
+    names = band_names.stored()
     service = _registry().get('service_manager').service_items
     described = {d['id']: d for d in describe_service()}
     items = []
@@ -105,7 +107,9 @@ def service_set():
             except Exception:
                 song = None
         if song is not None:
-            items.append(dict(song_chart(song), item=item_id, kind='song'))
+            spoken = band_names.find(song.title, names=names)
+            items.append(dict(song_chart(song), item=item_id, kind='song',
+                              spoken=band_names.version(spoken) if spoken else ''))
         else:
             items.append({'item': item_id, 'kind': info.get('kind', 'other'), 'title': info.get('title', '')})
     return items

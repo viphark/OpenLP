@@ -8,6 +8,8 @@ Starts both with tests/e2e_live.py (E2E_ONLY=serve) under xvfb-run. Needs Node w
 checks as JSON; exits 0 when all passed.
 E2E_KEEP=1 leaves both open afterwards.
 """
+import base64
+import io
 import json
 import os
 import signal
@@ -17,6 +19,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import wave
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -213,7 +216,18 @@ def run(a, b):
     a.ask('custom-slides', {'title': 'Welcome visitors', 'slides': ['Welcome!', 'Coffee is outside']})
     a.ask('theme-edit', {'name': 'Navy Worship', 'fields': {'color': '#ffee00'}, 'new_name': 'Gold'})
     a.ask('bible/look', {'look': {'color': '#112233', 'background': 'image', 'bg_image': str(picture)}})
+    # a song's name, recorded for the Band page
+    sound = io.BytesIO()
+    with wave.open(sound, 'wb') as file:
+        file.setparams((1, 2, 8000, 0, 'NONE', ''))
+        file.writeframes(b'\1\0' * 4000)
+    a.ask('band/name', {'title': 'ព្រះអង្គល្អ', 'sound': base64.b64encode(sound.getvalue()).decode()})
     state = rounds(a, b)
+    name = [p for p in b.dir.rglob('song names/*.wav')]
+    check('spoken_name', len(name) == 1 and name[0].read_bytes() == sound.getvalue(), name)
+    b.ask('band/name', {'title': 'ព្រះអង្គល្អ', 'sound': ''})
+    rounds(b, a)
+    check('spoken_name_removed', not list(a.dir.rglob('song names/*.wav')))
     check('custom_slides', ('Welcome visitors',) in b.rows('custom', 'SELECT title FROM custom_slide'))
     themes = json.dumps(b.ask('themes'))
     check('theme', 'Gold' in themes, themes)

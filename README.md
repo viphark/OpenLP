@@ -25,7 +25,8 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Full control from ALLive:** move, copy, group, rename, time and undo anything in the service flow; write and edit songs
   with live slides, earlier versions and "this service only" words; Bible passages from several chapters in up to three
   versions, found by reference or by words, with editable slides and saved looks.
-- **Click for the band:** the Band page plays a click on a musician's own laptop, at a tempo saved with each song.
+- **Click for the band:** a musician's own laptop says each song's name in the in-ears, then plays a click at the tempo
+  saved with the song. A song list, big beat numbers for a drummer, and names in your own recorded voice.
 - **Keep computers the same:** songs, custom slides, themes, Bible looks and services stay the same on every computer
   through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
   people change the same thing.

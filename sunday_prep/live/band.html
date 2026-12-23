@@ -20,22 +20,47 @@
     <button id="theme-toggle" class="tool" type="button" title="Light or dark">Light</button>
     <button id="follow-toggle" class="tool live-only" type="button" aria-pressed="true" title="Jump to the song and section on the screen">Follow live</button>
     <a id="pack-link" class="tool live-only" href="/api/sunday-prep/band/pack" title="One file with this Sunday's songs, for practising at home (works offline)">Download for home</a>
-    <button id="click-toggle" class="tool" type="button" aria-pressed="false" title="A click for the band’s in-ears, played by this device">Click</button>
+    <button id="click-toggle" class="tool" type="button" title="A click for the band’s in-ears, played by this device">Click</button>
     <button id="print" class="tool" type="button" title="Print the charts (one song per page)">Print</button>
   </div>
+  <nav id="click-tabs" class="click-tabs" aria-label="Click">
+    <button class="tool only-phone" type="button" data-view="songs">Songs</button>
+    <button class="tool" type="button" data-view="chords">Chords</button>
+    <button class="tool" type="button" data-view="beats">Big beats</button>
+    <button class="tool" type="button" data-view="setup">Set up songs</button>
+  </nav>
   <nav id="jump" class="jump" aria-label="Songs in this service"></nav>
 </header>
 
-<main id="set" class="set" aria-live="polite">
-  <p class="muted empty">Loading the set…</p>
-</main>
+<div class="work">
+  <aside class="side" aria-label="Songs this Sunday">
+    <h2>Songs this Sunday</h2>
+    <ul id="list" class="list"></ul>
+    <div class="say"><div><strong id="say-label">Say the song’s name first</strong><span class="muted">In the in-ears, before the click</span></div><button id="say" class="tool" type="button" aria-labelledby="say-label" aria-pressed="true">On</button></div>
+  </aside>
+  <div class="stage">
+    <div class="now"><span id="now-cue" class="cue"></span><h2 id="now-title"></h2><span id="now-info" class="muted"></span></div>
+    <main id="set" class="set" aria-live="polite">
+      <p class="muted empty">Loading the set…</p>
+    </main>
+    <div id="big-beats" class="big-beats" aria-hidden="true"></div>
+  </div>
+  <section class="setup" aria-labelledby="setup-title">
+    <div class="setup-head"><h2 id="setup-title">Set up songs</h2><strong id="setup-ready"></strong></div>
+    <p class="muted">Play the recording you follow and press Tap in time with it. Press Start to check, then Save. You do this once for each song.</p>
+    <ul id="setup-list" class="list"></ul>
+    <div class="live-only setup-files"><button id="name-files" class="tool" type="button">Add name files</button><span class="muted">Sound files of the names, each called after its song: “Amazing Grace.mp3”.</span></div>
+    <input id="name-file" type="file" accept="audio/*" multiple hidden>
+    <p id="setup-note" class="setup-note" role="status"></p>
+  </section>
+</div>
 
 <section id="click-bar" class="click-bar" aria-label="Click" hidden>
   <button id="click-play" class="tool primary click-play" type="button">▶ Start</button>
-  <div class="click-song"><strong id="click-title"></strong><span id="click-beats" class="click-beats" aria-hidden="true"></span></div>
+  <div class="click-song"><span id="click-cue" class="cue"></span><strong id="click-title"></strong><span id="click-beats" class="click-beats" aria-hidden="true"></span></div>
   <div class="click-tempo">
     <button id="click-down" class="tool" type="button" aria-label="Slower">−</button>
-    <label><input id="click-bpm" type="number" min="30" max="300" step="1" inputmode="numeric" aria-label="Clicks per minute"><span class="muted">bpm</span></label>
+    <label><input id="click-bpm" type="number" min="30" max="300" step="1" inputmode="numeric" placeholder="–" aria-label="BPM, beats per minute"><span class="muted">BPM</span></label>
     <button id="click-up" class="tool" type="button" aria-label="Faster">+</button>
     <button id="click-tap" class="tool" type="button" title="Tap in time with the song to find its tempo">Tap</button>
     <select id="click-time" aria-label="Time signature"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>12/8</option></select>
@@ -65,6 +90,17 @@
     <div class="ed-actions"><button id="ed-save" class="tool primary" type="button">Save chart</button></div>
   </div>
 </div>
+
+<dialog id="sign-in" class="sign-in" aria-labelledby="sign-title">
+  <form id="sign-form">
+    <h2 id="sign-title">Sign in to save</h2>
+    <p class="muted">Use the same username and password as OpenLP’s web remote.</p>
+    <label>Username <input id="sign-user" autocomplete="username" required></label>
+    <label>Password <input id="sign-pass" type="password" autocomplete="current-password" required></label>
+    <p id="sign-status" class="sign-status" role="alert"></p>
+    <div class="ed-actions"><button id="sign-cancel" class="tool" type="button">Cancel</button><button class="tool primary" type="submit">Sign in</button></div>
+  </form>
+</dialog>
 
 <script src="band.js"></script>
 </body>
