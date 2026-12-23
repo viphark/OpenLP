@@ -111,9 +111,14 @@ look under a name (say *Psalm reading*); pick it in the **Look** list for the pa
 
 Recent passages stay in the Bible tab: click one to open it again. **Esc** steps back (chapter → book → close).
 
-**Adding a version (ESV, NIV, NLT, KJV, The Message…):** in OpenLP, File → Import → Bible…. Free versions such as
-the KJV or WEB can be downloaded right there. ESV, NIV, NLT and The Message are copyrighted: import them only from a
-file you are licensed to use, and put the publisher's copyright line in the wizard's Copyright box.
+**Adding a version:** in the Bible window press **Add a Bible…**.
+- **Free ones** (Berean Standard, World English, King James, American Standard): press **Get**. Needs the internet.
+- **From a file:** press **Choose a file…**. For the NIV, ESV, NLT, Khmer and other copyrighted versions, use only a
+  file the publisher or Bible Society lets your church use, and fill in its copyright line. It reads OSIS, Zefania,
+  OpenSong, USFX and USFM files (also zipped), and a Bible (.sqlite) copied from another computer's OpenLP.
+- Check the name and the verse it shows, then **Add this Bible**. **Remove** on the same page takes one out.
+
+Bibles don't sync: add them on each computer.
 
 ## The same songs and services on every computer
 

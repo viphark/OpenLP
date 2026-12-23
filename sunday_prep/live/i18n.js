@@ -31,6 +31,7 @@
     'Add to end': 'បន្ថែមនៅចុង', 'Edit slides': 'កែស្លាយ', 'Highlight': 'រំលេច', 'Usual look': 'រចនាប័ទ្មធម្មតា', 'Clear': 'សម្អាត',
     '+ Add from another chapter': '+ បន្ថែមពីជំពូកផ្សេង', 'Verse numbers': 'លេខខ', 'New slide from here': 'ស្លាយថ្មីពីទីនេះ', '+ Empty slide': '+ ស្លាយទទេ',
     'Join with next': 'បញ្ចូលជាមួយបន្ទាប់', 'Delete slide': 'លុបស្លាយ',
+    'Add a Bible…': 'បន្ថែមព្រះគម្ពីរ…', 'Choose a file…': 'ជ្រើសរើសឯកសារ…',
     'Finish': 'បញ្ចប់', 'Song': 'ចម្រៀង', 'Sections': 'ផ្នែក', 'Title': 'ចំណងជើង', 'Writers': 'អ្នកនិពន្ធ',
   };
   const PLACEHOLDERS = { 'Search': 'ស្វែងរក', 'Find a song': 'ស្វែងរកចម្រៀង', 'Add a check…': 'បន្ថែមការពិនិត្យ…' };

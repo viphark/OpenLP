@@ -250,6 +250,7 @@
         <input id="bible-search" type="text" placeholder="Book, reference or words: John 3:16-18; Rom 8:28, or “living water”" aria-label="Find a book, a reference or words" autocomplete="off">
       </div>
       <label class="bible-version"><span class="sr-only">Version</span><select id="bible-version" aria-label="Bible version"></select></label>
+      <button id="bible-manage" class="bbtn" type="button" title="Add a Bible from a file or the internet, or take one out">Add a Bible…</button>
       <button id="bible-close" class="icon-btn" type="button" aria-label="Close the Bible" title="Close (esc)">✕</button>
     </div>
     <nav id="bible-crumb" class="crumb bible-crumb" aria-label="Where you are"></nav>
@@ -309,6 +310,15 @@
         <span class="bp-hint muted">Click into the words to change them; Enter starts a new line. Small numbers are verse numbers.</span>
       </div>
       <div id="bible-edit-list" class="bible-edit-list"></div>
+    </div>
+    <div id="bible-files" class="bible-panel" role="dialog" aria-label="Bibles on this computer" hidden>
+      <div class="bp-head">
+        <h2>Bibles on this computer</h2>
+        <span class="bp-spacer"></span>
+        <button id="bible-files-close" class="bbtn" type="button">Back to the Bible</button>
+      </div>
+      <div id="bible-files-body" class="bf-body"></div>
+      <input id="bible-file" type="file" accept=".xml,.osis,.usfx,.usfm,.sfm,.ptx,.txt,.zip,.sqlite" aria-label="Bible file" hidden>
     </div>
     <div id="bible-look" class="bible-panel" role="dialog" aria-label="Bible look" hidden>
       <div class="bp-head">
@@ -730,5 +740,6 @@
 <script src="themes.js"></script>
 <script src="bible-fit.js"></script>
 <script src="bible.js"></script>
+<script src="bible-add.js"></script>
 </body>
 </html>
