@@ -41,6 +41,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const style = document.createElement('style');
   style.textContent = 'html:has(#al-output-bar) body { cursor: default !important; }';
   document.documentElement.append(style);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') ipcRenderer.invoke('output:close'); }, true);
   let last = null;
   window.addEventListener('mousemove', (e) => {
     // a window opening under a resting mouse also reports a "move": only a real one counts

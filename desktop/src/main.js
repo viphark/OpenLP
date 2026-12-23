@@ -213,9 +213,6 @@ function openOutput(which) {
     { type: 'separator' },
     { label: which === 'projector' ? 'Turn projector off here' : 'Close stage screen', click: () => chooseDisplay(which, null) },
   ]).popup({ window: win }));
-  if (which === 'confidence') win.webContents.on('before-input-event', (event, input) => {
-    if (input.type === 'keyDown' && input.key === 'Escape') { event.preventDefault(); chooseDisplay(which, null); }
-  });
   win.once('ready-to-show', () => {
     win.showInactive();  // don't take the keyboard from the operator
     if (process.platform !== 'darwin') win.setFullScreen(true);  // the Mac: exact bounds, no extra Space
