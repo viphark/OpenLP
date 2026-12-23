@@ -35,7 +35,7 @@ try:
 except Exception:
     log.exception('Sunday Prep: screen guard')
 
-__version__ = '2.5.1'
+__version__ = '2.5.5'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -231,6 +231,11 @@ class SundayPrepPlugin(Plugin):
             self.when_screens_ready(bible_look.start_theme)
         except Exception:
             log.exception('Sunday Prep: Bible look not available')
+        try:
+            from .lib import theme_design
+            self.when_screens_ready(theme_design.refit)  # themes with the words in one part of the screen
+        except Exception:
+            log.exception('Sunday Prep: theme designer not available')
         try:
             from .lib import seamless_loop
             self.when_screens_ready(seamless_loop.install)  # no black flash each time a looping video starts over

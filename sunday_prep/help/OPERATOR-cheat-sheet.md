@@ -50,7 +50,7 @@ button.
 | **+ Part** (under the list) | Adds a part with no slides: a prayer, the offering, a greeting. It can show its name on the screen, or keep it black |
 | **↶ ↷** (or ⌘Z / ⇧⌘Z) | Undo and redo any change to the service: moved, removed, added, renamed |
 | **Copy from…** | Copies items (with their headings) from another saved service |
-| Theme name above **Output preview** (right) | Choose the projector theme from OpenLP's themes; the words on screen change straight away |
+| Theme name above **Output preview** (right) | Choose the projector theme; the words on screen change straight away. **New theme…**, **Design with Claude…**, **Edit** and **Copy** are at the bottom of the list (see *Designing a theme*) |
 | **Morning ▾** (top left) | Switch to the other service (Afternoon). Save in OpenLP first if you've changed anything |
 | Time next to it | The service start time; click to change it |
 | Click a **Pre-roll** tile | Starts the announcement loop at that slide. If the service has no announcements yet ("Not in the service"), the tiles are this week's pictures from the Sunday folder's Announcements folder: clicking one adds the loop to the top of the service and starts it there |
@@ -114,6 +114,25 @@ Recent passages stay in the Bible tab: click one to open it again. **Esc** steps
 **Adding a version (ESV, NIV, NLT, KJV, The Message…):** in OpenLP, File → Import → Bible…. Free versions such as
 the KJV or WEB can be downloaded right there. ESV, NIV, NLT and The Message are copyrighted: import them only from a
 file you are licensed to use, and put the publisher's copyright line in the wizard's Copyright box.
+
+## Designing a theme
+
+Theme name above **Output preview** → **New theme…** (or **Design with Claude…**). Best done before the service, not
+during it: saving a moving background is heavy work and can take a minute or more on an older computer.
+
+- **Background:** a *Moving background* made here (glow, light from above, soft lights, stars, waves, mist), your own
+  *Video* or *Picture*, one colour, or a gradient. **Darken** helps the words stand out.
+- **Words:** an English font and a Khmer font, size, colours, outline, shadow, and which part of the screen they go in
+  (for example the lower third). A red line warns when the words may be hard to read.
+- **Design with Claude:** describe the look in your own words and choose from three designs, then type changes such as
+  "warmer, bigger words" and press **Change this design**. Nothing is saved until **Save theme**. With your own video
+  or picture chosen first, Claude is sent one still of it and chooses words that suit it. Needs the Claude API key
+  (Tools → Sunday Prep), and each design costs a little on that account.
+- Claude can't film. For filmed backgrounds (clouds, water, candles) use the church's own clips or ones you have the
+  right to use, as MP4: add them to **Media**, or press **Choose a file…**.
+- The background carries on without a jump from song to song while the theme stays the same.
+- Videos aren't in the daily backup (they'd make it very large); keep your own clips somewhere safe. **Darken** on a
+  video shows when the Abundant Life Live app or Chrome draws the projector, not in OpenLP's own window.
 
 ## The same songs and services on every computer
 

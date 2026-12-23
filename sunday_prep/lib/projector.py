@@ -192,9 +192,21 @@ def _after_load_video(media, result, source=None, service_item=None, *args, **kw
     with _lock:
         _state['files'].add(str(path))
     _set_video({'src': _video_url(path), 'start': int(info.start_time or 0), 'end': int(info.end_time or 0),
-                'background': bool(info.is_background or info.is_theme_background), 'playing': False,
-                'position': int(info.start_time or 0), 'loop': _looping(controller), 'volume': _volume(controller)})
+                'background': bool(info.is_background or info.is_theme_background),
+                'playing': bool(info.is_playing),  # OpenLP may have started it already, while loading it
+                'position': int(info.start_time or 0), 'loop': _looping(controller), 'volume': _volume(controller),
+                'dim': _dim(controller, service_item)})
     _apply_mute()
+
+
+def _dim(controller, service_item):
+    """How much a theme's video is darkened behind the words, in percent (set in the theme designer)."""
+    try:
+        if controller.media_info.is_theme_background and service_item is not None:
+            return max(0, min(90, int(getattr(service_item.get_theme_data(), 'allive_dim', 0) or 0)))
+    except Exception:
+        log.debug('Sunday Prep projector: darkening not read', exc_info=True)
+    return 0
 
 
 def _looping(controller):
@@ -249,6 +261,17 @@ def _after_media_volume(media, result, controller=None, volume=100, *args, **kwa
 def _after_media_loop(media, result, controller=None, *args, **kwargs):
     if _controller_is_live(controller):
         _update_video(loop=_looping(controller))
+
+
+def _after_decide_autoplay(media, result, service_item=None, controller=None, *args, **kwargs):
+    """
+    A video behind the words always plays. OpenLP only starts it when "Start Live items automatically" is ticked, which
+    is off by default and about videos of their own; without this the background would stand still.
+    """
+    from openlp.core.ui import HideMode
+    if _controller_is_live(controller) and controller.media_info.is_theme_background and service_item.requires_video():
+        media.will_autoplay_media_hidden = controller.current_hide_mode in (HideMode.Blank, HideMode.Screen)
+        media.will_autoplay_media = True
 
 
 def _before_process_item(controller, result, service_item=None, *args, **kwargs):
@@ -522,7 +545,8 @@ BEFORE = set()
 MEDIA_HOOKS = (('load_video', _after_load_video), ('media_play', _after_media_play),
                ('media_pause', _after_media_pause), ('media_stop', _after_media_stop),
                ('media_reset', _after_media_reset), ('media_seek', _after_media_seek),
-               ('media_volume', _after_media_volume), ('media_loop', _after_media_loop))
+               ('media_volume', _after_media_volume), ('media_loop', _after_media_loop),
+               ('decide_autoplay', _after_decide_autoplay))
 
 
 BEFORE.update({_before_run_javascript, _before_process_item})

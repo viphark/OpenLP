@@ -25,6 +25,8 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Full control from ALLive:** move, copy, group, rename, time and undo anything in the service flow; write and edit songs
   with live slides, earlier versions and "this service only" words; Bible passages from several chapters in up to three
   versions, found by reference or by words, with editable slides and saved looks.
+- **Design themes in ALLive:** from scratch, with a picture, a video or a moving background made on the spot, Khmer and
+  English fonts, and the words in any part of the screen; or describe a look and choose from three designs by Claude.
 - **Keep computers the same:** songs, custom slides, themes, Bible looks and services stay the same on every computer
   through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
   people change the same thing.
@@ -52,6 +54,8 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/sync_core.py` | The rules for keeping computers the same: versions, conflicts, safety stops (no OpenLP code) |
 | `sunday_prep/lib/sync.py` | Syncs OpenLP's songs, slides, themes and services by those rules |
 | `sunday_prep/lib/claude.py` | The Ask Claude features (Claude API over HTTPS) |
+| `sunday_prep/lib/theme_design.py` | The theme designer: checks a design, saves it as an OpenLP theme, asks Claude for designs |
+| `sunday_prep/live/motion.js` | Draws moving backgrounds and saves them as looping videos (no OpenLP code) |
 | `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |
 | `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |
 | `sunday_prep/lib/library_check.py` | The song library report (no OpenLP code) |
