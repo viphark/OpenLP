@@ -2019,15 +2019,15 @@
     $('conf-stage').addEventListener('click', () => pick('stage'));
     $('conf-mc').addEventListener('click', () => pick('mc'));
     pick();
-    // words too long for one screen: the operator turns the page here, on every copy of that screen
+    // the MC's next point, or the next page of long words: the operator turns it here, on every copy of that screen
     const words = () => { try { return frame.contentWindow.speakerWords || null; } catch (e) { return null; } };
     const pages = () => {
       const w = words();
-      $('conf-pages').hidden = !w || !w.key || w.pages < 2;
+      $('conf-pages').hidden = !w || !w.key || (w.pages < 2 && w.points < 2);
       if ($('conf-pages').hidden) return;
-      $('conf-page').textContent = 'Words ' + (w.page + 1) + ' of ' + w.pages;
-      $('conf-back').disabled = w.page < 1;
-      $('conf-more').disabled = w.page >= w.pages - 1;
+      $('conf-page').textContent = w.points > 1 ? 'Point ' + (w.point + 1) + ' of ' + w.points : 'Words ' + (w.page + 1) + ' of ' + w.pages;
+      $('conf-back').disabled = w.first;
+      $('conf-more').disabled = w.last;
     };
     const turn = (step) => { const w = words(); if (w) w.turn(step); pages(); };
     $('conf-back').addEventListener('click', () => turn(-1));

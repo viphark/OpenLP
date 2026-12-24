@@ -206,7 +206,7 @@
       <div id="conf-pages" class="conf-pages" hidden>
         <button id="conf-back" class="link-btn small" type="button" aria-label="Previous page of words">‹ Back</button>
         <span id="conf-page" aria-live="polite"></span>
-        <button id="conf-more" class="link-btn small" type="button" aria-label="Next page of words">More ›</button>
+        <button id="conf-more" class="link-btn small" type="button" aria-label="Next point or page of words">More ›</button>
       </div>
     </section>
     <section class="panel ready" id="ready">
@@ -500,7 +500,12 @@
     </div>
     <label id="it-show-label" class="lp-check"><input id="it-show" type="checkbox"> Show the name on the projector (otherwise just the background)</label>
     <label class="cs-label">Notes for the team <textarea id="it-notes" rows="4" placeholder="Who, cues, key changes… Only the team sees these."></textarea></label>
-    <label class="cs-label">Words for the MC or speaker <textarea id="it-speaker" rows="8" maxlength="20000" placeholder="What to say, word for word. It shows on the MC screen and the stage screen, never on the projector."></textarea></label>
+    <fieldset class="it-points" aria-describedby="it-points-help">
+      <legend>Words for the MC or speaker</legend>
+      <p id="it-points-help" class="muted">Each point has a short topic and what to say. The MC screen shows one point at a time. Never on the projector.</p>
+      <ol id="it-points"></ol>
+      <button id="it-add-point" class="chip" type="button">+ Add a point</button>
+    </fieldset>
     <p id="it-status" class="muted" aria-live="polite"></p>
     <div class="cd-actions"><button id="it-save" class="nav next cd-primary" type="submit">Save</button></div>
   </form>
@@ -724,6 +729,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
+<script src="speaker-points.js"></script>
 <script src="flow.js"></script>
 <script src="claude.js"></script>
 <script src="ready.js"></script>

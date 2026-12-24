@@ -29,7 +29,7 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
   through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
   people change the same thing.
 - **Projector in Chrome (optional):** Chrome draws the projector picture with OpenLP's own display code (themes, transitions, blank, images, videos), with OpenLP's window hidden underneath; steps aside for Keynote/PowerPoint. Plus a **confidence monitor** page, with speaker notes beside the slide.
-- **MC screen:** a second monitor (or an iPad) for the MC: the order of service, the words for each part, and the time left.
+- **MC screen:** a second monitor (or an iPad) for the MC: the topics of each part, the words of one point at a time, and the time left.
 - **Ask Claude (optional):** volunteer help from the cheat sheet, set list → service, photo of a song sheet → song, and first-draft Khmer translations, through the Claude API with the key kept in OpenLP's settings.
 - **Black between videos (Mac):** keeps the projector black instead of showing the desktop between videos (switchable).
 - **Check song library:** a read-only to-do list of songs with no verse order, overlong verses, chords or "x2" in

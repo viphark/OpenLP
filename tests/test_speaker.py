@@ -45,7 +45,17 @@ def test_words_that_look_like_our_own_lines_stay_words():
 
 
 def test_turning_pages():
-    assert speaker.turn_page('mc', 'item', 2) == {'key': 'item', 'page': 2}
+    assert speaker.turn_page('mc', 'item', 2) == {'key': 'item', 'page': 2, 'point': 0}
+    assert speaker.turn_page('mc', 'item', 1, 3) == {'key': 'item', 'page': 1, 'point': 3}
     assert speaker.turn_page('stage', 'item', -4)['page'] == 0
     with pytest.raises(ValueError):
         speaker.turn_page('projector', 'item', 1)
+
+
+def test_a_part_that_goes_live_again_starts_at_its_first_point():
+    speaker.turn_page('mc', 'item', 0, 2)
+    speaker.turn_page('stage', 'item:4', 1)
+    speaker.start_again('other')
+    assert speaker._pages['mc']['point'] == 2
+    speaker.start_again('item')
+    assert speaker._pages == {}

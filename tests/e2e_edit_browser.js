@@ -426,27 +426,37 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === 
     // the MC screen (the order of service and the words to say), and speaker notes on the stage screen
     async mc() {
       await page.setViewportSize({ width: 1440, height: 1500 });
+      const fillPoints = async (points) => {
+        for (const [i, [topic, words]] of points.entries()) {
+          if (i) await page.click('#it-add-point');
+          await page.locator('.pt-topic').nth(i).fill(topic);
+          await page.locator('.pt-words').nth(i).fill(words);
+        }
+      };
       const addPart = async (name, minutes, words, notes) => {
         await page.locator('.fb', { hasText: '+ Part' }).click();
         await page.fill('#it-name', name);
         await page.fill('#it-minutes', String(minutes));
-        await page.fill('#it-speaker', words);
+        await fillPoints(words);
         await page.fill('#it-notes', notes || '');
         await page.click('#it-save');
         await waitFor(async () => (await service()).some((i) => i.title === name));
       };
-      const welcome = 'Good morning, and welcome to church!\nសូមស្វាគមន៍មកកាន់ព្រះវិហារ!\n\nIf this is your first time with us, please say hello at the welcome desk after the service.';
+      const pray = 'Let us pray together before the first song.';
+      const greet = 'Good morning, and welcome to church!\nសូមស្វាគមន៍មកកាន់ព្រះវិហារ!';
+      const visitors = 'If this is your first time with us, please say hello at the welcome desk after the service.';
+      const welcome = '# Good morning\n' + greet + '\n\n# First-time visitors\n' + visitors + '\n\n#\n' + pray;
       const giving = Array.from({ length: 30 }, (_, i) => 'Line ' + (i + 1) + ': thank you for giving today, whether you give here in the room or online during the week.').join('\n');
       const item = async (title) => (await service()).find((i) => i.title === title);
       const go = async (id, slide) => post('/api/sunday-prep/go', { id, slide: slide || 0 });
       const song = (await service()).find((i) => i.kind === 'song');
       const pictures = (await service()).find((i) => i.kind === 'images');
       check('mc_has_song_and_pictures', !!song && !!pictures);
-      await addPart('MC welcome', 3, welcome, 'Handheld mic');
-      await addPart('MC offering', 4, giving);
+      await addPart('MC welcome', 3, [['Good morning', greet], ['First-time visitors', visitors], ['', pray]], 'Handheld mic');
+      await addPart('MC offering', 4, [['', giving]]);
       const w = await item('MC welcome');
       const g = await item('MC offering');
-      check('mc_words_saved', w.speaker === welcome && w.notes === 'Handheld mic');
+      check('mc_words_saved', (w.speaker === welcome && w.notes === 'Handheld mic' && g.speaker === giving) || [w.speaker, g.speaker]);
       check('mc_words_mark', await row('MC welcome').locator('.say-mark').isVisible());
       for (const id of [song.id, w.id, pictures.id, g.id]) await post('/api/sunday-prep/flow', { action: 'move', ids: [id], before: null });
       check('mc_order_set', await waitFor(async () => JSON.stringify((await service()).slice(-4).map((i) => i.id)) === JSON.stringify([song.id, w.id, pictures.id, g.id])));
@@ -465,20 +475,46 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === 
       const inside = (p, at) => p.evaluate((at) => { const b = document.querySelector(at); const i = b.firstElementChild; return i.scrollHeight <= b.clientHeight + 1; }, at);
 
       await go(song.id);
-      check('mc_next_part', await waitFor(async () => (await text(mc, '#state')).startsWith('Your next part') && (await text(mc, '#part')) === 'MC welcome' && (await text(mc, '#words')).includes('welcome desk')) || await text(mc, '.main'));
+      check('mc_next_part', await waitFor(async () => (await text(mc, '#state')).startsWith('Your next part') && (await text(mc, '#part')) === 'MC welcome' && (await text(mc, '#words')).includes('welcome desk') && await mc.locator('.order').isVisible()) || await text(mc, '.main'));
+      check('mc_next_part_topics', (await mc.locator('#words .topic').allInnerTexts()).join('|') === 'Good morning|First-time visitors' && !(await text(mc, '#words')).includes('#'));
       check('mc_who', (await text(mc, '#state')).includes('Sample MC'));
       check('stage_song_has_no_notes', await stage.locator('#notes').isHidden());
       await mc.screenshot({ path: path.join(shotDir, 'mc-next.png') });
 
       await go(w.id);
-      check('mc_now', await waitFor(async () => (await text(mc, '#state')) === 'Now · Sample MC' && (await text(mc, '#words')).includes('សូមស្វាគមន៍')) || await text(mc, '.main'));
-      check('mc_now_row', (await text(mc, '.item.now .t')) === 'MC welcome');
+      check('mc_now', await waitFor(async () => (await text(mc, '#topicsOf')) === 'MC welcome' && (await text(mc, '#topicsWho')) === 'Sample MC' && (await text(mc, '#words')).includes('សូមស្វាគមន៍')) || await text(mc, '.main'));
+      check('mc_now_row', (await text(mc, '.topic-row.now .t')) === 'Good morning' && await mc.locator('.order').isHidden());
+      check('mc_topics', (await mc.locator('.topic-row .t').allInnerTexts()).join('|') === 'Good morning|First-time visitors|' + pray);
+      check('mc_one_point_only', !(await text(mc, '#words')).includes('welcome desk'));
+      check('mc_then', (await text(mc, '#next')).startsWith('Then:'));
       check('mc_time_left', await waitFor(async () => /^2:5\d left$/.test(await text(mc, '#left'))) || await text(mc, '#left'));
       check('mc_team_notes_stay_out', !(await text(mc, 'body')).includes('Handheld mic'));
       check('mc_words_fit', await inside(mc, '#words'));
       check('stage_notes', await waitFor(async () => (await text(stage, '#notesWords')).includes('welcome desk')));
       check('stage_notes_fit', await inside(stage, '#notesWords'));
       await mc.screenshot({ path: path.join(shotDir, 'mc-now.png') });
+      // point by point: with a clicker, from ALLive, and with a tap on a topic
+      const at = async (n, words) => waitFor(async () => (await mc.locator('.topic-row.now .n').innerText()) === String(n) && (await text(mc, '#words')).includes(words));
+      await page.locator('#conf-mc').click();
+      check('point_pager', await waitFor(async () => (await page.locator('#conf-page').innerText()) === 'Point 1 of 3' && await page.locator('#conf-back').isDisabled()) || await page.locator('#conf-pages').innerText());
+      await mc.keyboard.press('PageDown');
+      check('point_clicker', await at(2, 'welcome desk') && (await mc.locator('.topic-row.done').allInnerTexts()).join('').includes('✓'));
+      await mc.screenshot({ path: path.join(shotDir, 'mc-point-2.png') });
+      check('point_in_allive', await waitFor(async () => (await page.locator('#conf-page').innerText()) === 'Point 2 of 3'));
+      await page.locator('#conf-more').click();
+      check('point_from_allive', await at(3, 'Let us pray') && await waitFor(async () => page.locator('#conf-more').isDisabled()));
+      await mc.keyboard.press('PageDown');
+      await mc.waitForTimeout(900);
+      check('point_last_stops', await at(3, 'Let us pray'));
+      await mc.locator('.topic-row').nth(1).click();
+      check('point_tap', await at(2, 'welcome desk'));
+      await mc.waitForTimeout(5000);
+      check('point_stays', await at(2, 'welcome desk'));
+      // gone through again (after a rehearsal): from the first point
+      await go(song.id);
+      await mc.locator('.order').waitFor();
+      await go(w.id);
+      check('point_starts_again', await at(1, 'សូមស្វាគមន៍'));
       await stage.screenshot({ path: path.join(shotDir, 'stage-part.png') });
 
       // long words: pages, turned from ALLive on every copy of the screen
@@ -487,7 +523,6 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === 
       const seen = async () => mc.evaluate(() => { const b = document.getElementById('words').getBoundingClientRect(); return [...document.querySelectorAll('#words p')].filter((p) => [...p.getClientRects()].some((r) => r.left >= b.left - 2 && r.left < b.right && r.top >= b.top - 2 && r.bottom <= b.bottom + 2)).map((p) => Number(/^Line (\d+)/.exec(p.textContent)[1])); });
       const all = new Set(await seen());
       const total = Number(/of (\d+)/.exec(await text(mc, '#pages'))[1]);
-      await page.locator('#conf-mc').click();
       check('live_pager', await waitFor(async () => (await page.locator('#conf-page').innerText()) === 'Words 1 of ' + total) || await page.locator('#conf-pages').innerText());
       for (let n = 2; n <= total; n += 1) {
         await page.locator('#conf-more').click();
@@ -519,23 +554,38 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === 
       await post('/api/sunday-prep/flow', { action: 'change', id: sermon.id, fields: { speaker: 'Start with the lighthouse story.' } });
       await go(sermon.id);
       check('stage_sermon_notes', await waitFor(async () => (await text(stage, '#notesWords')).includes('lighthouse') && await stage.locator('#currentBox').isVisible()) || (await api('/api/sunday-prep/speaker')).live);
-      check('mc_sermon_words', await waitFor(async () => (await text(mc, '#state')).startsWith('Now') && (await text(mc, '#words')).includes('lighthouse')) || await text(mc, '.main'));
+      check('mc_sermon_words', await waitFor(async () => (await text(mc, '#topicsOf')).includes('Hope') && (await text(mc, '#words')).includes('lighthouse')) || await text(mc, '.main'));
       await post('/api/sunday-prep/flow', { action: 'change', id: sermon.id, fields: { speaker: 'Changed while live.' } });
       check('words_change_while_live', await waitFor(async () => (await text(stage, '#notesWords')).includes('Changed while live') && (await text(mc, '#words')).includes('Changed while live')));
       await go(pictures.id);
 
       // held upright on an iPad
       const ipad = await open('mc.html', { width: 820, height: 1180 });
-      check('mc_upright', await waitFor(async () => (await text(ipad, '#words')).includes('Youth camp') && await ipad.locator('.item.now').isVisible()));
+      check('mc_upright', await waitFor(async () => (await text(ipad, '#words')).includes('Youth camp') && await ipad.locator('.topics').isVisible()));
       await ipad.screenshot({ path: path.join(shotDir, 'mc-upright.png') });
+      await go(w.id);
+      await waitFor(async () => (await ipad.locator('.topic-row').count()) === 3);
+      await ipad.screenshot({ path: path.join(shotDir, 'mc-upright-points.png') });
       // the words are in the service file: undo and duplicate know them too
       await post('/api/sunday-prep/flow', { action: 'duplicate', ids: [w.id] });
       check('words_duplicated', await waitFor(async () => (await service()).filter((i) => i.speaker === welcome).length === 2));
       await row('MC welcome').click({ button: 'right' });
       await menu('Name, notes and words');
-      check('dialog_shows_words', (await page.inputValue('#it-speaker')) === welcome);
+      check('dialog_shows_words', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.pt')].map((r) => [r.querySelector('.pt-topic').value, r.querySelector('.pt-words').value]))) === JSON.stringify([['Good morning', greet], ['First-time visitors', visitors], ['', pray]]));
       await shot('words-dialog');
-      await page.click('#it-close');
+      // a point moved up, one removed, and a script pasted into an empty one
+      await page.locator('.pt-up').nth(2).click();
+      await page.locator('.pt-del').nth(2).click();
+      await page.click('#it-add-point');
+      await page.locator('.pt-words').nth(2).evaluate((box) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', 'Pasted one.\n\nPasted two.');
+        box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      check('points_pasted', await page.locator('.pt').count() === 4);
+      await page.click('#it-save');
+      const edited = '# Good morning\n' + greet + '\n\n#\n' + pray + '\n\n#\nPasted one.\n\n#\nPasted two.';
+      check('points_edited', await waitFor(async () => (await service()).some((i) => i.speaker === edited)) || (await service()).map((i) => i.speaker));
       await page.locator('#conf-stage').click();
       await Promise.all([mc.close(), stage.close(), ipad.close()]);
     },

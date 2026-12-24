@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MC screen</title>
-<!-- For whoever leads the service: the order of service, where it is up to, and the words for the MC's part.
+<!-- For whoever leads the service. During the MC's part: its topics, and the words of one point at a time. Before it:
+     the order of service, where it is up to, and all the words of the MC's next part.
      Served by the Sunday Prep plugin at /stage/abundant-life/mc.html. The words are typed in ALLive: an item's ⋯ menu,
      "Name, notes and words…". -->
 <link rel="stylesheet" href="fonts.css">
@@ -56,6 +57,33 @@ body.soon .sw-inner { color: #c9cdd4; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .next b { color: #9aa0aa; font-weight: 600; margin-right: .6em; }
 .next:empty { display: none; }
+.sw-inner .topic { color: #ffd23f; font-weight: 700; break-after: avoid; }
+
+/* the MC's part is on: the topics at the side, and the point to say now filling the rest */
+.topics { display: none; background: #000; flex-direction: column; min-height: 0; padding: 4.4vh 0 0 3.1vw; }
+.topics h1 { font-size: 4.4vh; font-weight: 700; line-height: 1.3; padding-right: 1.6vw; overflow-wrap: break-word; }
+.topics .who { font-size: 2.8vh; line-height: 1.4; color: #c9cdd4; padding-right: 1.6vw; }
+.tlist { position: relative; flex: 1; min-height: 0; overflow: hidden; margin-top: 3vh; }
+.topic-row { display: flex; align-items: baseline; padding: 2.6vh 1.6vw 2.6vh 1.9vw; font-size: 4vh; font-weight: 600; line-height: 1.35; color: #9aa0aa; }
+.topic-row .n { width: 1.7em; flex: none; color: #5fd38d; font-weight: 700; }
+.topic-row .t { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.topic-row.now { background: #ffd23f; color: #000; border-radius: 1.9vh 0 0 1.9vh; }
+.topic-row.now .n { color: #000; }
+.many .topic-row { padding-top: 1.5vh; padding-bottom: 1.5vh; font-size: 3.3vh; }
+body.points { grid-template-columns: 31.25vw minmax(0, 1fr); }
+body.points .order, body.points .state, body.points .part { display: none; }
+body.points .topics { display: flex; }
+body.points .main { background: #ffd23f; color: #000; padding: 4vh 4.2vw 3.4vh; }
+body.points .bar .left { color: #000; font-weight: 700; text-align: right; margin-right: 2.6vw; }
+body.points .bar .left.over { color: #a30016; }
+body.points .dot { background: #1d6b34; }
+body.points .dot.off { background: #a30016; }
+body.points .words { margin: 2vh 0; }
+body.points .sw-inner { font-weight: 700; line-height: 1.24; }
+body.points .sw-inner .km { line-height: 1.6; }
+body.points .pages { color: #000; }
+body.points .next { border: 0; margin: 0; color: #000; font-size: 3.5vh; }
+body.points .next b { color: #000; font-weight: 500; margin-right: .3em; }
 
 /* a tablet or phone held upright: the words, with the order of service underneath */
 @media (orientation: portrait) {
@@ -71,6 +99,15 @@ body.soon .sw-inner { color: #c9cdd4; }
   .state { font-size: 2vh; }
   .part { font-size: 3.6vh; }
   .next, .pages { font-size: 2vh; }
+  body.points { grid-template-columns: minmax(0, 1fr); }
+  .topics { grid-row: 2; padding: 1.4vh 4vw 0; }
+  .topics h1 { font-size: 2.4vh; }
+  .topics .who { font-size: 1.8vh; }
+  .tlist { margin-top: 1vh; }
+  .topic-row, .many .topic-row { font-size: 2.2vh; padding: 1vh 3vw; }
+  .topic-row.now { border-radius: 1vh; }
+  body.points .main { padding: 2vh 5vw 1.6vh; }
+  body.points .next { font-size: 2vh; }
 }
 </style>
 </head>
@@ -78,6 +115,11 @@ body.soon .sw-inner { color: #c9cdd4; }
 <section class="order" aria-label="Order of service">
   <h1>Order of service</h1>
   <div class="list"><div id="list"></div></div>
+</section>
+<section class="topics" aria-label="Topics of this part">
+  <h1 id="topicsOf"></h1>
+  <div class="who" id="topicsWho"></div>
+  <div class="tlist"><div id="topics"></div></div>
 </section>
 <main class="main">
   <div class="bar"><span class="left" id="left"></span><span class="clock" id="clock"></span><span class="dot off" id="dot" title="Connection to OpenLP"></span></div>
@@ -87,6 +129,7 @@ body.soon .sw-inner { color: #c9cdd4; }
   <div class="pages" id="pages"></div>
   <div class="next" id="next"></div>
 </main>
+<script src="speaker-points.js"></script>
 <script src="speaker-words.js"></script>
 <script src="mc.js"></script>
 </body>

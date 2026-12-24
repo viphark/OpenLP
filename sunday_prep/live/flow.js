@@ -329,15 +329,80 @@
       $('it-theme').replaceChildren(el('option', { value: '', text: 'Same as the rest' }), ...themes.map((t) => el('option', { value: t, text: t, selected: t === item.own_theme })));
     } catch (e) { $('it-theme-label').hidden = true; }
   }
+  // the words for the MC: a row for each point, with its topic and what to say (speaker-points.js)
+  const MOST_WORDS = 20000;
+  let wordsBefore = '';  // as they were when the dialog opened: words nobody touched are saved back as they are
+  let formatBefore = '';
+  const pointRows = () => [...$('it-points').children];
+  const readPoints = () => window.SpeakerPoints.format(pointRows().map((row) => ({ topic: row.querySelector('.pt-topic').value, words: row.querySelector('.pt-words').value })));
+  function numberPoints() {
+    pointRows().forEach((row, i) => {
+      const n = 'Point ' + (i + 1);
+      row.querySelector('.pt-n').textContent = String(i + 1);
+      row.querySelector('.pt-topic').setAttribute('aria-label', n + ': topic');
+      row.querySelector('.pt-words').setAttribute('aria-label', n + ': what to say');
+      row.querySelector('.pt-up').setAttribute('aria-label', 'Move point ' + (i + 1) + ' up');
+      row.querySelector('.pt-up').disabled = i === 0;
+      row.querySelector('.pt-del').setAttribute('aria-label', 'Remove point ' + (i + 1));
+    });
+  }
+  const grow = (box) => { box.style.height = 'auto'; box.style.height = Math.min(320, box.scrollHeight + 2) + 'px'; };
+  function pointRow(point) {
+    const topic = el('input', { class: 'pt-topic', autocomplete: 'off', maxlength: '80', placeholder: 'Topic, e.g. How to give' });
+    const words = el('textarea', { class: 'pt-words', rows: '2', placeholder: 'What to say, word for word' });
+    const up = el('button', { class: 'chip small pt-up', type: 'button', title: 'Move up', text: '↑' });
+    const del = el('button', { class: 'chip small pt-del', type: 'button', title: 'Remove this point', text: '×' });
+    const row = el('li', { class: 'pt' }, el('span', { class: 'pt-n', 'aria-hidden': 'true' }), topic, up, del, words);
+    topic.value = point.topic;
+    words.value = point.words;
+    topic.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); words.focus(); } });
+    words.addEventListener('input', () => grow(words));
+    // a whole script pasted into an empty point: a point for each paragraph
+    words.addEventListener('paste', (e) => {
+      const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+      const points = window.SpeakerPoints.parse(text);
+      if (words.value.trim() || points.length < 2) return;
+      e.preventDefault();
+      if (topic.value.trim() && !points[0].topic) points[0].topic = topic.value;
+      const rows = points.map(pointRow);
+      row.replaceWith(...rows);
+      numberPoints();
+      rows.forEach((r) => grow(r.querySelector('.pt-words')));
+      rows[0].querySelector('.pt-topic').focus();
+    });
+    up.addEventListener('click', () => { if (row.previousElementSibling) row.previousElementSibling.before(row); numberPoints(); (up.disabled ? topic : up).focus(); });
+    del.addEventListener('click', () => {
+      const near = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      if (!near) $('it-points').append(pointRow({ topic: '', words: '' }));
+      numberPoints();
+      (near || pointRows()[0]).querySelector('.pt-topic').focus();
+    });
+    return row;
+  }
+  function fillPoints(text) {
+    const points = window.SpeakerPoints.parse(text);
+    wordsBefore = text;
+    $('it-points').replaceChildren(...(points.length ? points : [{ topic: '', words: '' }]).map(pointRow));
+    numberPoints();
+    formatBefore = readPoints();
+  }
+  $('it-add-point').addEventListener('click', () => {
+    const row = pointRow({ topic: '', words: '' });
+    $('it-points').append(row);
+    numberPoints();
+    row.querySelector('.pt-topic').focus();
+  });
   function fillItem(item, cue) {
     $('it-name').value = item.title ? AL.cleanTitle(item.title) : '';
     $('it-minutes').value = item.minutes || '';
     $('it-notes').value = item.notes || '';
-    $('it-speaker').value = item.speaker || '';
+    fillPoints(item.speaker || '');
     $('it-show').checked = !!item.cue_shown;
     $('it-show-label').hidden = !cue;
     $('it-theme-label').hidden = true;
     $('item-dialog').hidden = false;
+    pointRows().forEach((row) => grow(row.querySelector('.pt-words')));
     $('it-name').focus();
     $('it-name').select();
   }
@@ -346,7 +411,9 @@
     const name = $('it-name').value.trim();
     const minutes = Number($('it-minutes').value) || 0;
     const notes = $('it-notes').value;
-    const speaker = $('it-speaker').value;
+    const typed = readPoints();
+    const speaker = typed === formatBefore ? wordsBefore : typed;
+    if (speaker.length > MOST_WORDS) { $('it-status').textContent = 'The words for the MC are too long to save: ' + speaker.length + ' letters, and ' + MOST_WORDS + ' fit.'; return; }
     if (!editing) {
       if (!name) { $('it-status').textContent = 'Type what this part is, e.g. Prayer.'; $('it-name').focus(); return; }
       const done = await run('cue', { title: name, minutes, notes, speaker, show: $('it-show').checked, where: place.where });

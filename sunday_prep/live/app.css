@@ -369,6 +369,8 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .conf-tabs button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .conf-pages { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; }
 .conf-pages[hidden] { display: none; }
+.conf-pages button { min-height: 32px; min-width: 76px; padding: 6px 12px; font-size: 13px; color: var(--text); border: 1px solid var(--border); border-radius: 6px; text-decoration: none; }
+.conf-pages button:hover:not([disabled]) { background: var(--raised); }
 .conf-pages button[disabled] { opacity: .4; cursor: default; text-decoration: none; }
 .conf-frame { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; background: #000; }
 .conf-text { padding: 10px; display: flex; flex-direction: column; height: 100%; }
@@ -849,6 +851,15 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .se-row-actions { display: flex; gap: 8px; }
 .se-order-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .cs-label textarea { resize: vertical; line-height: 1.4; }
+.it-points { border: 0; margin: 0; padding: 0; min-width: 0; }
+.it-points legend { padding: 0; font-size: 12px; color: var(--muted); }
+.it-points .muted { margin: 2px 0 6px; font-size: 12px; }
+.it-points ol { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pt { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.pt-n { text-align: center; font-weight: 700; color: var(--muted); }
+.pt-topic { min-width: 0; box-sizing: border-box; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 7px 9px; font: inherit; font-size: 14px; font-weight: 700; }
+.claude-box textarea.pt-words { font-family: inherit; grid-column: 2 / -1; font-size: 14px; line-height: 1.4; padding: 7px 9px; border-radius: 4px; }
+.pt .chip[disabled] { opacity: .35; cursor: default; }
 @media (max-width: 640px) { .se-grid { grid-template-columns: minmax(0, 1fr); } }
 
 .song-box { width: min(1120px, 96vw); }

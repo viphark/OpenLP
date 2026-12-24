@@ -20,21 +20,24 @@ Watch the worship leader, not the screen: when he goes back to the chorus, press
 
 ## The MC screen and speaker notes
 
-A screen of its own for whoever is leading the service. It shows the order of service with the part that is on now,
-the words to say, and the time left. During a song it already shows the words of the MC's next part.
+A screen of its own for whoever is leading the service. During the MC's part it shows the topics down the left (done,
+now and still to come), the words of one point at a time, and the time left. During a song it shows the order of
+service and all the words of the MC's next part.
 
 1. **Type the words.** In **Service flow**, press **⋯** on an item, then **Name, notes and words…**, and fill in
-   **Words for the MC or speaker**. For a part with no slides (welcome, tithes and offerings, communion), press
-   **+ Part** first. Planned minutes give the MC a countdown.
+   **Words for the MC or speaker**: a short topic, such as *How to give*, and what to say. **+ Add a point** for the
+   next one. A script pasted into an empty point becomes a point for each paragraph. For a part with no slides
+   (welcome, tithes and offerings, communion), press **+ Part** first. Planned minutes give the MC a countdown.
 2. **Name who is on.** **Sections** has a place for a time and a name; the MC screen shows both.
 3. **Open the screen.** In the app: **Screens → MC screen**. On an iPad or another computer on the church Wi-Fi:
    `http://<this computer's address>:4316/stage/abundant-life/mc.html`. Without the app: **Tools → Sunday Prep →
    Open MC screen**.
 4. **On Sunday** put each part live as it starts, also the ones without slides: the MC screen follows what is live.
+5. **Go to the next point** on the iPad: tap the words, or tap a topic to jump to it. The left side of the words goes
+   back. A clicker plugged into the computer with the MC screen works too, and so does **More ›** under the small
+   preview in ALLive (**Output preview → MC screen**). A part that goes live again starts at its first point.
 
-- Words too long for one screen become pages. Turn them under the small preview (**Output preview → MC screen →
-  More ›**), or on the iPad itself: tap the right side for more, the left side to go back. A clicker plugged into that
-  computer works too.
+- A point too long for one screen becomes pages, turned the same way. A point without a topic shows its first words.
 - The words are saved in the service file. Copying an item from last week's service (**Copy from…**) brings its words.
 - **Speaker notes on the stage screen:** the same words show beside the slide, but not during songs and videos. The
   notes of a PowerPoint slide show there too. Switch it off in **Settings → Speaker notes on the stage screen**.

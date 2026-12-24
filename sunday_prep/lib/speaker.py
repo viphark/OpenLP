@@ -4,7 +4,8 @@ preacher's notes. Written per service item in ALLive, shown on the MC screen (li
 (live/confidence.html), and never on the projector.
 
 They are kept at the end of the item's notes, under a line of their own, so they are saved in the service file, move
-and copy with the item, and read sensibly in OpenLP's own Notes. The notes for the team stay above that line.
+and copy with the item, and read sensibly in OpenLP's own Notes. A line starting with "# " is the topic of a point
+(live/speaker-points.js). The notes for the team stay above that line.
 """
 import logging
 import time
@@ -18,7 +19,7 @@ SCREENS = ('mc', 'stage')
 
 _live = {'id': None, 'since': 0.0}  # the live item, and when it went live
 _place = {'id': None}               # the last item of this service that was live
-_pages = {}                         # {'mc': {'key', 'page'}, 'stage': {...}}: which page of long words is showing
+_pages = {}                         # {'mc': {'key', 'page'}, 'stage': {...}}: which point, and page of it, is showing
 
 
 # ----- in the notes ----------------------------------------------------------------------------------------------
@@ -75,6 +76,7 @@ def state():
     live_id = str(live_item.unique_identifier) if live_item is not None else None
     if live_id != _live['id']:
         _live.update(id=live_id, since=time.monotonic())
+        start_again(live_id)
     items = []
     for entry in registry.get('service_manager').service_items:
         item = entry['service_item']
@@ -100,12 +102,20 @@ def state():
             'on_stage': bool(registry.get('settings').value(STAGE_KEY))}
 
 
-def turn_page(screen, key, page):
-    """Show another page of long words, on every copy of that screen."""
+def turn_page(screen, key, page, point=0):
+    """Show another point of the MC's words, or another page of long words, on every copy of that screen."""
     if screen not in SCREENS:
         raise ValueError('no such screen')
-    _pages[screen] = {'key': str(key or '')[:200], 'page': max(0, min(500, int(page)))}
+    _pages[screen] = {'key': str(key or '')[:200], 'page': max(0, min(500, int(page))),
+                      'point': max(0, min(500, int(point or 0)))}
     return _pages[screen]
+
+
+def start_again(live_id):
+    """An item that goes live starts at its first point, also when it was gone through before (a rehearsal)."""
+    for screen in SCREENS:
+        if live_id and _pages.get(screen, {}).get('key', '').split(':')[0] == live_id:
+            del _pages[screen]
 
 
 def add_routes(views, active, on_main):
@@ -123,6 +133,7 @@ def add_routes(views, active, on_main):
         active()
         data = request.get_json(silent=True) or {}
         try:
-            return jsonify(turn_page(str(data.get('screen', '')), data.get('key'), data.get('page')))
+            return jsonify(turn_page(str(data.get('screen', '')), data.get('key'), data.get('page'),
+                                     data.get('point')))
         except (ValueError, TypeError) as error:
             return jsonify({'error': str(error)}), 400
