@@ -90,7 +90,8 @@ def test_tools_menu(installed_plugin, qapp):
     texts = [a.text() for a in installed_plugin.menu.actions() if a.text()]
     assert texts == ['Prepare this Sunday', 'Open Abundant Life Live', 'Open Abundant Life Live when OpenLP starts',
                      'Open Abundant Life Live in a browser', 'Show the projector in Chrome',
-                     'Open confidence monitor', 'Claude API key...', 'Add song from text...', 'Check song library',
+                     'Open confidence monitor', 'Open MC screen', 'Claude API key...', 'Add song from text...',
+                     'Check song library',
                      'Choose Sunday folder...', 'Set loop timing...', 'Keep OpenLP in the background during loops',
                      'Prepare and save automatically when a template opens',
                      'Presenter remote: arrow keys change slides', 'Keep videos on screen when using other apps',
@@ -402,3 +403,15 @@ def test_black_between_videos(registry, qapp):
     video_backdrop.set_enabled(False)
     assert not video_backdrop.is_shown()
     video_backdrop.set_enabled(True)
+
+
+def test_powerpoint_slide_notes(registry):
+    from openlp.core.lib import serviceitem
+    from sunday_prep.lib import speaker
+    item = serviceitem.ServiceItem(None)
+    item.slides = [{'title': '1', 'notes': 'Tell the story\r\nSlowly '}, {'title': '2', 'notes': None}]
+    assert speaker._slide_notes(SimpleNamespace(selected_row=0), item) == ''  # a presentation without any notes
+    item.add_capability(serviceitem.ItemCapabilities.HasNotes)
+    assert speaker._slide_notes(SimpleNamespace(selected_row=0), item) == 'Tell the story\nSlowly'
+    assert speaker._slide_notes(SimpleNamespace(selected_row=1), item) == ''
+    assert speaker._slide_notes(SimpleNamespace(selected_row=9), item) == ''

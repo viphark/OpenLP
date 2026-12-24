@@ -35,7 +35,7 @@ try:
 except Exception:
     log.exception('Sunday Prep: screen guard')
 
-__version__ = '2.5.1'
+__version__ = '2.5.6'
 
 # Must match de_hump(class name): SundayPrepPlugin -> sunday_prep_plugin
 PLUGIN_NAME = 'sunday_prep'
@@ -49,6 +49,7 @@ BLACK_KEY = f'{PLUGIN_NAME}/black between videos'
 PROJECTOR_KEY = f'{PLUGIN_NAME}/chrome projector'
 CLAUDE_KEY = f'{PLUGIN_NAME}/claude api key'
 LIVE_AT_START_KEY = f'{PLUGIN_NAME}/open live window at start'
+STAGE_NOTES_KEY = f'{PLUGIN_NAME}/speaker notes on stage'
 
 Settings.extend_default_settings({
     f'{PLUGIN_NAME}/status': PluginStatus.Active,  # on by itself once installed (e.g. by the desktop app)
@@ -62,6 +63,7 @@ Settings.extend_default_settings({
     PROJECTOR_KEY: False,
     CLAUDE_KEY: '',
     LIVE_AT_START_KEY: True,
+    STAGE_NOTES_KEY: True,
     f'{PLUGIN_NAME}/live window geometry': '',
     f'{PLUGIN_NAME}/operator pin': '',
     f'{PLUGIN_NAME}/presenter pin': '',
@@ -149,6 +151,11 @@ class SundayPrepPlugin(Plugin):
                                           statustip=translate('SundayPrep', 'Words now and next, with a clock, for '
                                                                             'a stage screen or an iPad.'),
                                           triggers=self.on_open_confidence))
+        self.menu.addAction(create_action(self.menu, 'sundayPrepMC',
+                                          text=translate('SundayPrep', 'Open MC screen'),
+                                          statustip=translate('SundayPrep', 'The order of service and the words to '
+                                                                            'say, for the MC\'s screen or iPad.'),
+                                          triggers=self.on_open_mc))
         self.menu.addAction(create_action(self.menu, 'sundayPrepClaudeKey',
                                           text=translate('SundayPrep', 'Claude API key...'),
                                           statustip=translate('SundayPrep', 'Switch on Ask Claude, set list, photo '
@@ -379,6 +386,7 @@ class SundayPrepPlugin(Plugin):
         return {'background_loops': bool(value(BACKGROUND_KEY)), 'auto_prepare': bool(value(AUTO_KEY)),
                 'presenter_keys': bool(value(REMOTE_KEY)), 'keep_video': bool(value(VIDEO_KEY)),
                 'black_between': bool(value(BLACK_KEY)), 'chrome_projector': bool(value(PROJECTOR_KEY)),
+                'stage_notes': bool(value(STAGE_NOTES_KEY)),
                 'live_at_start': bool(value(LIVE_AT_START_KEY)), 'loop_delay': int(value(DELAY_KEY) or 8),
                 'claude': bool(str(value(CLAUDE_KEY) or '').strip()), 'folder': str(self._folder() or ''),
                 'operator_pin': bool(str(value(f'{PLUGIN_NAME}/operator pin') or '').strip()),
@@ -391,6 +399,7 @@ class SundayPrepPlugin(Plugin):
                     'presenter_keys': (REMOTE_KEY, self.remote_action, None),
                     'keep_video': (VIDEO_KEY, self.video_action, self._apply_video_setting),
                     'black_between': (BLACK_KEY, self.black_action, self._apply_black_setting),
+                    'stage_notes': (STAGE_NOTES_KEY, None, None),
                     'live_at_start': (LIVE_AT_START_KEY, self.live_at_start_action, None)}
         if name in switches:
             key, action, apply = switches[name]
@@ -577,6 +586,11 @@ class SundayPrepPlugin(Plugin):
         from .lib import live_api
         self._install_live_screen()
         live_api.open_in_chrome(page='confidence.html')
+
+    def on_open_mc(self):
+        from .lib import live_api
+        self._install_live_screen()
+        live_api.open_in_chrome(page='mc.html')
 
     def on_claude_key(self):
         current = str(self.settings.value(CLAUDE_KEY) or '')

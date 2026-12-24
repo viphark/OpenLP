@@ -199,7 +199,15 @@
           <div id="conf-next" class="conf-next"></div>
         </div>
       </div>
-      <span class="out-name">Confidence Monitor</span>
+      <div class="conf-tabs" role="group" aria-label="Which screen to preview">
+        <button id="conf-stage" type="button" aria-pressed="true" title="What the band and the preacher see">Confidence Monitor</button>
+        <button id="conf-mc" type="button" aria-pressed="false" title="What the MC sees: the order of service and the words to say">MC screen</button>
+      </div>
+      <div id="conf-pages" class="conf-pages" hidden>
+        <button id="conf-back" class="link-btn small" type="button" aria-label="Previous page of words">‹ Back</button>
+        <span id="conf-page" aria-live="polite"></span>
+        <button id="conf-more" class="link-btn small" type="button" aria-label="Next point or page of words">More ›</button>
+      </div>
     </section>
     <section class="panel ready" id="ready">
       <div class="out-head"><span class="label muted">Sunday check</span><span id="ready-pill" class="ready-pill ok" aria-live="polite">All good</span></div>
@@ -483,7 +491,7 @@
 
 <div id="item-dialog" class="find" role="dialog" aria-labelledby="it-heading" hidden>
   <form id="it-form" class="find-box claude-box">
-    <div class="cd-head"><h2 id="it-heading">Name, notes and length</h2><button id="it-close" class="chip small" type="button">Close</button></div>
+    <div class="cd-head"><h2 id="it-heading">Name, notes and words</h2><button id="it-close" class="chip small" type="button">Close</button></div>
     <label class="cs-label">Name in the service <input id="it-name" autocomplete="off" maxlength="120" list="it-ideas"></label>
     <datalist id="it-ideas"></datalist>
     <div class="it-line">
@@ -492,6 +500,12 @@
     </div>
     <label id="it-show-label" class="lp-check"><input id="it-show" type="checkbox"> Show the name on the projector (otherwise just the background)</label>
     <label class="cs-label">Notes for the team <textarea id="it-notes" rows="4" placeholder="Who, cues, key changes… Only the team sees these."></textarea></label>
+    <fieldset class="it-points" aria-describedby="it-points-help">
+      <legend>Words for the MC or speaker</legend>
+      <p id="it-points-help" class="muted">Each point has a short topic and what to say. The MC screen shows one point at a time. Never on the projector.</p>
+      <ol id="it-points"></ol>
+      <button id="it-add-point" class="chip" type="button">+ Add a point</button>
+    </fieldset>
     <p id="it-status" class="muted" aria-live="polite"></p>
     <div class="cd-actions"><button id="it-save" class="nav next cd-primary" type="submit">Save</button></div>
   </form>
@@ -715,6 +729,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
+<script src="speaker-points.js"></script>
 <script src="flow.js"></script>
 <script src="claude.js"></script>
 <script src="ready.js"></script>

@@ -202,6 +202,9 @@ so it looks the same: themes, transitions, blank, images and videos. OpenLP stil
 and the next line in amber, for a screen facing the stage. From an iPad or another computer on the church Wi-Fi:
 `http://<the Mac's address>:4316/stage/abundant-life/confidence.html`.
 
+**MC screen:** **Tools → Sunday Prep → Open MC screen**, or `mc.html` in place of `confidence.html` in that address:
+the order of service and the words for the MC. See "The MC screen and speaker notes" in the operator's cheat sheet.
+
 ## Keep several computers the same (songs, services, themes)
 
 ALLive keeps its own folder, **ALLive Sync**, in a cloud folder that all the computers have. It needs ALLive on each
