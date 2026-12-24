@@ -31,7 +31,7 @@ if 'PySide6' in sys.modules:
 else:
     from PyQt5 import QtCore
 
-from . import bible_look, bible_ref, main_thread
+from . import bible_look, bible_ref, main_thread, speaker
 
 log = logging.getLogger(__name__)
 
@@ -583,10 +583,11 @@ def notes_with_mark(notes, name, value):
 
 
 def notes_with_user(notes, text):
-    """The notes with the operator's own part replaced."""
-    top, _ = _top_lines(notes)
-    own = str(text or '').replace('\r\n', '\n').strip()[:4000]
-    return '\n'.join(top + ([own] if own else []))
+    """The notes with the operator's own part replaced (the words for the MC or speaker stay)."""
+    rest, words = speaker.split(notes)
+    top, _ = _top_lines(rest)
+    own = speaker.split(str(text or '').replace('\r\n', '\n'))[0].strip()[:4000]
+    return speaker.join('\n'.join(top + ([own] if own else [])), words)
 
 
 def planned_minutes(notes):
@@ -595,8 +596,8 @@ def planned_minutes(notes):
 
 
 def user_notes(notes):
-    """The operator's own notes, without ALLive's lines."""
-    return '\n'.join(line for line in _top_lines(notes)[1] if not _is_loop_line(line)).strip()
+    """The operator's own notes, without ALLive's lines and the words for the MC or speaker."""
+    return '\n'.join(line for line in _top_lines(speaker.split(notes)[0])[1] if not _is_loop_line(line)).strip()
 
 
 def apply_item_loop(service_item):
@@ -772,6 +773,7 @@ def describe_service():
             'loops': loops,
             'loop_seconds': getattr(service_item, 'timed_slide_interval', 0) or 0,
             'notes': user_notes(service_item.notes),
+            'speaker': speaker.words_of(service_item.notes),
             'minutes': planned_minutes(service_item.notes),
             'edit_id': _edit_id(service_item),
             'own_theme': flow.own_theme(service_item) if service_item.is_text() else None,
@@ -2214,6 +2216,7 @@ def _blueprint():
     _band_routes(views, active)
     _recovery_routes(views, active)
     _control_routes(views, active)
+    speaker.add_routes(views, active, on_main)
     return views
 
 
@@ -2714,7 +2717,7 @@ def deploy_files():
     return copied
 
 
-PRESENTER_ALLOWED = ('/go', '/media')
+PRESENTER_ALLOWED = ('/go', '/media', '/speaker/page')
 
 
 def _pins():

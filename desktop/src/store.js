@@ -17,6 +17,7 @@ const DEFAULTS = {
   liveMaximized: false,
   projectorDisplay: null, // display id, or null for off
   confidenceDisplay: null,
+  mcDisplay: null,
 };
 
 let values = null;

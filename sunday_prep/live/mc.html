@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MC screen</title>
+<!-- For whoever leads the service: the order of service, where it is up to, and the words for the MC's part.
+     Served by the Sunday Prep plugin at /stage/abundant-life/mc.html. The words are typed in ALLive: an item's ⋯ menu,
+     "Name, notes and words…". -->
+<link rel="stylesheet" href="fonts.css">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: #000; color: #fff; overflow: hidden; cursor: none; -webkit-text-size-adjust: 100%;
+  font-family: "Helvetica Neue", Helvetica, Arial, "Kantumruy Pro", "Khmer Sangam MN", "Khmer UI", sans-serif; }
+body { display: grid; grid-template-columns: 29vw minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100vh; }
+
+.order { background: #101215; display: flex; flex-direction: column; min-height: 0; padding: 2.4vh 0 0; }
+.order h1 { font-size: 2.4vh; font-weight: 600; color: #9aa0aa; padding: 0 1.4vw 1.2vh; }
+.list { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.head { display: flex; align-items: baseline; padding: 1.8vh 1.4vw .5vh; color: #6dd6d0; font-size: 2.3vh; font-weight: 600; line-height: 1.35; }
+.head .name { flex: 1; min-width: 0; }
+.head .time { color: #9aa0aa; font-weight: 400; margin-left: .8vw; white-space: nowrap; }
+.head .who { display: block; color: #c9cdd4; font-weight: 400; }
+.item { display: flex; align-items: baseline; padding: .75vh 1.4vw; font-size: 2.7vh; line-height: 1.35; color: #d7dae0; }
+.item .t { flex: 1; min-width: 0; }
+.item .m { color: #9aa0aa; font-size: 2.1vh; margin-left: .8vw; white-space: nowrap; }
+.item.done { color: #6b717b; }
+.item.done .m { color: #6b717b; }
+.item.now { background: #ffd23f; color: #000; font-weight: 700; }
+.item.now .m { color: #000; }
+.item .say { width: 1vh; height: 1vh; border-radius: 50%; background: #ffd23f; margin-right: .6vw; flex: none; align-self: center; }
+.item .say.none { background: transparent; }
+.item.now .say { background: #000; }
+.item.done .say { background: #4a4f57; }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 2.4vh 2.4vw 2vh; }
+.bar { display: flex; align-items: center; font-size: 4.2vh; line-height: 1.2; }
+.bar .left { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; color: #5fd38d; font-weight: 600; }
+.bar .left.over { color: #ff6b6b; }
+.bar .clock { font-variant-numeric: tabular-nums; }
+.dot { width: 1.4vh; height: 1.4vh; border-radius: 50%; background: #3a3; margin-left: 1vw; flex: none; }
+.dot.off { background: #ff4d4d; }
+.state { margin-top: 2vh; font-size: 2.8vh; font-weight: 600; color: #ffd23f; line-height: 1.4; }
+.state.soon { color: #6dd6d0; }
+.part { font-size: 5.6vh; font-weight: 700; line-height: 1.3; margin-bottom: 1.6vh; }
+.words { flex: 1; min-height: 0; }
+.sw-box { overflow: hidden; position: relative; }
+.sw-inner { line-height: 1.36; font-weight: 500; overflow-wrap: break-word; }
+.sw-inner p { break-inside: avoid; orphans: 2; widows: 2; margin-bottom: .28em; }
+.sw-inner p.gap { line-height: .5; margin: 0; }
+.sw-inner .km { line-height: 1.75; }
+body.soon .sw-inner { color: #c9cdd4; }
+.pages { color: #9aa0aa; font-size: 2.6vh; padding-top: 1vh; text-align: right; }
+.pages:empty { display: none; }
+.next { border-top: 2px solid #2a2d33; margin-top: 1.4vh; padding-top: 1.4vh; font-size: 3.2vh; line-height: 1.35; color: #c9cdd4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next b { color: #9aa0aa; font-weight: 600; margin-right: .6em; }
+.next:empty { display: none; }
+
+/* a tablet or phone held upright: the words, with the order of service underneath */
+@media (orientation: portrait) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 30vh; }
+  .main { grid-row: 1; padding: 2vh 4vw 1.4vh; }
+  .order { grid-row: 2; padding-top: 1.2vh; }
+  .order h1 { display: none; }
+  .head, .item { padding-left: 4vw; padding-right: 4vw; }
+  .head, .item { font-size: 2vh; }
+  .item .m { font-size: 1.8vh; }
+  .item .say { margin-right: 2vw; }
+  .bar { font-size: 2.8vh; }
+  .state { font-size: 2vh; }
+  .part { font-size: 3.6vh; }
+  .next, .pages { font-size: 2vh; }
+}
+</style>
+</head>
+<body>
+<section class="order" aria-label="Order of service">
+  <h1>Order of service</h1>
+  <div class="list"><div id="list"></div></div>
+</section>
+<main class="main">
+  <div class="bar"><span class="left" id="left"></span><span class="clock" id="clock"></span><span class="dot off" id="dot" title="Connection to OpenLP"></span></div>
+  <div class="state" id="state"></div>
+  <div class="part" id="part"></div>
+  <div class="words" id="words"></div>
+  <div class="pages" id="pages"></div>
+  <div class="next" id="next"></div>
+</main>
+<script src="speaker-words.js"></script>
+<script src="mc.js"></script>
+</body>
+</html>

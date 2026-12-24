@@ -151,9 +151,9 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .flow-item.picked { background: var(--raised); box-shadow: inset 3px 0 0 var(--sel); border-color: var(--sel-border); }
 .flow-item.live.picked { background: var(--sel); box-shadow: inset 3px 0 0 var(--sel-text); }
 .flow-item.cue .t { font-style: italic; }
-.flow-item .note-mark, .flow-item .mins, .flow-item .own-mark { flex: none; font-size: 11px; color: var(--muted); font-weight: 400; font-style: normal; }
-.flow-item .own-mark { border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; font-size: 10px; }
-.flow-item.live .note-mark, .flow-item.live .mins, .flow-item.live .own-mark { color: var(--sel-text); }
+.flow-item .note-mark, .flow-item .mins, .flow-item .own-mark, .flow-item .say-mark { flex: none; font-size: 11px; color: var(--muted); font-weight: 400; font-style: normal; }
+.flow-item .own-mark, .flow-item .say-mark { border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; font-size: 10px; }
+.flow-item.live .note-mark, .flow-item.live .mins, .flow-item.live .own-mark, .flow-item.live .say-mark { color: var(--sel-text); }
 .flow-item .grip, .flow-head .fh-chev { touch-action: none; }
 .flow-head { position: relative; }
 .flow-head.dragging { opacity: .4; }
@@ -364,6 +364,12 @@ aside.right { margin-left: 0; }  /* the right column is a grid cell, not right-a
 .out-name { font-size: 12px; text-align: center; font-weight: 600; }
 .out-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
 .confidence { position: relative; aspect-ratio: 16 / 9; background: #000; color: #F5F2EE; border: 1px solid var(--border); border-radius: var(--tile); display: flex; flex-direction: column; overflow: hidden; }
+.conf-tabs { display: flex; justify-content: center; }
+.conf-tabs button { font-size: 12px; font-weight: 600; padding: 4px 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); cursor: pointer; }
+.conf-tabs button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.conf-pages { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; }
+.conf-pages[hidden] { display: none; }
+.conf-pages button[disabled] { opacity: .4; cursor: default; text-decoration: none; }
 .conf-frame { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; background: #000; }
 .conf-text { padding: 10px; display: flex; flex-direction: column; height: 100%; }
 .conf-text[hidden] { display: none; }

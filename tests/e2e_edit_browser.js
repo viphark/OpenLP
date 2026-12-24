@@ -1,10 +1,10 @@
 // Changing everything from the Live screen: the service flow, songs and Bible passages (a phase of e2e_live.py,
-// or by itself with E2E_ONLY=edit). A last argument (flow, songs or bible) runs only that part.
+// or by itself with E2E_ONLY=edit). A last argument, or E2E_PART (flow, songs, bible or mc), runs only that part.
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
-const [base, outFile, shotDir, only] = process.argv.slice(2);
+const [base, outFile, shotDir, only = process.env.E2E_PART] = process.argv.slice(2);
 const result = { checks: {}, notes: {}, page_errors: [], console_errors: [] };
 const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === undefined || ok === false ? false : ok; };
 
@@ -93,7 +93,7 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === 
       // rename, notes, minutes on any item
       await row(c).click({ button: 'right' });
       await shot('menu');
-      await menu('Name, notes and length');
+      await menu('Name, notes and words');
       await page.fill('#it-name', 'Song before the message');
       await page.fill('#it-minutes', '5');
       await page.click('#it-save');
@@ -421,6 +421,123 @@ const check = (name, ok) => { result.checks[name] = ok === true ? true : ok === 
       // a saved look can go away again
       await post('/api/sunday-prep/bible/looks', { name: 'Psalm reading', delete: true });
       check('look_deleted', (await api('/api/sunday-prep/item/' + psalm.id)).theme === 'Abundant Life Bible');
+    },
+
+    // the MC screen (the order of service and the words to say), and speaker notes on the stage screen
+    async mc() {
+      await page.setViewportSize({ width: 1440, height: 1500 });
+      const addPart = async (name, minutes, words, notes) => {
+        await page.locator('.fb', { hasText: '+ Part' }).click();
+        await page.fill('#it-name', name);
+        await page.fill('#it-minutes', String(minutes));
+        await page.fill('#it-speaker', words);
+        await page.fill('#it-notes', notes || '');
+        await page.click('#it-save');
+        await waitFor(async () => (await service()).some((i) => i.title === name));
+      };
+      const welcome = 'Good morning, and welcome to church!\nសូមស្វាគមន៍មកកាន់ព្រះវិហារ!\n\nIf this is your first time with us, please say hello at the welcome desk after the service.';
+      const giving = Array.from({ length: 30 }, (_, i) => 'Line ' + (i + 1) + ': thank you for giving today, whether you give here in the room or online during the week.').join('\n');
+      const item = async (title) => (await service()).find((i) => i.title === title);
+      const go = async (id, slide) => post('/api/sunday-prep/go', { id, slide: slide || 0 });
+      const song = (await service()).find((i) => i.kind === 'song');
+      const pictures = (await service()).find((i) => i.kind === 'images');
+      check('mc_has_song_and_pictures', !!song && !!pictures);
+      await addPart('MC welcome', 3, welcome, 'Handheld mic');
+      await addPart('MC offering', 4, giving);
+      const w = await item('MC welcome');
+      const g = await item('MC offering');
+      check('mc_words_saved', w.speaker === welcome && w.notes === 'Handheld mic');
+      check('mc_words_mark', await row('MC welcome').locator('.say-mark').isVisible());
+      for (const id of [song.id, w.id, pictures.id, g.id]) await post('/api/sunday-prep/flow', { action: 'move', ids: [id], before: null });
+      check('mc_order_set', await waitFor(async () => JSON.stringify((await service()).slice(-4).map((i) => i.id)) === JSON.stringify([song.id, w.id, pictures.id, g.id])));
+      await post('/api/sunday-prep/sections', { breaks: [{ id: w.id, title: 'Welcome', time: '10:20 AM', who: 'Sample MC' }] });
+
+      const open = async (name, size) => {
+        const p = await ctx.newPage();
+        p.on('pageerror', (e) => result.page_errors.push(name + ': ' + String(e)));
+        await p.setViewportSize(size || { width: 1920, height: 1080 });
+        await p.goto(new URL(name, page.url()).href);
+        return p;
+      };
+      const mc = await open('mc.html');
+      const stage = await open('confidence.html');
+      const text = (p, at) => p.locator(at).innerText();
+      const inside = (p, at) => p.evaluate((at) => { const b = document.querySelector(at); const i = b.firstElementChild; return i.scrollHeight <= b.clientHeight + 1; }, at);
+
+      await go(song.id);
+      check('mc_next_part', await waitFor(async () => (await text(mc, '#state')).startsWith('Your next part') && (await text(mc, '#part')) === 'MC welcome' && (await text(mc, '#words')).includes('welcome desk')) || await text(mc, '.main'));
+      check('mc_who', (await text(mc, '#state')).includes('Sample MC'));
+      check('stage_song_has_no_notes', await stage.locator('#notes').isHidden());
+      await mc.screenshot({ path: path.join(shotDir, 'mc-next.png') });
+
+      await go(w.id);
+      check('mc_now', await waitFor(async () => (await text(mc, '#state')) === 'Now · Sample MC' && (await text(mc, '#words')).includes('សូមស្វាគមន៍')) || await text(mc, '.main'));
+      check('mc_now_row', (await text(mc, '.item.now .t')) === 'MC welcome');
+      check('mc_time_left', await waitFor(async () => /^2:5\d left$/.test(await text(mc, '#left'))) || await text(mc, '#left'));
+      check('mc_team_notes_stay_out', !(await text(mc, 'body')).includes('Handheld mic'));
+      check('mc_words_fit', await inside(mc, '#words'));
+      check('stage_notes', await waitFor(async () => (await text(stage, '#notesWords')).includes('welcome desk')));
+      check('stage_notes_fit', await inside(stage, '#notesWords'));
+      await mc.screenshot({ path: path.join(shotDir, 'mc-now.png') });
+      await stage.screenshot({ path: path.join(shotDir, 'stage-part.png') });
+
+      // long words: pages, turned from ALLive on every copy of the screen
+      await go(g.id);
+      check('mc_pages', await waitFor(async () => (await text(mc, '#pages')).startsWith('Page 1 of ')) || await text(mc, '#pages'));
+      const seen = async () => mc.evaluate(() => { const b = document.getElementById('words').getBoundingClientRect(); return [...document.querySelectorAll('#words p')].filter((p) => [...p.getClientRects()].some((r) => r.left >= b.left - 2 && r.left < b.right && r.top >= b.top - 2 && r.bottom <= b.bottom + 2)).map((p) => Number(/^Line (\d+)/.exec(p.textContent)[1])); });
+      const all = new Set(await seen());
+      const total = Number(/of (\d+)/.exec(await text(mc, '#pages'))[1]);
+      await page.locator('#conf-mc').click();
+      check('live_pager', await waitFor(async () => (await page.locator('#conf-page').innerText()) === 'Words 1 of ' + total) || await page.locator('#conf-pages').innerText());
+      for (let n = 2; n <= total; n += 1) {
+        await page.locator('#conf-more').click();
+        check('mc_page_' + n, await waitFor(async () => (await text(mc, '#pages')).startsWith('Page ' + n + ' of ')) || await text(mc, '#pages'));
+        (await seen()).forEach((line) => all.add(line));
+      }
+      check('mc_every_line_shown', all.size === 30 || [...all]);
+      check('mc_last_page_stops', await page.locator('#conf-more').isDisabled());
+      await page.locator('#outputs').screenshot({ path: path.join(shotDir, 'mc-pager.png') });
+      await mc.keyboard.press('PageUp');
+      check('mc_clicker', await waitFor(async () => (await page.locator('#conf-page').innerText()) === 'Words ' + (total - 1) + ' of ' + total));
+      await page.waitForTimeout(5000);
+      check('mc_page_stays', (await text(mc, '#pages')).startsWith('Page ' + (total - 1) + ' of '));
+
+      // pictures with words: beside each other on the stage screen, until the switch is off
+      await post('/api/sunday-prep/flow', { action: 'change', id: pictures.id, fields: { speaker: 'Youth camp: sign up by Friday.' } });
+      await go(pictures.id);
+      check('stage_beside', await waitFor(async () => (await text(stage, '#notesWords')).includes('Youth camp') && await stage.locator('#currentBox').isVisible()));
+      await stage.waitForTimeout(800);
+      check('stage_not_overlapping', await stage.evaluate(() => document.getElementById('currentBox').getBoundingClientRect().right <= document.getElementById('notes').getBoundingClientRect().left));
+      await stage.screenshot({ path: path.join(shotDir, 'stage-beside.png') });
+      await post('/api/sunday-prep/settings', { name: 'stage_notes', value: false });
+      check('stage_switch_off', await waitFor(async () => stage.locator('#notes').isHidden()));
+      check('mc_not_switched_off', (await text(mc, '#words')).includes('Youth camp'));
+      await post('/api/sunday-prep/settings', { name: 'stage_notes', value: true });
+
+      // a PDF sermon with speaker notes
+      const sermon = (await service()).find((i) => i.kind === 'presentation');
+      await post('/api/sunday-prep/flow', { action: 'change', id: sermon.id, fields: { speaker: 'Start with the lighthouse story.' } });
+      await go(sermon.id);
+      check('stage_sermon_notes', await waitFor(async () => (await text(stage, '#notesWords')).includes('lighthouse') && await stage.locator('#currentBox').isVisible()) || (await api('/api/sunday-prep/speaker')).live);
+      check('mc_sermon_words', await waitFor(async () => (await text(mc, '#state')).startsWith('Now') && (await text(mc, '#words')).includes('lighthouse')) || await text(mc, '.main'));
+      await post('/api/sunday-prep/flow', { action: 'change', id: sermon.id, fields: { speaker: 'Changed while live.' } });
+      check('words_change_while_live', await waitFor(async () => (await text(stage, '#notesWords')).includes('Changed while live') && (await text(mc, '#words')).includes('Changed while live')));
+      await go(pictures.id);
+
+      // held upright on an iPad
+      const ipad = await open('mc.html', { width: 820, height: 1180 });
+      check('mc_upright', await waitFor(async () => (await text(ipad, '#words')).includes('Youth camp') && await ipad.locator('.item.now').isVisible()));
+      await ipad.screenshot({ path: path.join(shotDir, 'mc-upright.png') });
+      // the words are in the service file: undo and duplicate know them too
+      await post('/api/sunday-prep/flow', { action: 'duplicate', ids: [w.id] });
+      check('words_duplicated', await waitFor(async () => (await service()).filter((i) => i.speaker === welcome).length === 2));
+      await row('MC welcome').click({ button: 'right' });
+      await menu('Name, notes and words');
+      check('dialog_shows_words', (await page.inputValue('#it-speaker')) === welcome);
+      await shot('words-dialog');
+      await page.click('#it-close');
+      await page.locator('#conf-stage').click();
+      await Promise.all([mc.close(), stage.close(), ipad.close()]);
     },
   };
 

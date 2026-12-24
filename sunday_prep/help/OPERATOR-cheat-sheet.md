@@ -18,6 +18,28 @@ Click the **Live** panel once, then just type:
 
 Watch the worship leader, not the screen: when he goes back to the chorus, press `C`.
 
+## The MC screen and speaker notes
+
+A screen of its own for whoever is leading the service. It shows the order of service with the part that is on now,
+the words to say, and the time left. During a song it already shows the words of the MC's next part.
+
+1. **Type the words.** In **Service flow**, press **⋯** on an item, then **Name, notes and words…**, and fill in
+   **Words for the MC or speaker**. For a part with no slides (welcome, tithes and offerings, communion), press
+   **+ Part** first. Planned minutes give the MC a countdown.
+2. **Name who is on.** **Sections** has a place for a time and a name; the MC screen shows both.
+3. **Open the screen.** In the app: **Screens → MC screen**. On an iPad or another computer on the church Wi-Fi:
+   `http://<this computer's address>:4316/stage/abundant-life/mc.html`. Without the app: **Tools → Sunday Prep →
+   Open MC screen**.
+4. **On Sunday** put each part live as it starts, also the ones without slides: the MC screen follows what is live.
+
+- Words too long for one screen become pages. Turn them under the small preview (**Output preview → MC screen →
+  More ›**), or on the iPad itself: tap the right side for more, the left side to go back. A clicker plugged into that
+  computer works too.
+- The words are saved in the service file. Copying an item from last week's service (**Copy from…**) brings its words.
+- **Speaker notes on the stage screen:** the same words show beside the slide, but not during songs and videos. The
+  notes of a PowerPoint slide show there too. Switch it off in **Settings → Speaker notes on the stage screen**.
+- Nothing typed here ever shows on the projector. *Notes for the team* don't show on the MC screen.
+
 ## Abundant Life Live screen
 
 It opens by itself in its own window when OpenLP starts, where it was last time. Closed it? **Tools → Sunday Prep →
@@ -36,7 +58,8 @@ button.
 
 - **Screens → Projector →** pick the projector. The app shows the slides there; OpenLP's own projector steps aside.
 - **Screens → Stage screen →** pick the stage TV for words now and next.
-- Anything odd during a service: **Screens → Turn projector and stage screen off** (**⌘⇧P**, Windows **Ctrl+Shift+P**)
+- **Screens → MC screen →** pick the MC's own TV (see "The MC screen and speaker notes").
+- Anything odd during a service: **Screens → Turn projector, stage and MC screens off** (**⌘⇧P**, Windows **Ctrl+Shift+P**)
   and OpenLP shows the projector again. Quitting the app does the same within 3 seconds.
 
 | Do | What happens |
@@ -44,7 +67,7 @@ button.
 | Click an item in **Service flow** | Puts it on the projector |
 | Drag an item in **Service flow** (⋮⋮ handle) | Moves it. Or select it and press Alt+↑ / Alt+↓ |
 | **×** on an item, then **Remove?** | Takes it out of the service (asks once first). Or select it and press Delete twice |
-| **⋯** on an item or a heading (or right-click) | Everything else: rename, notes, planned minutes, a theme of its own, edit the words, duplicate, move to a section, new items go here |
+| **⋯** on an item or a heading (or right-click) | Everything else: rename, notes, words for the MC or speaker, planned minutes, a theme of its own, edit the words, duplicate, move to a section, new items go here |
 | Drag a **heading** | Moves the whole section |
 | **⌘-click** items, or **Select** under the list | Picks several at once, to move, duplicate or remove together |
 | **+ Part** (under the list) | Adds a part with no slides: a prayer, the offering, a greeting. It can show its name on the screen, or keep it black |

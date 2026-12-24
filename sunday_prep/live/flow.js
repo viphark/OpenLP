@@ -162,7 +162,7 @@
     } else if (item.kind === 'video') {
       items.push({ text: 'Loop this video', checked: !!item.loop_video, action: () => AL.setVideoLoop(item, !item.loop_video) });
     }
-    items.push({ text: 'Name, notes and length…', action: () => openItem(item) }, 'sep',
+    items.push({ text: 'Name, notes and words…', action: () => openItem(item) }, 'sep',
       { text: 'Add things after this', checked: state.addAfter === item.id, action: () => { state.addAfter = state.addAfter === item.id ? null : item.id; AL.renderFlow(); } },
       { text: 'Duplicate', action: () => run('duplicate', { ids: [item.id] }) },
       { text: 'Move to…', action: () => setTimeout(() => moveMenu(null, [item.id], place())) },
@@ -317,7 +317,7 @@
   }
   async function openItem(item) {
     editing = item;
-    $('it-heading').textContent = 'Name, notes and length';
+    $('it-heading').textContent = 'Name, notes and words';
     fillItem(item, item.kind === 'cue');
     $('it-status').textContent = item.renamed ? 'In OpenLP this is “' + AL.cleanTitle(item.own_title) + '”. Empty the name to use that again.' : '';
     $('it-save').textContent = 'Save';
@@ -333,6 +333,7 @@
     $('it-name').value = item.title ? AL.cleanTitle(item.title) : '';
     $('it-minutes').value = item.minutes || '';
     $('it-notes').value = item.notes || '';
+    $('it-speaker').value = item.speaker || '';
     $('it-show').checked = !!item.cue_shown;
     $('it-show-label').hidden = !cue;
     $('it-theme-label').hidden = true;
@@ -345,14 +346,15 @@
     const name = $('it-name').value.trim();
     const minutes = Number($('it-minutes').value) || 0;
     const notes = $('it-notes').value;
+    const speaker = $('it-speaker').value;
     if (!editing) {
       if (!name) { $('it-status').textContent = 'Type what this part is, e.g. Prayer.'; $('it-name').focus(); return; }
-      const done = await run('cue', { title: name, minutes, notes, show: $('it-show').checked, where: place.where });
+      const done = await run('cue', { title: name, minutes, notes, speaker, show: $('it-show').checked, where: place.where });
       if (done) { $('item-dialog').hidden = true; toast('Added “' + name + '”', undoChoice()); }
       return;
     }
     // the name is only sent when it was changed: "Sunday Prep: Giving loop" stays that in OpenLP
-    const fields = { minutes, notes };
+    const fields = { minutes, notes, speaker };
     if (name !== AL.cleanTitle(editing.title)) fields.title = name;
     if (editing.kind === 'cue') fields.show = $('it-show').checked;
     if (!$('it-theme-label').hidden && $('it-theme').value !== (editing.own_theme || '')) fields.theme = $('it-theme').value;

@@ -3,7 +3,7 @@
 Abundant Life Live as its own program on the Mac and Windows, with OpenLP running behind it.
 
 - **Live screen** in its own window: no browser, its own icon in the Dock or taskbar.
-- **Projector** and **stage screen** drawn by the app, full screen on the displays you pick (Screens menu).
+- **Projector**, **stage screen** and **MC screen** drawn by the app, full screen on the displays you pick (Screens menu).
   OpenLP still holds the service and decides what is live; while the app's projector is running, OpenLP hides
   its own projector window. If the app is closed or freezes, OpenLP shows its own projector again within 3 seconds.
 - **Waiting for OpenLP** screen until OpenLP answers, with a button to start OpenLP.
@@ -58,9 +58,10 @@ adds Sunday Prep; quit OpenLP and open the app, and from then on only the app is
 | View → Bigger / Smaller / Actual size | Zoom the Live screen (remembered) |
 | Screens → Projector → *display* | The app draws the projector full screen on that display |
 | Screens → Stage screen → *display* | The words-now-and-next stage screen on that display |
-| Screens → Turn projector and stage screen off (⌘⇧P / Ctrl+Shift+P) | OpenLP draws the projector again |
+| Screens → MC screen → *display* | The order of service and the MC's words on that display |
+| Screens → Turn projector, stage and MC screens off (⌘⇧P / Ctrl+Shift+P) | OpenLP draws the projector again |
 
-Each display holds one of the two: picking the stage screen for the projector's display moves the projector off it.
+Each display holds one of the three: picking the stage screen for the projector's display moves the projector off it.
 The choices are remembered for that computer. Unplug the projector and its window closes; plug it back in and
 it comes back.
 
@@ -86,7 +87,7 @@ ticked, or pushing a tag `allive-v<version>`, also publishes.)
 
 Electron is kept on version 37, the last one that runs on macOS 11 Big Sur (the church iMac).
 
-The app's pages come from OpenLP (`/stage/abundant-life/`, `projector.html?claim=1`, `confidence.html`), so it
+The app's pages come from OpenLP (`/stage/abundant-life/`, `projector.html?claim=1`, `confidence.html`, `mc.html`), so it
 always matches the installed plugin. The `?claim=1` projector page asks OpenLP to hand the projector over; OpenLP
 only accepts that from the same computer. The end-to-end test (`tests/e2e_live.py`, last phase:
 `tests/e2e_desktop.js`) drives the real app against a real OpenLP.

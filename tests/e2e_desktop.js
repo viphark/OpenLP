@@ -165,8 +165,14 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
       await stage.waitForTimeout(1500);
       await stage.screenshot({ path: path.join(shotDir, 'desktop-stage.png') });
     }
-    await clickMenu(['Screens', 'Turn projector and stage screen off']);
-    check('all_off', await waitFor(async () => !windowWith('confidence.html') && !windowWith('projector.html'), 'off'));
+    // ----- Screens → MC screen: the same rule -----
+    result.notes.menu_mc = await clickMenu(['Screens', 'MC screen', 1]);
+    let mc = null;
+    check('mc_window', await waitFor(async () => { mc = windowWith('mc.html'); return !!mc; }, 'mc window'));
+    check('stage_closed_for_mc', await waitFor(async () => !windowWith('confidence.html'), 'stage closed'));
+    if (mc) check('mc_order', await waitFor(async () => (await mc.locator('#list .item').count()) > 0, 'mc order'));
+    await clickMenu(['Screens', 'Turn projector, stage and MC screens off']);
+    check('all_off', await waitFor(async () => !windowWith('mc.html') && !windowWith('confidence.html') && !windowWith('projector.html'), 'off'));
 
     // ----- zoom remembered; settings written to disk -----
     await clickMenu(['View', 'Bigger']);

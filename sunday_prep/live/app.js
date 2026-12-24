@@ -490,6 +490,7 @@
         },
       }, el('span', { class: 't', text: cleanTitle(item.title) + (live ? ' · LIVE' : '') }),
       item.notes ? el('span', { class: 'note-mark', title: item.notes, 'aria-label': 'has notes', text: '✎' }) : null,
+      item.speaker ? el('span', { class: 'say-mark', title: 'Words for the MC or speaker: ' + item.speaker.slice(0, 300), text: 'words' }) : null,
       item.own_words ? el('span', { class: 'own-mark', title: 'The words are changed for this service only', text: 'own words' }) : null,
       item.loop_video ? el('span', { class: 'loop-mark', title: 'Plays again when it ends', 'aria-label': 'loops', text: '⟳' }) : null,
       item.minutes ? el('span', { class: 'mins', title: 'Planned: ' + item.minutes + ' minutes', text: item.minutes + ' min' }) : null,
@@ -2008,9 +2009,33 @@
     if (!box || !frame) return;
     const scale = () => { if (box.clientWidth) frame.style.transform = 'scale(' + (box.clientWidth / 1920) + ')'; };
     const showing = () => box.offsetParent !== null && box.clientWidth > 0;
+    const page = () => (store.get('al-conf-screen') === 'mc' ? 'mc.html' : 'confidence.html');
+    const pick = (which) => {  // the band's screen, or the MC's
+      if (which) { store.set('al-conf-screen', which); if (frame.dataset.on) frame.src = page(); }
+      const mc = page() === 'mc.html';
+      $('conf-stage').setAttribute('aria-pressed', String(!mc));
+      $('conf-mc').setAttribute('aria-pressed', String(mc));
+    };
+    $('conf-stage').addEventListener('click', () => pick('stage'));
+    $('conf-mc').addEventListener('click', () => pick('mc'));
+    pick();
+    // words too long for one screen: the operator turns the page here, on every copy of that screen
+    const words = () => { try { return frame.contentWindow.speakerWords || null; } catch (e) { return null; } };
+    const pages = () => {
+      const w = words();
+      $('conf-pages').hidden = !w || !w.key || w.pages < 2;
+      if ($('conf-pages').hidden) return;
+      $('conf-page').textContent = 'Words ' + (w.page + 1) + ' of ' + w.pages;
+      $('conf-back').disabled = w.page < 1;
+      $('conf-more').disabled = w.page >= w.pages - 1;
+    };
+    const turn = (step) => { const w = words(); if (w) w.turn(step); pages(); };
+    $('conf-back').addEventListener('click', () => turn(-1));
+    $('conf-more').addEventListener('click', () => turn(1));
+    setInterval(pages, 500);
     const sync = () => {
       scale();
-      if (showing() && !frame.dataset.on) { frame.dataset.on = '1'; frame.src = 'confidence.html'; }
+      if (showing() && !frame.dataset.on) { frame.dataset.on = '1'; frame.src = page(); }
       else if (!showing() && frame.dataset.on) { delete frame.dataset.on; frame.src = 'about:blank'; }
     };
     if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(box);
