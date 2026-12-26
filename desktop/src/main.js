@@ -426,7 +426,6 @@ function updateMenuItems() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', openLive);
   app.whenReady().then(async () => {
     app.setName(TITLE);
     // the Mac's Dock wants a rounded icon with a margin, like every other Mac app
@@ -443,6 +442,10 @@ if (!app.requestSingleInstanceLock()) {
     }
     if (!connected && settings.get('startOpenLP')) startOpenLP();
     openLive();
+    // Opened again (Dock click, second double-click): bring the Live window forward. Only from here on: the Mac also
+    // sends 'activate' while the app is still starting, when no window can be made yet, and the line above opens it.
+    app.on('activate', openLive);
+    app.on('second-instance', openLive);
     openOutput('projector');
     openOutput('confidence');
     buildMenu();
@@ -450,7 +453,6 @@ if (!app.requestSingleInstanceLock()) {
     updater.onChange(() => buildMenu());
     if (settings.get('autoUpdate') !== false) updater.start({ onReady: updateReady, firstCheckMs: process.env.AL_UPDATE_FEED ? 0 : undefined });
   });
-  app.on('activate', openLive);
   app.on('window-all-closed', () => app.quit());
   let saidGoodbye = false;
   app.on('before-quit', (event) => {
