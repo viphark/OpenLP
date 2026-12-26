@@ -196,7 +196,8 @@ function openOutput(which) {
   windows[which] = win;
   keepLinksOutside(win);
   win.setAlwaysOnTop(true, which === 'projector' ? 'screen-saver' : 'floating');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // without skipTransformProcessType the Mac takes away the whole app's Dock icon and menu bar while this window is open
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   win.once('ready-to-show', () => {
     win.showInactive();  // don't take the keyboard from the operator
     if (process.platform !== 'darwin') win.setFullScreen(true);  // the Mac: exact bounds, no extra Space
