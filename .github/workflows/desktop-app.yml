@@ -39,6 +39,8 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
+      - name: Start-up, Dock icon and menu bar
+        run: node ../tests/e2e_desktop_start.js
       # ad-hoc signed ("-"): opens on Apple Silicon and Intel Macs after the one-time Gatekeeper fix
       - run: npx electron-builder --mac zip --x64 --arm64 --publish never -c.mac.identity=-
       - uses: actions/upload-artifact@v4

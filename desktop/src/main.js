@@ -196,7 +196,8 @@ function openOutput(which) {
   windows[which] = win;
   keepLinksOutside(win);
   win.setAlwaysOnTop(true, which === 'projector' ? 'screen-saver' : 'floating');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // without skipTransformProcessType the Mac takes away the whole app's Dock icon and menu bar while this window is open
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   win.once('ready-to-show', () => {
     win.showInactive();  // don't take the keyboard from the operator
     if (process.platform !== 'darwin') win.setFullScreen(true);  // the Mac: exact bounds, no extra Space
@@ -426,7 +427,6 @@ function updateMenuItems() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', openLive);
   app.whenReady().then(async () => {
     app.setName(TITLE);
     // the Mac's Dock wants a rounded icon with a margin, like every other Mac app
@@ -443,6 +443,10 @@ if (!app.requestSingleInstanceLock()) {
     }
     if (!connected && settings.get('startOpenLP')) startOpenLP();
     openLive();
+    // Opened again (Dock click, second double-click): bring the Live window forward. Only from here on: the Mac also
+    // sends 'activate' while the app is still starting, when no window can be made yet, and the line above opens it.
+    app.on('activate', openLive);
+    app.on('second-instance', openLive);
     openOutput('projector');
     openOutput('confidence');
     buildMenu();
@@ -450,7 +454,6 @@ if (!app.requestSingleInstanceLock()) {
     updater.onChange(() => buildMenu());
     if (settings.get('autoUpdate') !== false) updater.start({ onReady: updateReady, firstCheckMs: process.env.AL_UPDATE_FEED ? 0 : undefined });
   });
-  app.on('activate', openLive);
   app.on('window-all-closed', () => app.quit());
   let saidGoodbye = false;
   app.on('before-quit', (event) => {

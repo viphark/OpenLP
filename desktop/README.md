@@ -90,3 +90,4 @@ The app's pages come from OpenLP (`/stage/abundant-life/`, `projector.html?claim
 always matches the installed plugin. The `?claim=1` projector page asks OpenLP to hand the projector over; OpenLP
 only accepts that from the same computer. The end-to-end test (`tests/e2e_live.py`, last phase:
 `tests/e2e_desktop.js`) drives the real app against a real OpenLP.
+`tests/e2e_desktop_start.js` checks opening the app again while it is still starting, and needs no OpenLP.
