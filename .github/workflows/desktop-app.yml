@@ -23,6 +23,7 @@ on:
     paths:
       - 'desktop/**'
       - 'sunday_prep/**'
+      - 'tests/e2e_desktop_start.js'
       - '.github/workflows/desktop-app.yml'
 
 jobs:
