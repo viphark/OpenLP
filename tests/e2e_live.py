@@ -37,6 +37,7 @@ from openlp.core.version import get_version  # noqa: E402
 # E2E_ONLY=bibles: adding a Bible and taking one out (e2e_bible_add_browser.js); 'late' has these too.
 # E2E_ONLY=extras: printing, projector power and the live camera (e2e_extras_browser.js); 'edit' has these too.
 # E2E_ONLY=songfiles: songs from and to other programs, and double songs; 'edit' has these too.
+# E2E_ONLY=themes: only the theme designer (e2e_themes_browser.js).
 # E2E_ONLY=serve: no checks; the test service stays open for trying things by hand.
 PORT = int(os.environ.get('E2E_PORT', 14316))
 WS_PORT, CLAUDE_PORT = PORT + 1, PORT + 83
@@ -98,6 +99,8 @@ subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=du
                 '-pix_fmt', 'yuv420p', str(sunday / 'Worship videos' / '1 Karaoke.mp4')], check=True)
 for clip in ('Clip A.mp4', 'Clip B.mp4'):
     shutil.copy(sunday / 'Worship videos' / '1 Karaoke.mp4', work / clip)
+subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=duration=4:size=640x360:rate=15',
+                '-c:v', 'libvpx', '-b:v', '1M', str(work / 'Clip.webm')], check=True)
 for name in ('Welcome to Sunday', 'Tithes & Offerings', 'Communion'):
     png(template_images / f'{name}.png', 'navy')
 
@@ -139,6 +142,38 @@ CODES = ('GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JO
          '2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV').split()
 
 
+def theme_answer(body):
+    """Three designs (or one changed one), with a few values the plugin must not take at their word."""
+    asked = body['messages'][0]['content'][-1]['text']
+    schema = body['output_config']['format']['schema']['properties']['designs']['items']
+    own = schema['properties']['background']['enum']
+    art = ('<svg viewBox="0 0 1920 1080"><path fill="#05070F" d="M0 860 Q480 700 960 840 T1920 800 V1080 H0Z"/>'
+           '<path fill="#05070F" d="M1700 590h14v230h-14zM1662 645h90v14h-90z"/></svg>')
+
+    def design(name, colours, layers, drawing=''):
+        return {'name': name, 'why': f'{name}, calm behind the words.', 'font': 'Comic Sans From Nowhere',
+                'khmer_font': 'Battambang', 'size': 60, 'color': '#FFF8E7', 'bold': True, 'italics': False,
+                'line_spacing': 20, 'letter_spacing': 0, 'align': 'center', 'valign': 'middle', 'outline': False,
+                'outline_color': '#000000', 'outline_size': 2, 'shadow': True, 'shadow_color': '#000000',
+                'shadow_size': 4, 'footer_size': 14, 'footer_color': 'white', 'fade': True, 'dim': 50,
+                'area': {'x': 5, 'y': 10, 'w': 90, 'h': 90}, 'background': own[0], 'background_color': '#101820',
+                'gradient_start': '#101820', 'gradient_end': '#000000', 'gradient_direction': 'vertical',
+                'motion': {'colors': colours, 'angle': 180, 'vignette': 30, 'seconds': 1, 'layers': layers,
+                           'art': drawing}}
+
+    def layer(kind, colour, **more):
+        return dict({'kind': kind, 'color': colour, 'opacity': 40, 'size': 60, 'count': 6, 'speed': 1, 'move': 'up',
+                     'behind_art': False}, **more)
+    dawn = design('Dawn on the hill', ['#1B1440', '#8A3B4A', '#E08A4A'],
+                  [layer('rays', '#FFD9A0', opacity=25, behind_art=True), layer('dust', '#FFE9C8', count=40, size=10)],
+                  art)
+    if 'exactly one design' in asked:
+        return json.dumps({'designs': [dict(dawn, color='#FFD23F')]})
+    return json.dumps({'designs': [dawn, design('Still water', ['#04202A', '#0A4A55'], [layer('waves', '#5FE0D0')]),
+                                   design('Night sky', ['#02040E', '#101A40'], [layer('dust', '#FFFFFF', count=100)],
+                                          '<svg><script>alert(1)</script></svg>')]})
+
+
 class FakeClaude(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -166,7 +201,9 @@ class FakeClaude(BaseHTTPRequestHandler):
         system = body.get('system', '')
         content = body['messages'][0]['content']
         text_in = content if isinstance(content, str) else ' '.join(c.get('text', '') for c in content)
-        if 'help volunteers' in system:
+        if 'design projector themes' in system:
+            answer = theme_answer(body)
+        elif 'help volunteers' in system:
             answer = 'Press BLANK at the top, then click the next song in Service flow.'
         elif 'set list' in system:
             ids = dict((title.strip().lower(), int(i)) for i, title in re.findall(r'^(\d+): ([^(\n]+)', text_in, re.M))
@@ -281,6 +318,8 @@ def prepare(sm, plugin, live_api):
             extras_phase()
         elif ONLY == 'songfiles':
             song_files_phase()
+        elif ONLY == 'themes':
+            start_browser('e2e_themes_browser.js', 'themes.json', then=themes_done)
         elif ONLY in ('edit', 'serve'):
             edit_phase()
         else:
@@ -305,6 +344,25 @@ def start_browser(script='e2e_live_browser.js', out_name='browser.json', page=''
 def finish_phase():
     browser['timer'].stop()
     browser['then']()
+
+
+def themes_done():
+    from openlp.core.common.registry import Registry
+    out = browser['out']
+    seen = json.loads(out.read_text()) if out.exists() else {'missing': True}
+    result['theme_checks'] = seen
+    result['themes_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
+    asked = [r['body'] for r in claude_requests if 'design projector themes' in r['body'].get('system', '')]
+    result['claude_saw_the_still'] = [any(c['type'] == 'image' for c in b['messages'][0]['content']) for b in asked]
+    if result['claude_saw_the_still'] != [False, False, True]:
+        result['themes_failed'].append('claude_still')
+    manager = Registry().get('theme_manager')
+    theme = manager.get_theme_data('Dawn on the hill')
+    result['theme_saved'] = [theme.background_type, theme.font_main_name, theme.font_main_x, theme.font_main_width]
+    if result['theme_saved'][:2] != ['video', 'Inter, Battambang'] or not theme.font_main_override:
+        result['themes_failed'].append('theme_saved')
+    bad = browser['process'].returncode or result['themes_failed'] or seen.get('error') or seen.get('page_errors')
+    finish(2 if bad or seen.get('missing') else 0)
 
 
 def projector_phase():
@@ -484,8 +542,8 @@ def edit_done():
     result['edit'] = seen
     result['edit_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
     bad = browser['process'].returncode or result['edit_failed'] or seen.get('error') or seen.get('page_errors')
-    if bad or seen.get('missing'):
-        finish(2)
+    if bad or seen.get('missing') or ONLY == 'band':
+        finish(2 if bad or seen.get('missing') else 0)
         return
     extras_phase()
 

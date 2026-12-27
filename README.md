@@ -35,6 +35,8 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Songs from and to other programs:** import from SongSelect, ProPresenter 4 to 7, EasyWorship, OpenSong, OpenLyrics,
   ChordPro or another OpenLP, seeing what is found (and what the library already has) before it's added; export as
   OpenLyrics or plain text; and find songs that are in the library twice by their words, in English and Khmer.
+- **Design themes in ALLive:** from scratch, with a picture, a video or a moving background made on the spot, Khmer and
+  English fonts, and the words in any part of the screen; or describe a look and choose from three designs by Claude.
 - **Keep computers the same:** songs, custom slides, themes, Bible looks and services stay the same on every computer
   through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
   people change the same thing.
@@ -69,6 +71,8 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/song_duplicates.py` | Finds double songs by their words (no OpenLP code) |
 | `sunday_prep/lib/song_add.py` | Importing, exporting and tidying up songs from the Live screen |
 | `sunday_prep/lib/claude.py` | The Ask Claude features (Claude API over HTTPS) |
+| `sunday_prep/lib/theme_design.py` | The theme designer: checks a design, saves it as an OpenLP theme, asks Claude for designs |
+| `sunday_prep/live/motion.js` | Draws moving backgrounds and saves them as looping videos (no OpenLP code) |
 | `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |
 | `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |
 | `sunday_prep/lib/library_check.py` | The song library report (no OpenLP code) |
