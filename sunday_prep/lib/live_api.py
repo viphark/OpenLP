@@ -17,6 +17,7 @@ adds the few things OpenLP's API is missing, under /api/sunday-prep/:
 and puts the screen's files in OpenLP's "stages" folder, so it is served at  http://<mac>:4316/stage/abundant-life/
 Requests that change anything need OpenLP's remote login if that is switched on (same as OpenLP's own remote).
 """
+import base64
 import logging
 import re
 import shutil
@@ -31,7 +32,7 @@ if 'PySide6' in sys.modules:
 else:
     from PyQt5 import QtCore
 
-from . import bible_look, bible_ref, main_thread
+from . import bible_files, bible_look, bible_ref, main_thread, speaker
 
 log = logging.getLogger(__name__)
 
@@ -583,10 +584,11 @@ def notes_with_mark(notes, name, value):
 
 
 def notes_with_user(notes, text):
-    """The notes with the operator's own part replaced."""
-    top, _ = _top_lines(notes)
-    own = str(text or '').replace('\r\n', '\n').strip()[:4000]
-    return '\n'.join(top + ([own] if own else []))
+    """The notes with the operator's own part replaced (the words for the MC or speaker stay)."""
+    rest, words = speaker.split(notes)
+    top, _ = _top_lines(rest)
+    own = speaker.split(str(text or '').replace('\r\n', '\n'))[0].strip()[:4000]
+    return speaker.join('\n'.join(top + ([own] if own else [])), words)
 
 
 def planned_minutes(notes):
@@ -595,8 +597,8 @@ def planned_minutes(notes):
 
 
 def user_notes(notes):
-    """The operator's own notes, without ALLive's lines."""
-    return '\n'.join(line for line in _top_lines(notes)[1] if not _is_loop_line(line)).strip()
+    """The operator's own notes, without ALLive's lines and the words for the MC or speaker."""
+    return '\n'.join(line for line in _top_lines(speaker.split(notes)[0])[1] if not _is_loop_line(line)).strip()
 
 
 def apply_item_loop(service_item):
@@ -691,6 +693,7 @@ LEVELS = {1: 'global', 2: 'service', 3: 'song'}
 def list_themes():
     """OpenLP's themes with their thumbnails, which one is in use, and the theme level (main thread)."""
     import base64
+    from . import theme_design
     r = _registry()
     manager, settings = r.get('theme_manager'), r.get('settings')
     level = LEVELS.get(int(settings.value('themes/theme level') or 1), 'global')
@@ -708,7 +711,7 @@ def list_themes():
                 thumbnail = 'data:image/png;base64,' + base64.b64encode(path.read_bytes()).decode()
         except OSError:
             pass
-        themes.append({'name': name, 'thumbnail': thumbnail})
+        themes.append(dict({'name': name, 'thumbnail': thumbnail}, **theme_design.flags(name)))
     live = r.get('live_controller').service_item
     own = getattr(live, 'theme', None) if live is not None and level == 'song' else None
     return {'level': level, 'current': current, 'global': global_theme, 'themes': themes,
@@ -772,6 +775,7 @@ def describe_service():
             'loops': loops,
             'loop_seconds': getattr(service_item, 'timed_slide_interval', 0) or 0,
             'notes': user_notes(service_item.notes),
+            'speaker': speaker.words_of(service_item.notes),
             'minutes': planned_minutes(service_item.notes),
             'edit_id': _edit_id(service_item),
             'own_theme': flow.own_theme(service_item) if service_item.is_text() else None,
@@ -2209,11 +2213,16 @@ def _blueprint():
 
     from . import projector
     projector.add_routes(views, active)
+    _bible_file_routes(views, active)
+    _song_file_routes(views, active)
     _claude_routes(views, active)
     _setlist_routes(views, active)
     _band_routes(views, active)
     _recovery_routes(views, active)
     _control_routes(views, active)
+    from . import theme_design
+    theme_design.add_routes(views, active)
+    speaker.add_routes(views, active, on_main)
     return views
 
 
@@ -2310,7 +2319,7 @@ def _band_routes(views, active):
     """Band view: the service's songs with chords for musicians, a chart editor, and a take-home copy."""
     from flask import Response, jsonify, request
     from openlp.core.api.lib import login_required
-    from . import band
+    from . import band, band_names
     from .folders import upcoming_sunday
     from .lyrics import parse_lyrics
 
@@ -2349,6 +2358,33 @@ def _band_routes(views, active):
         return answer(lambda data: on_main(lambda: band.save_chart(int(data.get('song_id', 0)),
                                                                    str(data.get('text', ''))[:50000])))
 
+    @views.route('/band/tempo', methods=['POST'])
+    @login_required
+    def band_tempo():
+        return answer(lambda data: on_main(lambda: band.set_tempo(int(data.get('song_id', 0)), data.get('bpm'),
+                                                                  str(data.get('time', '')))))
+
+    @views.route('/band/name')
+    def band_name():
+        active()
+        path = band_names.find(str(request.args.get('title', '')))
+        if path is None:
+            return jsonify({'error': 'That song\'s name isn\'t recorded.'}), 404
+        return Response(path.read_bytes(), mimetype='audio/wav')
+
+    @views.route('/band/name', methods=['POST'])
+    @login_required
+    def band_name_save():
+        def work(data):
+            title, sound = str(data.get('title', '')), str(data.get('sound') or '')
+            if not sound:
+                band_names.remove(title)
+                return {'spoken': ''}
+            if len(sound) > band_names.BIGGEST * 2:
+                raise ValueError('that recording is too long')
+            return {'spoken': band_names.version(band_names.save(title, base64.b64decode(sound)))}
+        return answer(work)
+
     @views.route('/band/practice', methods=['POST'])
     @login_required
     def band_practice():
@@ -2360,7 +2396,11 @@ def _band_routes(views, active):
         active()
         sunday = upcoming_sunday()
         when = f'{sunday:%A} {sunday.day} {sunday:%B %Y}'
-        page = band_pack_html(on_main(band.service_set), when)
+        items = on_main(band.service_set)
+        for item in items:  # the file has to work without the church computer, so the names go inside it
+            path = band_names.find(item['title']) if item.get('spoken') else None
+            item['sound'] = base64.b64encode(path.read_bytes()).decode('ascii') if path else ''
+        page = band_pack_html(items, when)
         name = f'Band pack {sunday:%Y-%m-%d}.html'
         return Response(page, mimetype='text/html',
                         headers={'Content-Disposition': f'attachment; filename="{name}"'})
@@ -2370,7 +2410,7 @@ def _control_routes(views, active):
     """Full control without OpenLP's window: service files, song editing, custom slides, messages."""
     from flask import jsonify, request
     from openlp.core.api.lib import login_required
-    from . import control, song_edit, sync
+    from . import camera, control, pjlink, song_edit, sync
 
     def answer(work):
         active()
@@ -2383,6 +2423,8 @@ def _control_routes(views, active):
             return jsonify({'error': f'Something went wrong: {error}'}), 500
 
     sync.add_routes(views, answer)
+    camera.add_routes(views, answer, login_required, on_main)
+    pjlink.add_routes(views, answer, login_required, on_main)
 
     @views.route('/service-file')
     def service_file_state():
@@ -2613,6 +2655,129 @@ def _recovery_routes(views, active):
         return jsonify({'ok': True})
 
 
+def _bible_file_routes(views, active):
+    """Adding a Bible from a file or from eBible.org, and taking one out."""
+    from flask import jsonify, request
+    from openlp.core.api.lib import login_required
+    from . import bible_add
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep Bible file')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    @views.route('/bible/free')
+    def bible_free():
+        return answer(lambda data: {'free': bible_add.FREE})
+
+    @views.route('/bible/read-file', methods=['POST'])
+    @login_required
+    def bible_read_file():
+        def work(data):
+            upload = request.files.get('file')
+            if upload is None or not upload.filename:
+                raise ValueError('Choose a file.')
+            if (request.content_length or 0) > bible_files.MAX_BYTES:
+                raise ValueError('This file is too big to be a Bible.')
+            return bible_add.read_file(Path(upload.filename.replace('\\', '/')).name, upload.read())
+        return answer(work)
+
+    @views.route('/bible/download', methods=['POST'])
+    @login_required
+    def bible_download():
+        return answer(lambda data: bible_add.download(str(data.get('id', ''))))
+
+    @views.route('/bible/save', methods=['POST'])
+    @login_required
+    def bible_save():
+        return answer(lambda data: bible_add.save(str(data.get('token', '')), data.get('name'), data.get('copyright'),
+                                                  on_main))
+
+    @views.route('/bible/remove', methods=['POST'])
+    @login_required
+    def bible_remove():
+        return answer(lambda data: {'kept': on_main(lambda: bible_add.remove(str(data.get('name', ''))))})
+
+
+def _song_file_routes(views, active):
+    """Songs from and to other programs, and songs that are in the library twice (song_add.py)."""
+    from flask import Response, jsonify, request
+    from urllib.parse import quote
+    from openlp.core.api.lib import login_required
+    from . import song_add, song_files, sync
+
+    def answer(work):
+        active()
+        try:
+            return jsonify(work(request.get_json(silent=True) or {}))
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        except Exception as error:
+            log.exception('Sunday Prep song files')
+            return jsonify({'error': f'Something went wrong: {error}'}), 500
+
+    @views.route('/song-files/read', methods=['POST'])
+    @login_required
+    def song_files_read():
+        def work(data):
+            if (request.content_length or 0) > song_files.MAX_BYTES:
+                raise ValueError('That is too much for one time. Send the files in parts.')
+            files = [(f.filename.replace('\\', '/'), f.read()) for f in request.files.getlist('file') if f.filename]
+            if not files:
+                raise ValueError('Choose a file.')
+            return song_add.read(files, on_main)
+        return answer(work)
+
+    @views.route('/song-files/look', methods=['POST'])
+    def song_files_look():
+        return answer(lambda data: song_add.look(data.get('token'), data.get('n', -1)))
+
+    @views.route('/song-files/add', methods=['POST'])
+    @login_required
+    def song_files_add():
+        def work(data):
+            done = song_add.add(data.get('token'), list(data.get('songs') or []), str(data.get('folder') or ''),
+                                bool(data.get('own_folders')), bool(data.get('last')), on_main)
+            if data.get('last'):
+                sync.nudge()
+            return done
+        return answer(work)
+
+    @views.route('/song-files/export')
+    def song_files_export():
+        active()
+        try:
+            name, body = song_add.send_out(request.args.get('kind', ''), request.args.get('folder', ''),
+                                           request.args.get('id', ''), on_main)
+        except ValueError as error:
+            return jsonify({'error': str(error)}), 400
+        return Response(body, mimetype='application/octet-stream', headers={
+            'Content-Disposition': f"attachment; filename*=UTF-8''{quote(name)}"})
+
+    @views.route('/song-duplicates')
+    def song_duplicates_get():
+        return answer(lambda data: song_add.duplicates(on_main))
+
+    @views.route('/song-duplicates/different', methods=['POST'])
+    @login_required
+    def song_duplicates_different():
+        return answer(lambda data: song_add.different(list(data.get('ids') or []), on_main))
+
+    @views.route('/song-duplicates/keep', methods=['POST'])
+    @login_required
+    def song_duplicates_keep():
+        def work(data):
+            done = on_main(lambda: song_add.keep_one(data.get('keep', 0), list(data.get('remove') or [])))
+            sync.nudge()
+            return done
+        return answer(work)
+
+
 def _claude_routes(views, active):
     from flask import jsonify, request
     from openlp.core.api.lib import login_required
@@ -2714,7 +2879,7 @@ def deploy_files():
     return copied
 
 
-PRESENTER_ALLOWED = ('/go', '/media')
+PRESENTER_ALLOWED = ('/go', '/media', '/speaker/page')
 
 
 def _pins():

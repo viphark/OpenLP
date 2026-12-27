@@ -19,7 +19,7 @@
 
   // height ÷ width of each kind of box (the same shapes as aspect-ratio in app.css)
   const RATIOS = needRatio ? [['.tile .thumb', 9 / 16], ['.song-card .thumb', 9.3 / 16], ['.screen', 9 / 16],
-    ['.confidence', 9 / 16], ['.theme-card .pic', 9 / 16], ['.bible-preview', 9 / 16]] : [];
+    ['.confidence', 9 / 16], ['.theme-card .pic', 9 / 16], ['.bible-preview', 9 / 16], ['.te-preview', 9 / 16], ['.te-design .pic', 9 / 16]] : [];
   const CONTAINERS = needContainers ? ['.main-card', '.live-frame', '.library'] : [];
   const NARROW_LIBRARY = 330;  // @container (max-width: 330px) in app.css
 

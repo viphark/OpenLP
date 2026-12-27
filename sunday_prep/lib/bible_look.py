@@ -490,6 +490,12 @@ def make_theme(look=None, name=THEME_NAME):
         source = Path(str(base.background_filename))
         theme.background_source = source
         theme.background_filename = manager.theme_path / name / source.name
+        if base.background_type == 'video':  # can be large: play the default theme's own file, don't copy it
+            theme.background_filename = source
+    if getattr(theme, 'allive_area', ''):  # a part of the screen chosen for songs is too small for a passage
+        theme.allive_area = ''
+        theme.font_main_override = False
+        theme.set_default_header()
     try:
         manager.old_background_image_path = None
         manager.save_theme(theme)
@@ -665,7 +671,7 @@ def initialise():
     if not _patched.get('global'):
         try:
             # the Bible theme takes its background from the default theme: follow it when that changes
-            _registry().register_function('theme_update_global', lambda *args: start_theme())
+            _registry().register_function('theme_change_global', lambda *args: start_theme())
             _patched['global'] = True
         except Exception:
             log.debug('Sunday Prep: not following the default theme', exc_info=True)

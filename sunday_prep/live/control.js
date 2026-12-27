@@ -85,12 +85,16 @@
     const items = fileState.recent.filter((r) => !r.current).map((r) => ({ label: r.name.replace(/\.oszl?$/i, ''), action: () => openService(r) }));
     AL.showMenu($('service-chip'), [{ heading: 'Open a service' }, ...(items.length ? items : [{ label: 'No other services found', disabled: true }])]);
   }
+  // the page to print is a plain page of its own: the app and OpenLP's window hand it to the web browser, which can print
+  const printAddress = () => new URL('print.html?start=' + encodeURIComponent(AL.startTime()) + '&name=' + encodeURIComponent((fileState.file || '').replace(/\.oszl?$/i, '')), location.href).href;
+  $('rs-print').addEventListener('click', () => { $('rs-print').href = printAddress(); });
   function fileMenuItems(modified) {
     const key = MAC ? '⌘S' : 'Ctrl S';
     return ['sep', { heading: (fileState.file || 'Untitled service').replace(/\.oszl?$/i, '') + (modified ? ' · not saved' : '') },
       { label: 'Save (' + key + ')', action: () => save() },
       { label: 'Save as…', action: saveAs },
       { label: 'Open…', action: openMenu },
+      { label: 'Print…', action: () => window.open(printAddress(), '_blank', 'noopener') },
       { label: 'New service', action: newService }];
   }
   document.addEventListener('keydown', (e) => {
@@ -190,6 +194,7 @@
       { label: 'Set list', action: () => $('setlist-open').click() },
       { label: '+ Slide (quick text slide)', action: () => $('custom-open').click() },
       { label: 'Message on the projector', action: () => $('message-open').click() },
+      { label: 'Camera on the projector', action: () => $('camera-open').click() },
       { label: 'Band (chord charts)', action: () => $('band-open').click() },
     ]);
   });

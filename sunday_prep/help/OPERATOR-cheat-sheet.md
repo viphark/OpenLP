@@ -18,6 +18,31 @@ Click the **Live** panel once, then just type:
 
 Watch the worship leader, not the screen: when he goes back to the chorus, press `C`.
 
+## The MC screen and speaker notes
+
+A screen of its own for whoever is leading the service. During the MC's part it shows the topics down the left (done,
+now and still to come), the words of one point at a time, and the time left. During a song it shows the order of
+service and all the words of the MC's next part.
+
+1. **Type the words.** In **Service flow**, press **⋯** on an item, then **Name, notes and words…**, and fill in
+   **Words for the MC or speaker**: a short topic, such as *How to give*, and what to say. **+ Add a point** for the
+   next one. A script pasted into an empty point becomes a point for each paragraph. For a part with no slides
+   (welcome, tithes and offerings, communion), press **+ Part** first. Planned minutes give the MC a countdown.
+2. **Name who is on.** **Sections** has a place for a time and a name; the MC screen shows both.
+3. **Open the screen.** In the app: **Screens → MC screen**. On an iPad or another computer on the church Wi-Fi:
+   `http://<this computer's address>:4316/stage/abundant-life/mc.html`. Without the app: **Tools → Sunday Prep →
+   Open MC screen**.
+4. **On Sunday** put each part live as it starts, also the ones without slides: the MC screen follows what is live.
+5. **Go to the next point** on the iPad: tap the words, or tap a topic to jump to it. The left side of the words goes
+   back. A clicker plugged into the computer with the MC screen works too, and so does **More ›** under the small
+   preview in ALLive (**Output preview → MC screen**). A part that goes live again starts at its first point.
+
+- A point too long for one screen becomes pages, turned the same way. A point without a topic shows its first words.
+- The words are saved in the service file. Copying an item from last week's service (**Copy from…**) brings its words.
+- **Speaker notes on the stage screen:** the same words show beside the slide, but not during songs and videos. The
+  notes of a PowerPoint slide show there too. Switch it off in **Settings → Speaker notes on the stage screen**.
+- Nothing typed here ever shows on the projector. *Notes for the team* don't show on the MC screen.
+
 ## Abundant Life Live screen
 
 It opens by itself in its own window when OpenLP starts, where it was last time. Closed it? **Tools → Sunday Prep →
@@ -36,7 +61,8 @@ button.
 
 - **Screens → Projector →** pick the projector. The app shows the slides there; OpenLP's own projector steps aside.
 - **Screens → Stage screen →** pick the stage TV for words now and next.
-- Anything odd during a service: **Screens → Turn projector and stage screen off** (**⌘⇧P**, Windows **Ctrl+Shift+P**)
+- **Screens → MC screen →** pick the MC's own TV (see "The MC screen and speaker notes").
+- Anything odd during a service: **Screens → Turn projector, stage and MC screens off** (**⌘⇧P**, Windows **Ctrl+Shift+P**)
   and OpenLP shows the projector again. Quitting the app does the same within 3 seconds.
 
 | Do | What happens |
@@ -44,13 +70,13 @@ button.
 | Click an item in **Service flow** | Puts it on the projector |
 | Drag an item in **Service flow** (⋮⋮ handle) | Moves it. Or select it and press Alt+↑ / Alt+↓ |
 | **×** on an item, then **Remove?** | Takes it out of the service (asks once first). Or select it and press Delete twice |
-| **⋯** on an item or a heading (or right-click) | Everything else: rename, notes, planned minutes, a theme of its own, edit the words, duplicate, move to a section, new items go here |
+| **⋯** on an item or a heading (or right-click) | Everything else: rename, notes, words for the MC or speaker, planned minutes, a theme of its own, edit the words, duplicate, move to a section, new items go here |
 | Drag a **heading** | Moves the whole section |
 | **⌘-click** items, or **Select** under the list | Picks several at once, to move, duplicate or remove together |
 | **+ Part** (under the list) | Adds a part with no slides: a prayer, the offering, a greeting. It can show its name on the screen, or keep it black |
 | **↶ ↷** (or ⌘Z / ⇧⌘Z) | Undo and redo any change to the service: moved, removed, added, renamed |
 | **Copy from…** | Copies items (with their headings) from another saved service |
-| Theme name above **Output preview** (right) | Choose the projector theme from OpenLP's themes; the words on screen change straight away |
+| Theme name above **Output preview** (right) | Choose the projector theme; the words on screen change straight away. **New theme…**, **Design with Claude…**, **Edit** and **Copy** are at the bottom of the list (see *Designing a theme*) |
 | **Morning ▾** (top left) | Switch to the other service (Afternoon). Save in OpenLP first if you've changed anything |
 | Time next to it | The service start time; click to change it |
 | Click a **Pre-roll** tile | Starts the announcement loop at that slide. If the service has no announcements yet ("Not in the service"), the tiles are this week's pictures from the Sunday folder's Announcements folder: clicking one adds the loop to the top of the service and starts it there |
@@ -111,13 +137,58 @@ look under a name (say *Psalm reading*); pick it in the **Look** list for the pa
 
 Recent passages stay in the Bible tab: click one to open it again. **Esc** steps back (chapter → book → close).
 
-**Adding a version (ESV, NIV, NLT, KJV, The Message…):** in OpenLP, File → Import → Bible…. Free versions such as
-the KJV or WEB can be downloaded right there. ESV, NIV, NLT and The Message are copyrighted: import them only from a
-file you are licensed to use, and put the publisher's copyright line in the wizard's Copyright box.
+**Adding a version:** in the Bible window press **Add a Bible…**.
+- **Free ones** (Berean Standard, World English, King James, American Standard): press **Get**. Needs the internet.
+- **From a file:** press **Choose a file…**. For the NIV, ESV, NLT, Khmer and other copyrighted versions, use only a
+  file the publisher or Bible Society lets your church use, and fill in its copyright line. It reads OSIS, Zefania,
+  OpenSong, USFX and USFM files (also zipped), and a Bible (.sqlite) copied from another computer's OpenLP.
+- Check the name and the verse it shows, then **Add this Bible**. **Remove** on the same page takes one out.
+
+Bibles don't sync: add them on each computer.
+
+## Printing the order of service
+
+**Run sheet** (in the Timers panel) → **Print…**, or click the service name → **Print…**. It opens in the web browser. Choose
+times, notes and the words of songs and readings, click the heading to change it, then **Print** (or save as PDF there).
+
+## Projector on and off
+
+For a projector on the church network that speaks PJLink. Set it up once: Settings (the cog) → **Turn the projector on
+and off from here**; the address and password are in the projector's own menu (turn on "standby network" there too).
+Then **Turn on** / **Turn off** are under the projector preview. Turning off asks once more. Leave the mains power on
+while it cools down.
+
+## A live camera on the projector
+
+Needs the **Abundant Life Live app** showing the projector (**Screens → Projector**). Plug the camera into the church
+computer; one with HDMI needs a small USB capture box. Then **Camera** (top) → **Show**. The first time, and after the app
+updates, a Mac asks if the app may use the camera: choose **OK**.
+
+- **Stop camera** (red), or any slide you show, puts the slides back. Blank hides the camera too.
+- A camera has no sound here, and a **Message** doesn't show over it.
+
+## Designing a theme
+
+Theme name above **Output preview** → **New theme…** (or **Design with Claude…**). Best done before the service, not
+during it: saving a moving background is heavy work and can take a minute or more on an older computer.
+
+- **Background:** a *Moving background* made here (glow, light from above, soft lights, stars, waves, mist), your own
+  *Video* or *Picture*, one colour, or a gradient. **Darken** helps the words stand out.
+- **Words:** an English font and a Khmer font, size, colours, outline, shadow, and which part of the screen they go in
+  (for example the lower third). A red line warns when the words may be hard to read.
+- **Design with Claude:** describe the look in your own words and choose from three designs, then type changes such as
+  "warmer, bigger words" and press **Change this design**. Nothing is saved until **Save theme**. With your own video
+  or picture chosen first, Claude is sent one still of it and chooses words that suit it. Needs the Claude API key
+  (Tools → Sunday Prep), and each design costs a little on that account.
+- Claude can't film. For filmed backgrounds (clouds, water, candles) use the church's own clips or ones you have the
+  right to use, as MP4: add them to **Media**, or press **Choose a file…**.
+- The background carries on without a jump from song to song while the theme stays the same.
+- Videos aren't in the daily backup (they'd make it very large); keep your own clips somewhere safe. **Darken** on a
+  video shows when the Abundant Life Live app or Chrome draws the projector, not in OpenLP's own window.
 
 ## The same songs and services on every computer
 
-Settings (the cog) → **Keep computers the same**. Songs with their backing tracks, custom slides, themes, Bible looks,
+Settings (the cog) → **Keep computers the same**. Songs with their backing tracks and spoken names, custom slides, themes, Bible looks,
 services and when songs were last sung then stay the same on every computer that joined, through a folder called
 **ALLive Sync** in your iCloud Drive, Dropbox or OneDrive. Setting it up the first time: see the install guide.
 
@@ -256,6 +327,38 @@ Presentations plugin must be Active (Settings → Manage Plugins).
 
 Copy the message with the lyrics → **Tools → Sunday Prep → Add song from text…** → paste → check the right-hand
 side → **Add to library**.
+
+## A click for the band (from a musician's own laptop)
+
+The lyrics operator does nothing here. The musician who runs the click (drummer or keys):
+
+1. On the church Wi-Fi, open the **Band** page (the **Band** button on the Live screen shows the address) and press **Click**.
+2. Plug the laptop's sound into **the band's in-ears only**, never the speakers.
+3. Before Sunday, press **Set up songs**. For each song press **Tap** in time with it (or type its BPM), choose 4/4, 3/4, 6/8
+   and so on (in 6/8 and 12/8 the number counts the eighth notes), and **Save**. You do this once for each song.
+4. On Sunday, press **Start** beside a song. The band hears its name, then the click. **Stop**, or the **space bar**, ends it.
+   **Start** beside another song goes straight to that one. **Beat 1** starts the bar again if the band and the click drift apart.
+
+**Chords** shows the song's chart; **Big beats** shows large beat numbers for a drummer. **Say the song's name first** can be
+turned off. The next song on the screen is made ready by itself, but a click that is playing carries on until the musician
+stops it, even if the Wi-Fi drops. On a phone, keep the screen on and the silent switch off. **Download for home** has it too.
+
+**The songs' names:** without a recording, the laptop's own voice says the name. To use another voice, press **Record** in
+**Set up songs** on the church computer (browsers don't let other devices record here), or **Add name files**: sound files
+called after their songs, such as "Amazing Grace.mp3". Record Khmer names, as most computers have no Khmer voice.
+
+## Songs from SongSelect, ProPresenter or EasyWorship
+
+In Libraries → **Songs**, press **+ Import** (or drop the files there). You see every song that was found before anything
+is added: new ones are ticked, ones the library already has are not. **Words** shows a song. Choose a folder, then **Add**.
+- **SongSelect:** the lyrics downloaded as .txt or .usr.
+- **ProPresenter:** its .pro, .pro6, .pro5 or .pro4 files, as many as you like, or a zip of them.
+- **EasyWorship 6 and 7:** *Songs.db* and *SongWords.db*, both at once. **2009:** *Songs.DB* and *Songs.MB*, both at once.
+- **OpenLP:** *songs.sqlite* from the other computer.
+
+**⋯** beside it has **Export songs…** (for OpenLP, or plain text for other programs), **Find double songs…** and **Bring
+back a deleted song…**. Double songs are found by their words: choose the one to keep, and the other goes to the deleted
+songs. A translation with the same title is listed too: press **They're different** and it won't be listed again.
 
 ## Making songs follow the band
 

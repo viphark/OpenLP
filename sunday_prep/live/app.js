@@ -490,6 +490,7 @@
         },
       }, el('span', { class: 't', text: cleanTitle(item.title) + (live ? ' · LIVE' : '') }),
       item.notes ? el('span', { class: 'note-mark', title: item.notes, 'aria-label': 'has notes', text: '✎' }) : null,
+      item.speaker ? el('span', { class: 'say-mark', title: 'Words for the MC or speaker: ' + item.speaker.slice(0, 300), text: 'words' }) : null,
       item.own_words ? el('span', { class: 'own-mark', title: 'The words are changed for this service only', text: 'own words' }) : null,
       item.loop_video ? el('span', { class: 'loop-mark', title: 'Plays again when it ends', 'aria-label': 'loops', text: '⟳' }) : null,
       item.minutes ? el('span', { class: 'mins', title: 'Planned: ' + item.minutes + ' minutes', text: item.minutes + ' min' }) : null,
@@ -1307,6 +1308,7 @@
     const filing = ['songs', 'media', 'presentations'].includes(tab);
     $('lib-new').hidden = tab !== 'songs';
     $('lib-new-folder').hidden = !filing;
+    $('lib-more').hidden = tab !== 'songs';
     $('lib-upload').hidden = !filing;
     $('lib-upload').textContent = ADD_LABEL[tab] || '+ Add files';
     $('lib-file').accept = ACCEPT[tab] || '';
@@ -1318,7 +1320,7 @@
       crumb([{ text: 'Bible' }, { text: text || (state.status.bible_version || 'type a reference, e.g. John 3:16-18') }]);
       rows = text && hasPlugin('bibles') ? await findBible(text) : [];
       $('lib-count').textContent = '';
-      if (!text && hasPlugin('bibles') && state.status.bibles && window.AbundantBible) {
+      if (!text && hasPlugin('bibles') && state.status.bibles !== null && window.AbundantBible) {
         if (seq !== state.library.seq) return;
         state.library.rows = [];
         list.replaceChildren(window.AbundantBible.libraryPanel());
@@ -1347,7 +1349,7 @@
       let message = 'Nothing found';
       if (tab === 'bibles') {
         if (state.status.bibles === null || !hasPlugin('bibles')) message = 'The Bibles plugin is switched off. In OpenLP: Settings → Manage Plugins → Bibles → Active.';
-        else if (state.status.bibles === 0) message = 'No Bible is installed in OpenLP yet. In OpenLP: File → Import → Bible… (choose Web Download for a free translation), then come back.';
+        else if (state.status.bibles === 0) message = 'There is no Bible on this computer yet. Open the Bible (⌘B or Ctrl+B) and choose “Add a Bible…”.';
         else if (!text) message = 'Type a Bible reference above, e.g. Psalm 103:1-5';
         else message = 'Couldn’t find “' + text + '”. Check the book name and numbers, e.g. John 3:16-18. To look for words, open the Bible window.';
       } else if (tab === 'custom' && !hasPlugin('custom')) message = 'The Custom Slides plugin is switched off in OpenLP.';
@@ -1374,8 +1376,8 @@
   // ----- folders inside folders: Media (and its Pictures), Presentations: OpenLP's own library folders -----------
   const FOLDER_PLUGINS = ['media', 'presentations', 'images'];
   const TAB_NAME = { media: 'Media', presentations: 'Presentations' };
-  const ADD_LABEL = { songs: '+ Add lyric files', media: '+ Add videos or pictures', presentations: '+ Add PDFs or PowerPoints' };
-  const ACCEPT = { songs: '.txt,text/plain', media: 'video/*,audio/*,image/*', presentations: '.pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf' };
+  const ADD_LABEL = { songs: '+ Import', media: '+ Add videos or pictures', presentations: '+ Add PDFs or PowerPoints' };
+  const ACCEPT = { songs: '', media: 'video/*,audio/*,image/*', presentations: '.pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf' };
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   const baseOf = (tab) => (tab === 'media' ? 'media' : 'presentations');
   function place(tab) {
@@ -1552,7 +1554,7 @@
     const folderNodes = subfolders.map((path) => folderRow(path, leafOf(path), { real: true }));
     if (!songs.length) {
       list.classList.remove('grid');
-      list.replaceChildren(...folderNodes, el('div', { class: 'empty', text: text ? 'No songs match “' + text + '”.' : (catalog.length ? (folderNodes.length ? 'No songs directly in this folder.' : 'No songs in this folder yet.') + ' Right-click a song (or drag it onto a folder) to file it here, or use + Add lyric files.' : 'The song library is empty. Use + New, + Add lyric files, or Ask Claude → Photo → song.') }));
+      list.replaceChildren(...folderNodes, el('div', { class: 'empty', text: text ? 'No songs match “' + text + '”.' : (catalog.length ? (folderNodes.length ? 'No songs directly in this folder.' : 'No songs in this folder yet.') + ' Right-click a song (or drag it onto a folder) to file it here, or use + Import.' : 'The song library is empty. Use + New, + Import, or Ask Claude → Photo → song.') }));
       return;
     }
     const cards = songs.slice(0, 400).map((song) => songCard(song));
@@ -1633,6 +1635,7 @@
       { label: 'Add at the end', action: () => addTo(row, 'end', 'at the end') }];
     if (row.plugin === 'songs' && row.song) {
       items.push({ label: 'Edit song…', action: () => window.AbundantLife.control.editSong(Number(row.id)) },
+        { label: 'Export song…', action: () => window.AbundantLife.control.exportSong(row.song) },
         { label: 'Delete song…', action: () => window.AbundantLife.control.deleteSong(Number(row.id), row.title) });
       items.push('sep', { heading: 'Folders' });
       for (const folder of allSongFolders()) {
@@ -1725,6 +1728,7 @@
   async function uploadFiles(fileList) {
     const files = [...(fileList || [])];
     if (!files.length) return;
+    if (state.library.tab === 'songs') { window.AbundantLife.control.importSongs(files); return; }  // looked at first (song-files.js)
     const target = uploadTarget();
     const added = [];
     const already = [];
@@ -1946,7 +1950,7 @@
       $('lib-search').placeholder = tab.dataset.tab === 'bibles' ? 'e.g. John 3:16' : 'Search';
       loadLibrary();
       // the Bible tab opens the Bible window (books, chapters, verses); the tab keeps recent passages
-      if (tab.dataset.tab === 'bibles' && window.AbundantBible && hasPlugin('bibles') && state.status.bibles) window.AbundantBible.open();
+      if (tab.dataset.tab === 'bibles' && window.AbundantBible && hasPlugin('bibles') && state.status.bibles !== null) window.AbundantBible.open();
     }));
     $('lib-search').addEventListener('input', () => { clearTimeout(loadLibrary.timer); loadLibrary.timer = setTimeout(loadLibrary, 250); });
     $('timer-reset').addEventListener('click', () => { store.remove(timerKey()); tick(); });
@@ -2008,9 +2012,33 @@
     if (!box || !frame) return;
     const scale = () => { if (box.clientWidth) frame.style.transform = 'scale(' + (box.clientWidth / 1920) + ')'; };
     const showing = () => box.offsetParent !== null && box.clientWidth > 0;
+    const page = () => (store.get('al-conf-screen') === 'mc' ? 'mc.html' : 'confidence.html');
+    const pick = (which) => {  // the band's screen, or the MC's
+      if (which) { store.set('al-conf-screen', which); if (frame.dataset.on) frame.src = page(); }
+      const mc = page() === 'mc.html';
+      $('conf-stage').setAttribute('aria-pressed', String(!mc));
+      $('conf-mc').setAttribute('aria-pressed', String(mc));
+    };
+    $('conf-stage').addEventListener('click', () => pick('stage'));
+    $('conf-mc').addEventListener('click', () => pick('mc'));
+    pick();
+    // the MC's next point, or the next page of long words: the operator turns it here, on every copy of that screen
+    const words = () => { try { return frame.contentWindow.speakerWords || null; } catch (e) { return null; } };
+    const pages = () => {
+      const w = words();
+      $('conf-pages').hidden = !w || !w.key || (w.pages < 2 && w.points < 2);
+      if ($('conf-pages').hidden) return;
+      $('conf-page').textContent = w.points > 1 ? 'Point ' + (w.point + 1) + ' of ' + w.points : 'Words ' + (w.page + 1) + ' of ' + w.pages;
+      $('conf-back').disabled = w.first;
+      $('conf-more').disabled = w.last;
+    };
+    const turn = (step) => { const w = words(); if (w) w.turn(step); pages(); };
+    $('conf-back').addEventListener('click', () => turn(-1));
+    $('conf-more').addEventListener('click', () => turn(1));
+    setInterval(pages, 500);
     const sync = () => {
       scale();
-      if (showing() && !frame.dataset.on) { frame.dataset.on = '1'; frame.src = 'confidence.html'; }
+      if (showing() && !frame.dataset.on) { frame.dataset.on = '1'; frame.src = page(); }
       else if (!showing() && frame.dataset.on) { delete frame.dataset.on; frame.src = 'about:blank'; }
     };
     if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(box);

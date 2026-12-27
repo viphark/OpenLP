@@ -25,6 +25,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from . import band_names
 from . import sync_core as core
 
 log = logging.getLogger(__name__)
@@ -628,7 +629,8 @@ class Themes(Shared):
         for own in ('theme_name', 'background_filename', 'background_source', 'version'):
             data.pop(own, None)
         for override, places in self.FITS_THE_SCREEN.items():
-            if not data.get(override):  # worked out by each computer for its own screen
+            # worked out by each computer for its own screen
+            if not data.get(override) or override == 'font_main_override' and data.get('allive_area'):
                 for place in places:
                     data.pop(place, None)
         content = {'name': key, 'theme': data, 'files': {}}
@@ -706,6 +708,8 @@ class Themes(Shared):
         def load():
             manager = _registry().get('theme_manager')
             manager.load_themes()
+            from . import theme_design
+            theme_design.refit()  # words that go in a part of the screen: that part of this computer's screen
             names = [k for k in keys if k in manager.get_theme_names()]
             if names:
                 manager.update_preview_images(names)
@@ -803,6 +807,45 @@ class Looks(Shared):
         title = self.SAVED + bible_look.look_name(with_name(name, record['by'])[:40])
         if title not in self.snapshot():
             self.put(None, dict(record, content=dict(content, title=title)), None)
+
+
+class SongNames(Shared):
+    """The songs' names, spoken, for the Band page (band_names.py)."""
+    name, label, named = 'names', ('spoken song name', 'spoken song names'), True
+
+    def snapshot(self):
+        out = {}
+        for key, path in band_names.stored().items():
+            out[key] = core.Item({'title': path.stem, 'files': {'name.wav': self.sync.hashes.of(path)}}, path.stem)
+        return out
+
+    def before_send(self, key, item):
+        self.send_file(band_names.stored()[key], item.content['files']['name.wav'])
+
+    def check(self, content):
+        if not isinstance(content.get('title'), str) or not band_names.key(content['title']) or \
+                list(content.get('files') or {}) != ['name.wav']:
+            raise ValueError('it isn’t readable')
+        super().check(content)
+
+    def put(self, key, record, expected):
+        content = record['content']
+        path = self.fetch(content['files']['name.wav'], band_names.folder())
+        try:
+            data = path.read_bytes()
+        finally:
+            path.unlink()
+        key = key or band_names.key(content['title'])
+        now = self.snapshot().get(key)
+        if (now.hash if now else None) != expected:
+            raise core.Changed()
+        band_names.save(content['title'], data)
+        return key
+
+    def remove(self, key):
+        path = band_names.stored().get(key)
+        if path:
+            path.unlink()
 
 
 class Services(Shared):
@@ -1103,7 +1146,8 @@ class Sync:
         self.services = Path(settings['services']) if settings['services'] else _own_folder() / 'services'
         self.shared = core.SharedFolder(settings['folder'], settings['device'])
         self.service_kind = Services(self)
-        kinds = [Themes(self), Looks(self), Songs(self), CustomSlides(self), self.service_kind]
+        kinds = [Themes(self), Looks(self), Songs(self), CustomSlides(self), SongNames(self),
+                 self.service_kind]
         self.engine = core.Engine(self.shared, self.state, kinds, settings['name'], save=self._save_state)
         self.engine.version, self.engine.run = self.version, self.run
 

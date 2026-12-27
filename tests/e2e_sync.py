@@ -8,6 +8,8 @@ Starts both with tests/e2e_live.py (E2E_ONLY=serve) under xvfb-run. Needs Node w
 checks as JSON; exits 0 when all passed.
 E2E_KEEP=1 leaves both open afterwards.
 """
+import base64
+import io
 import json
 import os
 import signal
@@ -17,6 +19,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import wave
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -212,11 +215,37 @@ def run(a, b):
     # custom slides, a theme with new colours, a Bible look with a picture
     a.ask('custom-slides', {'title': 'Welcome visitors', 'slides': ['Welcome!', 'Coffee is outside']})
     a.ask('theme-edit', {'name': 'Navy Worship', 'fields': {'color': '#ffee00'}, 'new_name': 'Gold'})
+    # a theme with a video behind the words, and the words in the lower third
+    boundary, clip = 'theme-parts', b'\x1aE\xdf\xa3 not really a video' * 50
+    design = {'background': 'video', 'dim': 40, 'area': {'x': 5, 'y': 60, 'w': 90, 'h': 30},
+              'motion': {'colors': ['#112233', '#445566'], 'layers': [{'kind': 'glow'}]}}
+    parts = [('name', b'Moving'), ('new', b'1'), ('design', json.dumps(design).encode())]
+    form = b''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n'.encode() + v + b'\r\n'
+                    for k, v in parts)
+    form += (f'--{boundary}\r\nContent-Disposition: form-data; name="media"; filename="b.webm"\r\n\r\n'.encode()
+             + clip + f'\r\n--{boundary}--\r\n'.encode())
+    urllib.request.urlopen(urllib.request.Request(
+        f'http://127.0.0.1:{a.port}/api/sunday-prep/theme-design', form,
+        {'Content-Type': f'multipart/form-data; boundary={boundary}'}), timeout=60).read()
     a.ask('bible/look', {'look': {'color': '#112233', 'background': 'image', 'bg_image': str(picture)}})
+    # a song's name, recorded for the Band page
+    sound = io.BytesIO()
+    with wave.open(sound, 'wb') as file:
+        file.setparams((1, 2, 8000, 0, 'NONE', ''))
+        file.writeframes(b'\1\0' * 4000)
+    a.ask('band/name', {'title': 'ព្រះអង្គល្អ', 'sound': base64.b64encode(sound.getvalue()).decode()})
     state = rounds(a, b)
+    name = [p for p in b.dir.rglob('song names/*.wav')]
+    check('spoken_name', len(name) == 1 and name[0].read_bytes() == sound.getvalue(), name)
+    b.ask('band/name', {'title': 'ព្រះអង្គល្អ', 'sound': ''})
+    rounds(b, a)
+    check('spoken_name_removed', not list(a.dir.rglob('song names/*.wav')))
     check('custom_slides', ('Welcome visitors',) in b.rows('custom', 'SELECT title FROM custom_slide'))
     themes = json.dumps(b.ask('themes'))
     check('theme', 'Gold' in themes, themes)
+    moving = b.ask('theme-design?name=Moving').get('theme') or {}
+    check('video_theme', moving.get('has_file') and moving['dim'] == 40 and moving['area']['y'] == 60
+          and moving['motion']['colors'] == ['#112233', '#445566'], moving)
     look = b.ask('bible/look')['look']
     check('bible_look', look['color'] == '#112233', look)
     there = Path(look.get('bg_image') or work / 'none')

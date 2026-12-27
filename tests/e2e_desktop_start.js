@@ -1,5 +1,5 @@
 // The desktop app (desktop/) being opened again while it is still starting: the Mac sends "activate" as the app
-// launches, and a second double-click sends "second-instance". Then the projector and the stage screen are turned on
+// launches, and a second double-click sends "second-instance". Then the projector, stage and MC screens are turned on
 // and off from the Screens menu: each on its own, and on a Mac the app must keep its Dock icon and menu bar. Needs no OpenLP (a small stand-in answers for it).
 // node e2e_desktop_start.js      (on Linux without a screen: xvfb-run -a node e2e_desktop_start.js)
 const { spawn } = require('child_process');
@@ -20,21 +20,23 @@ const mac = process.platform === 'darwin';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const find = (part) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(part));
 const showing = () => ({ projector: !!find('projector.html') && find('projector.html').isVisible(),
-  stage: !!find('confidence.html') && find('confidence.html').isVisible() });
-// the real menu, as the operator uses it: Screens > Projector or Stage screen > the nth choice (0 is Off)
+  stage: !!find('confidence.html') && find('confidence.html').isVisible(),
+  mc: !!find('mc.html') && find('mc.html').isVisible() });
+// the real menu, as the operator uses it: Screens > Projector, Stage screen or MC screen > the nth choice (0 is Off)
 const inMenu = (items, label) => items.find((i) => i.label.replace('&', '') === label);
 const screensMenu = () => inMenu(Menu.getApplicationMenu().items, 'Screens').submenu.items;
 const choose = (which, n) => inMenu(screensMenu(), which).submenu.items.filter((i) => i.type !== 'separator')[n].click();
 async function screens() {
-  // two more displays, made up: the projector and the stage monitor
+  // three more displays, made up: the projector, the stage monitor and the MC's
   const real = screen.getAllDisplays()[0];
-  screen.getAllDisplays = () => [real, { ...real, id: 9001, label: 'P' }, { ...real, id: 9002, label: 'S' }];
+  screen.getAllDisplays = () => [real, { ...real, id: 9001, label: 'P' }, { ...real, id: 9002, label: 'S' }, { ...real, id: 9003, label: 'M' }];
   screen.emit('display-added', {}, {});  // the app builds its Screens menu again
   const dock_before = mac ? app.dock.isVisible() : null;
   choose('Projector', 2);
   choose('Stage screen', 3);
+  choose('MC screen', 4);
   await wait(2500);
-  say({ both_on: showing(), dock_before, dock_with_screens: mac ? app.dock.isVisible() : null });
+  say({ all_on: showing(), dock_before, dock_with_screens: mac ? app.dock.isVisible() : null });
   choose('Stage screen', 0);
   await wait(700);
   say({ stage_off: showing() });
@@ -45,7 +47,12 @@ async function screens() {
   say({ projector_off: showing() });
   choose('Projector', 2);
   await wait(1500);
-  inMenu(screensMenu(), 'Turn projector and stage screen off').click();
+  choose('MC screen', 0);
+  await wait(700);
+  say({ mc_off: showing() });
+  choose('MC screen', 4);
+  await wait(1500);
+  inMenu(screensMenu(), 'Turn projector, stage and MC screens off').click();
   await wait(700);
   say({ all_off: showing(), live_still_open: BrowserWindow.getAllWindows().length === 1 });
   if (mac) {  // for comparison only: what the same call does to the Dock icon without skipTransformProcessType
@@ -90,17 +97,18 @@ setTimeout(() => {
   fs.rmSync(folder, { recursive: true, force: true });
 
   const said = Object.assign({}, ...output.split('\n').filter((l) => l.startsWith('TEST ')).map((l) => JSON.parse(l.slice(5))));
-  const is = (seen, projector, stage) => !!seen && seen.projector === projector && seen.stage === stage;
+  const is = (seen, projector, stage, mc) => !!seen && seen.projector === projector && seen.stage === stage && seen.mc === mc;
   const checks = {
     asked_before_ready: said.before_ready === true,
     no_error: !said.error && !!said.started,
     one_live_window: !!said.started && said.started.length === 1 && said.later === 1,
     shows_live_not_waiting: !!said.started && /\/stage\/abundant-life\/$/.test(said.started[0] || ''),
     window_visible: said.focusable === true,
-    both_screens_on: is(said.both_on, true, true),
-    stage_off_alone: is(said.stage_off, true, false),
-    projector_off_alone: is(said.projector_off, false, true),
-    both_off_together: is(said.all_off, false, false) && said.live_still_open === true,
+    all_screens_on: is(said.all_on, true, true, true),
+    stage_off_alone: is(said.stage_off, true, false, true),
+    projector_off_alone: is(said.projector_off, false, true, true),
+    mc_off_alone: is(said.mc_off, true, true, false),
+    all_off_together: is(said.all_off, false, false, false) && said.live_still_open === true,
     mac_dock_icon_stays: process.platform !== 'darwin' || (said.dock_before === true && said.dock_with_screens === true),
   };
   console.log(JSON.stringify({ checks, said }, null, 2));

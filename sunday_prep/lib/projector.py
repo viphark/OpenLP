@@ -32,6 +32,8 @@ if 'PySide6' in sys.modules:
 else:
     from PyQt5 import QtCore
 
+from . import camera  # noqa: E402
+
 log = logging.getLogger(__name__)
 
 ALIVE_SECONDS = 3.0        # Chrome must have asked for news within this long, or OpenLP's own output comes back
@@ -59,6 +61,7 @@ _state = {
     'seq': 0, 'events': collections.deque(), 'snapshot': {}, 'files': set(),
     'last_poll': 0.0, 'video': None, 'video_seq': 0,
     'applied': None, 'timer': None, 'chrome': None, 'external': False, 'hidden_chrome': False,
+    'blanked': False,
 }
 
 
@@ -192,9 +195,21 @@ def _after_load_video(media, result, source=None, service_item=None, *args, **kw
     with _lock:
         _state['files'].add(str(path))
     _set_video({'src': _video_url(path), 'start': int(info.start_time or 0), 'end': int(info.end_time or 0),
-                'background': bool(info.is_background or info.is_theme_background), 'playing': False,
-                'position': int(info.start_time or 0), 'loop': _looping(controller), 'volume': _volume(controller)})
+                'background': bool(info.is_background or info.is_theme_background),
+                'playing': bool(info.is_playing),  # OpenLP may have started it already, while loading it
+                'position': int(info.start_time or 0), 'loop': _looping(controller), 'volume': _volume(controller),
+                'dim': _dim(controller, service_item)})
     _apply_mute()
+
+
+def _dim(controller, service_item):
+    """How much a theme's video is darkened behind the words, in percent (set in the theme designer)."""
+    try:
+        if controller.media_info.is_theme_background and service_item is not None:
+            return max(0, min(90, int(getattr(service_item.get_theme_data(), 'allive_dim', 0) or 0)))
+    except Exception:
+        log.debug('Sunday Prep projector: darkening not read', exc_info=True)
+    return 0
 
 
 def _looping(controller):
@@ -251,6 +266,20 @@ def _after_media_loop(media, result, controller=None, *args, **kwargs):
         _update_video(loop=_looping(controller))
 
 
+def _after_decide_autoplay(media, result, service_item=None, controller=None, *args, **kwargs):
+    """
+    A video behind the words always plays. OpenLP only starts it when "Start Live items automatically" is ticked, which
+    is off by default and about videos of their own; without this the background would stand still.
+    """
+    from openlp.core.ui import HideMode
+    # (not service_item.requires_video(): OpenLP 3.1.5 doesn't have it)
+    has_video = service_item.is_capable(_capability('HasBackgroundVideo')) or \
+        service_item.is_capable(_capability('HasBackgroundStream'))
+    if _controller_is_live(controller) and controller.media_info.is_theme_background and has_video:
+        media.will_autoplay_media_hidden = controller.current_hide_mode in (HideMode.Blank, HideMode.Screen)
+        media.will_autoplay_media = True
+
+
 def _before_process_item(controller, result, service_item=None, *args, **kwargs):
     """
     A new item is going live. Keynote/PowerPoint draw the projector themselves, so OpenLP (and that app) get the
@@ -259,6 +288,7 @@ def _before_process_item(controller, result, service_item=None, *args, **kwargs)
     if not _controller_is_live(controller) or service_item is None:
         return
     from . import live_api
+    camera.slide_shown()  # whatever goes live takes the projector back from a camera
     live_api.apply_item_loop(service_item)  # this video's own loop choice, before OpenLP loads it
     try:
         external = bool(service_item.is_capable(_capability('ProvidesOwnDisplay')) and not service_item.is_media())
@@ -312,8 +342,28 @@ def _apply_mute():
         pass
 
 
+def is_external():
+    """True while something Chrome can't draw is live (PowerPoint, Keynote, a stream, a DVD)."""
+    return bool(_state['external'])
+
+
+def current_video():
+    with _lock:
+        return dict(_state['video']) if _state['video'] else None
+
+
+def _blanked():
+    """Main thread: is the projector blanked (black, theme only or desktop)?"""
+    live = _state['live']
+    try:
+        return any(getattr(live, name).isChecked() for name in ('blank_screen', 'theme_screen', 'desktop_screen'))
+    except Exception:
+        return False
+
+
 def tick():
     """Main thread, 4 times a second: hand the projector to Chrome or back to OpenLP, and keep video time."""
+    _state['blanked'] = _blanked()
     in_charge = chrome_in_charge()
     if in_charge != _state['applied']:
         for window in _windows():
@@ -355,7 +405,7 @@ def poll_answer(after, watching=False):
         video = dict(_state['video']) if _state['video'] else None
         external = _state['external']
     return {'seq': seq, 'reset': reset, 'scripts': scripts, 'video': video, 'external': external,
-            'now': time.time()}
+            'now': time.time(), 'camera': camera.news(), 'blanked': _state['blanked']}
 
 
 # ----- Chrome on the projector ------------------------------------------------------------------------------------
@@ -516,13 +566,26 @@ def _run_hook(hook, owner, result, args, kwargs):
 def _before_run_javascript(display, result, script=None, *args, **kwargs):
     if _is_live_display(display):
         record(script)
+        match = ACTION.match(script) if isinstance(script, str) else None
+        if match and match.group(1) == 'goToSlide':
+            camera.slide_shown(by_itself=_turning_by_itself())
+
+
+def _turning_by_itself():
+    """True while OpenLP moves the live item's slides on a timer (an announcement loop)."""
+    live = _state['live']
+    try:
+        return bool(live.play_slides_loop.isChecked() or live.play_slides_once.isChecked())
+    except Exception:
+        return False
 
 
 BEFORE = set()
 MEDIA_HOOKS = (('load_video', _after_load_video), ('media_play', _after_media_play),
                ('media_pause', _after_media_pause), ('media_stop', _after_media_stop),
                ('media_reset', _after_media_reset), ('media_seek', _after_media_seek),
-               ('media_volume', _after_media_volume), ('media_loop', _after_media_loop))
+               ('media_volume', _after_media_volume), ('media_loop', _after_media_loop),
+               ('decide_autoplay', _after_decide_autoplay))
 
 
 BEFORE.update({_before_run_javascript, _before_process_item})
@@ -631,6 +694,7 @@ def add_routes(views, active):
             # the Abundant Life Live desktop app draws the projector on this computer: hand it over (OpenLP takes
             # its own window back by itself 3 seconds after the app stops asking)
             _state['enabled'] = True
+            camera.note_app()
         return jsonify(poll_answer(after, watching=request.args.get('watch') == '1'))
 
     @views.route('/projector/status')

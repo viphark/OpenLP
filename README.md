@@ -25,10 +25,23 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Full control from ALLive:** move, copy, group, rename, time and undo anything in the service flow; write and edit songs
   with live slides, earlier versions and "this service only" words; Bible passages from several chapters in up to three
   versions, found by reference or by words, with editable slides and saved looks.
+- **Click for the band:** a musician's own laptop says each song's name in the in-ears, then plays a click at the tempo
+  saved with the song. A song list, big beat numbers for a drummer, and names in your own recorded voice.
+- **Add Bibles from ALLive:** free public domain ones from eBible.org, or a file the church may use (OSIS, Zefania, OpenSong,
+  USFX, USFM, verse-per-line, or a Bible from another OpenLP).
+- **Print the order of service** with times, notes and, if wanted, the words.
+- **Projector power:** turn networked (PJLink) projectors on and off, and see lamp hours and faults.
+- **Live camera on the projector** (in the desktop app): a USB camera or HDMI capture box; the next slide replaces it.
+- **Songs from and to other programs:** import from SongSelect, ProPresenter 4 to 7, EasyWorship, OpenSong, OpenLyrics,
+  ChordPro or another OpenLP, seeing what is found (and what the library already has) before it's added; export as
+  OpenLyrics or plain text; and find songs that are in the library twice by their words, in English and Khmer.
+- **Design themes in ALLive:** from scratch, with a picture, a video or a moving background made on the spot, Khmer and
+  English fonts, and the words in any part of the screen; or describe a look and choose from three designs by Claude.
 - **Keep computers the same:** songs, custom slides, themes, Bible looks and services stay the same on every computer
   through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
   people change the same thing.
-- **Projector in Chrome (optional):** Chrome draws the projector picture with OpenLP's own display code (themes, transitions, blank, images, videos), with OpenLP's window hidden underneath; steps aside for Keynote/PowerPoint. Plus a **confidence monitor** page.
+- **Projector in Chrome (optional):** Chrome draws the projector picture with OpenLP's own display code (themes, transitions, blank, images, videos), with OpenLP's window hidden underneath; steps aside for Keynote/PowerPoint. Plus a **confidence monitor** page, with speaker notes beside the slide.
+- **MC screen:** a second monitor (or an iPad) for the MC: the topics of each part, the words of one point at a time, and the time left.
 - **Ask Claude (optional):** volunteer help from the cheat sheet, set list → service, photo of a song sheet → song, and first-draft Khmer translations, through the Claude API with the key kept in OpenLP's settings.
 - **Black between videos (Mac):** keeps the projector black instead of showing the desktop between videos (switchable).
 - **Check song library:** a read-only to-do list of songs with no verse order, overlong verses, chords or "x2" in
@@ -51,7 +64,16 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/projector.py` | Records what OpenLP draws on the projector so Chrome can replay it; hides OpenLP's window while Chrome is in charge |
 | `sunday_prep/lib/sync_core.py` | The rules for keeping computers the same: versions, conflicts, safety stops (no OpenLP code) |
 | `sunday_prep/lib/sync.py` | Syncs OpenLP's songs, slides, themes and services by those rules |
+| `sunday_prep/lib/bible_files.py` | Reads Bible files of every kind and keeps them as a small database (no OpenLP code) |
+| `sunday_prep/lib/pjlink.py` | Turning networked projectors on and off (no OpenLP code) |
+| `sunday_prep/lib/camera.py` | Which live camera is on the projector; the app's projector window opens it |
+| `sunday_prep/lib/bible_add.py` | Adding and removing Bibles from the Live screen |
+| `sunday_prep/lib/song_files.py` | Reads and writes other programs' song files (no OpenLP code) |
+| `sunday_prep/lib/song_duplicates.py` | Finds double songs by their words (no OpenLP code) |
+| `sunday_prep/lib/song_add.py` | Importing, exporting and tidying up songs from the Live screen |
 | `sunday_prep/lib/claude.py` | The Ask Claude features (Claude API over HTTPS) |
+| `sunday_prep/lib/theme_design.py` | The theme designer: checks a design, saves it as an OpenLP theme, asks Claude for designs |
+| `sunday_prep/live/motion.js` | Draws moving backgrounds and saves them as looping videos (no OpenLP code) |
 | `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |
 | `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |
 | `sunday_prep/lib/library_check.py` | The song library report (no OpenLP code) |

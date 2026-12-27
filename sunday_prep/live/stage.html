@@ -58,7 +58,7 @@
       </div>
       <div id="lib-crumb" class="crumb"></div>
       <div id="lib-list" class="lib-list" role="list"></div>
-      <div class="lib-foot"><button id="lib-new" class="link-btn" type="button" title="Type a new song">+ New</button><button id="lib-new-folder" class="link-btn" type="button" title="A new folder here (folders can go inside folders)">New folder</button><button id="lib-upload" class="link-btn" type="button" hidden title="Choose one or more files to add here">+ Add files</button><input id="lib-file" type="file" multiple accept=".pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf" hidden><span id="lib-count" class="muted"></span></div>
+      <div class="lib-foot"><button id="lib-new" class="link-btn" type="button" title="Type a new song">+ New</button><button id="lib-new-folder" class="link-btn" type="button" title="A new folder here (folders can go inside folders)">New folder</button><button id="lib-upload" class="link-btn" type="button" hidden title="Choose one or more files to add here">+ Add files</button><button id="lib-more" class="link-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More for songs" title="Import, export and double songs" hidden>⋯</button><input id="lib-file" type="file" multiple accept=".pdf,.pptx,.ppt,.pps,.ppsx,.key,.odp,application/pdf" hidden><span id="lib-count" class="muted"></span></div>
       <div id="lib-drop" class="lib-drop" hidden>Drop files to add them here</div>
     </section>
   </aside>
@@ -80,10 +80,11 @@
         <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
         <span>Find a song, verse or file</span><kbd>⌘F</kbd>
       </button>
-      <button id="toolbar-more" class="chip" type="button" aria-haspopup="menu" title="Set list, quick slide, message, band">More ▾</button>
+      <button id="toolbar-more" class="chip" type="button" aria-haspopup="menu" title="Set list, quick slide, message, camera, band">More ▾</button>
       <button id="setlist-open" class="chip" type="button" title="Build Sunday's set list: see when each song was last played">Set list</button>
       <button id="custom-open" class="chip" type="button" title="A quick text slide (e.g. Please silence your phones)">+ Slide</button>
       <button id="message-open" class="chip" type="button" title="A message across the bottom of the projector, without leaving the slide">Message</button>
+      <button id="camera-open" class="chip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Show a live camera on the projector">Camera</button>
       <button id="band-open" class="chip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Chord charts for the band: on their phones and tablets, and to take home">Band</button>
       <div class="display-buttons" role="toolbar" aria-label="Display">
         <button class="dbtn" data-display="show" aria-pressed="false" aria-label="Show" title="Show">
@@ -189,6 +190,7 @@
       </div>
       <div class="screen mini" id="proj-screen"><img id="proj-image" alt="Projector preview"><iframe id="proj-mirror" class="mirror" title="What the projector shows" tabindex="-1" aria-hidden="true"></iframe></div>
       <span class="out-name">Projector</span>
+      <div id="pj-row" class="pj-row" role="group" aria-label="Projector power" hidden></div>
       <div class="confidence" id="confidence" title="The stage screen, as the band sees it (Tools → Sunday Prep → Open confidence monitor)">
         <!-- the real confidence monitor page, drawn at 1920×1080 and scaled down (app.js) -->
         <iframe id="conf-frame" class="conf-frame" title="Confidence monitor" tabindex="-1" aria-hidden="true"></iframe>
@@ -199,7 +201,15 @@
           <div id="conf-next" class="conf-next"></div>
         </div>
       </div>
-      <span class="out-name">Confidence Monitor</span>
+      <div class="conf-tabs" role="group" aria-label="Which screen to preview">
+        <button id="conf-stage" type="button" aria-pressed="true" title="What the band and the preacher see">Confidence Monitor</button>
+        <button id="conf-mc" type="button" aria-pressed="false" title="What the MC sees: the order of service and the words to say">MC screen</button>
+      </div>
+      <div id="conf-pages" class="conf-pages" hidden>
+        <button id="conf-back" class="link-btn small" type="button" aria-label="Previous page of words">‹ Back</button>
+        <span id="conf-page" aria-live="polite"></span>
+        <button id="conf-more" class="link-btn small" type="button" aria-label="Next point or page of words">More ›</button>
+      </div>
     </section>
     <section class="panel ready" id="ready">
       <div class="out-head"><span class="label muted">Sunday check</span><span id="ready-pill" class="ready-pill ok" aria-live="polite">All good</span></div>
@@ -250,6 +260,7 @@
         <input id="bible-search" type="text" placeholder="Book, reference or words: John 3:16-18; Rom 8:28, or “living water”" aria-label="Find a book, a reference or words" autocomplete="off">
       </div>
       <label class="bible-version"><span class="sr-only">Version</span><select id="bible-version" aria-label="Bible version"></select></label>
+      <button id="bible-manage" class="bbtn" type="button" title="Add a Bible from a file or the internet, or take one out">Add a Bible…</button>
       <button id="bible-close" class="icon-btn" type="button" aria-label="Close the Bible" title="Close (esc)">✕</button>
     </div>
     <nav id="bible-crumb" class="crumb bible-crumb" aria-label="Where you are"></nav>
@@ -309,6 +320,15 @@
         <span class="bp-hint muted">Click into the words to change them; Enter starts a new line. Small numbers are verse numbers.</span>
       </div>
       <div id="bible-edit-list" class="bible-edit-list"></div>
+    </div>
+    <div id="bible-files" class="bible-panel" role="dialog" aria-label="Bibles on this computer" hidden>
+      <div class="bp-head">
+        <h2>Bibles on this computer</h2>
+        <span class="bp-spacer"></span>
+        <button id="bible-files-close" class="bbtn" type="button">Back to the Bible</button>
+      </div>
+      <div id="bible-files-body" class="bf-body"></div>
+      <input id="bible-file" type="file" accept=".xml,.osis,.usfx,.usfm,.sfm,.ptx,.txt,.zip,.sqlite" aria-label="Bible file" hidden>
     </div>
     <div id="bible-look" class="bible-panel" role="dialog" aria-label="Bible look" hidden>
       <div class="bp-head">
@@ -483,7 +503,7 @@
 
 <div id="item-dialog" class="find" role="dialog" aria-labelledby="it-heading" hidden>
   <form id="it-form" class="find-box claude-box">
-    <div class="cd-head"><h2 id="it-heading">Name, notes and length</h2><button id="it-close" class="chip small" type="button">Close</button></div>
+    <div class="cd-head"><h2 id="it-heading">Name, notes and words</h2><button id="it-close" class="chip small" type="button">Close</button></div>
     <label class="cs-label">Name in the service <input id="it-name" autocomplete="off" maxlength="120" list="it-ideas"></label>
     <datalist id="it-ideas"></datalist>
     <div class="it-line">
@@ -492,6 +512,12 @@
     </div>
     <label id="it-show-label" class="lp-check"><input id="it-show" type="checkbox"> Show the name on the projector (otherwise just the background)</label>
     <label class="cs-label">Notes for the team <textarea id="it-notes" rows="4" placeholder="Who, cues, key changes… Only the team sees these."></textarea></label>
+    <fieldset class="it-points" aria-describedby="it-points-help">
+      <legend>Words for the MC or speaker</legend>
+      <p id="it-points-help" class="muted">Each point has a short topic and what to say. The MC screen shows one point at a time. Never on the projector.</p>
+      <ol id="it-points"></ol>
+      <button id="it-add-point" class="chip" type="button">+ Add a point</button>
+    </fieldset>
     <p id="it-status" class="muted" aria-live="polite"></p>
     <div class="cd-actions"><button id="it-save" class="nav next cd-primary" type="submit">Save</button></div>
   </form>
@@ -534,6 +560,18 @@
     <section class="st-section" aria-labelledby="st-h-screen">
       <h3 id="st-h-screen">Projector screen</h3>
       <div id="st-screens" class="st-screens" role="radiogroup" aria-labelledby="st-h-screen"></div>
+    </section>
+    <section class="st-section" aria-labelledby="st-h-power">
+      <h3 id="st-h-power">Turn the projector on and off from here</h3>
+      <p class="muted st-hint">For projectors on the church network that speak PJLink (most with a network socket). The address and PJLink password are in the projector's own menu.</p>
+      <div id="pj-list" class="pj-list"></div>
+      <form id="pj-form" class="pj-form">
+        <input id="pj-name" maxlength="40" autocomplete="off" placeholder="Name (Main hall)" aria-label="Projector name">
+        <input id="pj-host" maxlength="100" autocomplete="off" placeholder="Address (192.168.1.50)" aria-label="Projector address" required>
+        <input id="pj-password" type="password" maxlength="64" autocomplete="off" placeholder="PJLink password (if it has one)" aria-label="PJLink password">
+        <button id="pj-add" class="chip" type="submit">Add projector</button>
+      </form>
+      <p id="pj-say" class="muted" role="status"></p>
     </section>
     <section class="st-section" aria-labelledby="st-h-pins">
       <h3 id="st-h-pins">Who can control ALLive from other devices</h3>
@@ -604,7 +642,7 @@
 
 <div id="runsheet" class="find" role="dialog" aria-labelledby="rs-title" hidden>
   <div class="find-box editor-box">
-    <div class="cd-head"><h2 id="rs-title">Run sheet</h2><button id="rs-close" class="chip small" type="button">Close</button></div>
+    <div class="cd-head"><h2 id="rs-title">Run sheet</h2><a id="rs-print" class="chip small" href="print.html" target="_blank" rel="noopener" title="Print the order of service, with or without the words">Print…</a><button id="rs-close" class="chip small" type="button">Close</button></div>
     <p class="muted">Minutes for each item. The Timers panel then says if the service is running late or early.</p>
     <table class="rs-table"><thead><tr><th>Starts</th><th>Item</th><th>Minutes</th></tr></thead><tbody id="rs-rows"></tbody></table>
     <p id="rs-total" class="muted"></p>
@@ -627,6 +665,14 @@
   </div>
 </div>
 
+<div id="camera-pop" class="layout-pop band-pop" role="dialog" aria-label="Camera" hidden>
+  <span class="label muted">Live camera on the projector</span>
+  <p id="cam-say" class="band-help" role="status"></p>
+  <div id="cam-list" class="cam-list"></div>
+  <div class="band-actions"><button id="cam-look" class="chip small" type="button">Look for cameras again</button></div>
+  <p class="band-help">No sound comes with it. The next slide you show takes the projector back.</p>
+</div>
+
 <div id="band-pop" class="layout-pop band-pop" role="dialog" aria-label="Band" hidden>
   <span class="label muted">Band chord charts</span>
   <p class="band-help">Musicians open this on any phone, tablet or laptop on the church Wi-Fi. It shows this service's songs with chords and follows the screen.</p>
@@ -642,45 +688,71 @@
   <div class="tp-head"><span class="label muted">Projector theme</span><span id="theme-level" class="muted"></span></div>
   <div id="theme-grid" class="theme-grid" role="listbox" aria-label="Themes"></div>
   <p id="theme-note" class="lp-hint muted"></p>
-  <div class="tp-actions"><button id="theme-edit" class="chip small" type="button">Edit this theme…</button><button id="theme-copy" class="chip small" type="button">New theme from this…</button></div>
+  <div class="tp-actions"><button id="theme-new" class="chip small strong" type="button">New theme…</button><button id="theme-ask" class="chip small" type="button">Design with Claude…</button><button id="theme-edit" class="chip small" type="button">Edit this theme…</button><button id="theme-copy" class="chip small" type="button">Copy this theme…</button></div>
 </div>
 
 <div id="theme-editor" class="find" role="dialog" aria-labelledby="te-title" hidden>
-  <div class="find-box editor-box">
+  <div class="find-box te-box">
     <div class="cd-head"><h2 id="te-title">Theme</h2><button id="te-close" class="chip small" type="button">Close</button></div>
-    <label id="te-newname-row" class="cs-label" hidden>Name of the new theme <input id="te-newname" autocomplete="off"></label>
-    <div id="te-preview" class="te-preview" aria-hidden="true"><div id="te-sample">WAY MAKER, MIRACLE WORKER<br>PROMISE KEEPER, LIGHT IN THE DARKNESS</div></div>
-    <div class="te-grid">
-      <fieldset><legend>Words</legend>
-        <label>Font <input id="te-font" list="te-fonts" autocomplete="off"></label>
-        <datalist id="te-fonts"><option value="Arial"><option value="Helvetica Neue"><option value="Montserrat"><option value="Open Sans"><option value="Roboto"><option value="Lato"><option value="Georgia"><option value="Khmer OS"><option value="Kantumruy Pro"><option value="Noto Sans Khmer"></datalist>
-        <label>Size <input id="te-size" type="number" min="8" max="200"></label>
-        <label>Colour <input id="te-color" type="color"></label>
-        <label>Line spacing <input id="te-line" type="number" min="-50" max="100"></label>
-        <label class="te-check"><input id="te-bold" type="checkbox"> Bold</label>
-        <label class="te-check"><input id="te-italics" type="checkbox"> Italic</label>
-        <label>Across <select id="te-align"><option value="0">Left</option><option value="2">Centre</option><option value="1">Right</option><option value="3">Justify</option></select></label>
-        <label>Up and down <select id="te-valign"><option value="0">Top</option><option value="1">Middle</option><option value="2">Bottom</option></select></label>
-      </fieldset>
-      <fieldset><legend>Outline and shadow</legend>
-        <label class="te-check"><input id="te-outline" type="checkbox"> Outline</label>
-        <label>Outline colour <input id="te-outline-color" type="color"></label>
-        <label>Outline size <input id="te-outline-size" type="number" min="0" max="20"></label>
-        <label class="te-check"><input id="te-shadow" type="checkbox"> Shadow</label>
-        <label>Shadow colour <input id="te-shadow-color" type="color"></label>
-        <label>Shadow size <input id="te-shadow-size" type="number" min="0" max="30"></label>
-      </fieldset>
-      <fieldset><legend>Background</legend>
-        <label>Background <select id="te-bg"><option value="solid">One colour</option><option value="gradient">Gradient</option><option value="image">Picture</option><option value="transparent">Transparent</option></select></label>
-        <label>Colour <input id="te-bg-color" type="color"></label>
-        <label>Gradient from <input id="te-g1" type="color"></label>
-        <label>Gradient to <input id="te-g2" type="color"></label>
-        <label>Footer size <input id="te-footer-size" type="number" min="6" max="80"></label>
-        <label>Footer colour <input id="te-footer-color" type="color"></label>
-      </fieldset>
+    <div class="te-cols">
+      <div class="te-left">
+        <div id="te-preview" class="te-preview" aria-hidden="true">
+          <canvas id="te-motion" width="960" height="540" hidden></canvas>
+          <video id="te-video" muted loop playsinline autoplay hidden></video>
+          <img id="te-image" alt="" hidden>
+          <div id="te-area"><div id="te-sample"></div></div>
+          <div id="te-foot">Amazing Grace · John Newton</div>
+        </div>
+        <p id="te-hint" class="te-hint" aria-live="polite" hidden></p>
+        <section class="te-claude" aria-label="Design with Claude">
+          <label for="te-ask">Design with Claude</label>
+          <textarea id="te-ask" rows="2" maxlength="1500" placeholder="Describe the look, e.g. a calm night sky with a soft blue glow, for slow songs"></textarea>
+          <div class="te-ask-row"><button id="te-ask-new" class="chip small strong" type="button">Show me three designs</button><button id="te-ask-change" class="chip small" type="button">Change this design</button><button id="te-ask-undo" class="chip small" type="button" hidden>Undo</button><span id="te-ask-status" class="muted" aria-live="polite"></span></div>
+          <div id="te-designs" class="te-designs" role="group" aria-label="Claude’s designs" hidden></div>
+          <p id="te-why" class="muted" hidden></p>
+        </section>
+      </div>
+      <div class="te-right">
+        <label id="te-newname-row" class="cs-label" hidden>Name of the new theme <input id="te-newname" autocomplete="off" maxlength="80"></label>
+        <fieldset><legend>Background</legend>
+          <label>Kind <select id="te-bg"><option value="motion">Moving background</option><option value="video">Video</option><option value="image">Picture</option><option value="solid">One colour</option><option value="gradient">Gradient</option><option value="transparent">Transparent</option></select></label>
+          <label data-bg="motion">Style <select id="te-style"></select></label>
+          <label data-bg="motion">Top colour <input id="te-m1" type="color"></label>
+          <label data-bg="motion">Bottom colour <input id="te-m2" type="color"></label>
+          <label data-bg="motion">Light colour <input id="te-m3" type="color"></label>
+          <label data-bg="motion">Movement <select id="te-pace"><option value="24">Very slow</option><option value="16">Slow</option><option value="10">Livelier</option></select></label>
+          <label data-bg="video">From Media <select id="te-library"></select></label>
+          <div data-bg="video image" class="te-file"><button id="te-choose" class="chip small" type="button">Choose a file…</button><span id="te-file-name" class="muted"></span><input id="te-file" type="file" hidden></div>
+          <label data-bg="motion video image">Darken <input id="te-dim" type="range" min="0" max="80" step="5"></label>
+          <label data-bg="solid">Colour <input id="te-bg-color" type="color"></label>
+          <label data-bg="gradient">From <input id="te-g1" type="color"></label>
+          <label data-bg="gradient">To <input id="te-g2" type="color"></label>
+          <label data-bg="gradient">Direction <select id="te-gdir"><option value="vertical">Top to bottom</option><option value="horizontal">Left to right</option><option value="leftTop">Corner to corner ↘</option><option value="leftBottom">Corner to corner ↗</option><option value="circular">From the middle</option></select></label>
+        </fieldset>
+        <fieldset><legend>Words</legend>
+          <label>English font <input id="te-font" list="te-fonts" autocomplete="off"></label>
+          <datalist id="te-fonts"></datalist>
+          <label>Khmer font <select id="te-khmer"></select></label>
+          <label>Size <input id="te-size" type="number" min="8" max="200"></label>
+          <label>Colour <input id="te-color" type="color"></label>
+          <label>Line spacing <input id="te-line" type="number" min="-50" max="100"></label>
+          <label>Letter spacing <input id="te-letter" type="number" min="-10" max="40"></label>
+          <div class="te-checks"><label class="te-check"><input id="te-bold" type="checkbox"> Bold</label><label class="te-check"><input id="te-italics" type="checkbox"> Italic</label><label class="te-check"><input id="te-fade" type="checkbox"> Fade between slides</label></div>
+        </fieldset>
+        <fieldset><legend>Where the words go</legend>
+          <label>Part of the screen <select id="te-place"></select></label>
+          <div id="te-place-own" class="te-place" hidden><label>From left % <input id="te-ax" type="number" min="0" max="80"></label><label>From top % <input id="te-ay" type="number" min="0" max="80"></label><label>Width % <input id="te-aw" type="number" min="20" max="100"></label><label>Height % <input id="te-ah" type="number" min="10" max="100"></label></div>
+          <label>Across <select id="te-align"><option value="0">Left</option><option value="2">Centre</option><option value="1">Right</option><option value="3">Justify</option></select></label>
+          <label>Up and down <select id="te-valign"><option value="0">Top</option><option value="1">Middle</option><option value="2">Bottom</option></select></label>
+        </fieldset>
+        <fieldset><legend>Outline, shadow and song credits</legend>
+          <div class="te-trio"><label class="te-check"><input id="te-outline" type="checkbox"> Outline</label><input id="te-outline-color" type="color" aria-label="Outline colour"><input id="te-outline-size" type="number" min="0" max="20" aria-label="Outline size"></div>
+          <div class="te-trio"><label class="te-check"><input id="te-shadow" type="checkbox"> Shadow</label><input id="te-shadow-color" type="color" aria-label="Shadow colour"><input id="te-shadow-size" type="number" min="0" max="30" aria-label="Shadow size"></div>
+          <div class="te-trio"><span>Song credits</span><input id="te-footer-color" type="color" aria-label="Song credits colour"><input id="te-footer-size" type="number" min="6" max="80" aria-label="Song credits size"></div>
+        </fieldset>
+      </div>
     </div>
-    <p id="te-status" class="muted" aria-live="polite"></p>
-    <div class="cd-actions"><button id="te-save" class="nav next cd-primary" type="button">Save theme</button></div>
+    <div class="cd-actions te-actions"><button id="te-delete" class="chip small" type="button" hidden>Delete this theme</button><p id="te-status" class="muted" aria-live="polite"></p><button id="te-save" class="nav next cd-primary" type="button">Save theme</button></div>
   </div>
 </div>
 
@@ -715,6 +787,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
+<script src="speaker-points.js"></script>
 <script src="flow.js"></script>
 <script src="claude.js"></script>
 <script src="ready.js"></script>
@@ -722,13 +795,19 @@
 <script src="safety.js"></script>
 <script src="control.js"></script>
 <script src="song-editor.js"></script>
+<script src="song-files.js"></script>
 <script src="settings.js"></script>
 <script src="sync.js"></script>
 <script src="a11y.js"></script>
 <script src="i18n.js"></script>
 <script src="capability.js"></script>
 <script src="themes.js"></script>
+<script src="motion.js"></script>
+<script src="theme-designer.js"></script>
 <script src="bible-fit.js"></script>
 <script src="bible.js"></script>
+<script src="bible-add.js"></script>
+<script src="power.js"></script>
+<script src="camera.js"></script>
 </body>
 </html>

@@ -90,7 +90,8 @@ def test_tools_menu(installed_plugin, qapp):
     texts = [a.text() for a in installed_plugin.menu.actions() if a.text()]
     assert texts == ['Prepare this Sunday', 'Open Abundant Life Live', 'Open Abundant Life Live when OpenLP starts',
                      'Open Abundant Life Live in a browser', 'Show the projector in Chrome',
-                     'Open confidence monitor', 'Claude API key...', 'Add song from text...', 'Check song library',
+                     'Open confidence monitor', 'Open MC screen', 'Claude API key...', 'Add song from text...',
+                     'Check song library',
                      'Choose Sunday folder...', 'Set loop timing...', 'Keep OpenLP in the background during loops',
                      'Prepare and save automatically when a template opens',
                      'Presenter remote: arrow keys change slides', 'Keep videos on screen when using other apps',
@@ -402,3 +403,73 @@ def test_black_between_videos(registry, qapp):
     video_backdrop.set_enabled(False)
     assert not video_backdrop.is_shown()
     video_backdrop.set_enabled(True)
+
+
+def test_songs_in_and_double_ones_tidied(registry, tmp_path, monkeypatch):
+    """Songs read from files go into OpenLP's own library; one of two is kept, with what the other had."""
+    from openlp.core.db.manager import DBManager
+    from openlp.plugins.songs.lib.db import init_schema
+    sys.path.insert(0, str(REPO))
+    from sunday_prep.lib import live_api, song_add, song_edit
+    manager = DBManager('songs', init_schema, db_file_path=tmp_path / 'songs.sqlite')
+    songs = _fake_plugin('songs', media_item=MagicMock())
+    songs.manager = manager
+    registry.register('songs_manager', manager)
+    registry.register('plugin_manager', _plugin_manager(songs=songs))
+    registry.register('theme_manager', SimpleNamespace(get_theme_names=lambda: []))
+    registry.register('service_manager', SimpleNamespace(service_items=[]))
+    monkeypatch.setattr(song_edit, '_store_path', lambda: tmp_path / 'kept' / 'song_versions.json')
+
+    def on_main(work):
+        return work()
+    text = 'Grace\n\nVerse 1\nAmazing grace how sweet the sound\n\nChorus 1\nMy chains are gone\n\n'
+    found = song_add.read([('a.txt', text.encode()), ('b.txt', (
+        text + 'CCLI Song # 4768151\nJohn Newton\n© 2006 x\n').encode())], on_main)
+    assert [s['twice'] for s in found['songs']] == [False, True] and not any(s['known'] for s in found['songs'])
+    first = song_add.add(found['token'], [0], 'Hymns', False, False, on_main)
+    again = song_add.add(found['token'], [0], 'Hymns', False, False, on_main)  # the answer got lost: asked twice
+    assert first == again and len(song_add.library(on_main)) == 1
+    song_add.add(found['token'], [1], 'Old', False, True, on_main)
+    with pytest.raises(ValueError):
+        song_add.add(found['token'], [1], '', False, True, on_main)
+
+    known = song_add.read([('a.txt', text.encode())], on_main)['songs'][0]['known']
+    assert known['kind'] == 'same'
+    group, = song_add.duplicates(on_main)['groups']
+    better, worse = group['songs']
+    assert group['kind'] == 'same' and better['ccli'] == '4768151'  # the fuller one is suggested
+    for song_id, comments in ((worse['id'], 'From the old computer'), (better['id'], 'Tempo: 72 bpm, 3/4')):
+        song_edit.save_song(dict(song_edit.song_content(song_edit._song(song_id)), id=song_id, comments=comments))
+    song_add.keep_one(worse['id'], [better['id']])
+    left, = song_add.library(on_main)
+    # the click's tempo comes along, though the kept song has notes of its own
+    assert left['comments'] == 'From the old computer\nTempo: 72 bpm, 3/4'
+    assert left['id'] == worse['id'] and left['ccli'] == '4768151' and left['authors'] == ['John Newton']
+    assert left['folders'] == ['Hymns', 'Old'] and left['copyright'] == '2006 x'
+    assert [d['title'] for d in song_edit.deleted_songs()] == ['Grace']
+    assert song_add.send_out('text', 'Hymns', '', on_main)[0] == 'Hymns.zip'
+    assert live_api.song_folders() == ['Hymns', 'Old']
+
+
+def test_powerpoint_slide_notes(registry):
+    from openlp.core.lib import serviceitem
+    from sunday_prep.lib import speaker
+    item = serviceitem.ServiceItem(None)
+    item.slides = [{'title': '1', 'notes': 'Tell the story\r\nSlowly '}, {'title': '2', 'notes': None}]
+    assert speaker._slide_notes(SimpleNamespace(selected_row=0), item) == ''  # a presentation without any notes
+    item.add_capability(serviceitem.ItemCapabilities.HasNotes)
+    assert speaker._slide_notes(SimpleNamespace(selected_row=0), item) == 'Tell the story\nSlowly'
+    assert speaker._slide_notes(SimpleNamespace(selected_row=1), item) == ''
+    assert speaker._slide_notes(SimpleNamespace(selected_row=9), item) == ''
+
+
+def test_theme_video_plays_on_every_openlp(registry):
+    """OpenLP 3.1.5's service items have no requires_video(): the video behind the words must start there too."""
+    from openlp.core.lib.serviceitem import ItemCapabilities
+    from sunday_prep.lib import projector
+    live = SimpleNamespace(is_live=True, current_hide_mode=None, media_info=SimpleNamespace(is_theme_background=True))
+    for has, plays in ((ItemCapabilities.HasBackgroundVideo, True), (ItemCapabilities.HasBackgroundAudio, False)):
+        media = SimpleNamespace(will_autoplay_media=False)
+        item = SimpleNamespace(is_capable=lambda capability, has=has: capability == has)
+        projector._after_decide_autoplay(media, None, item, live)
+        assert media.will_autoplay_media is plays
