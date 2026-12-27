@@ -32,6 +32,7 @@ from openlp.core.version import get_version  # noqa: E402
 # E2E_ONLY=edit: only the editing checks (service flow, songs, Bible passages; e2e_edit_browser.js).
 # E2E_ONLY=early: the Live screen, projector and Claude; E2E_ONLY=late: the Bible window and everything after it.
 #   early, late and edit together are all the checks, and can run at the same time on ports of their own.
+# E2E_ONLY=band: only the Band page's click (e2e_band_click.js).
 # E2E_ONLY=serve: no checks; the test service stays open for trying things by hand.
 PORT = int(os.environ.get('E2E_PORT', 14316))
 WS_PORT, CLAUDE_PORT = PORT + 1, PORT + 83
@@ -243,6 +244,8 @@ def prepare(sm, plugin, live_api):
         projector.set_enabled(True)  # Chrome may draw the projector (nothing polls until phase 2)
         if ONLY == 'late':
             bible_phase()
+        elif ONLY == 'band':
+            start_browser('e2e_band_click.js', 'edit.json', page='band.html', then=edit_done)
         elif ONLY in ('edit', 'serve'):
             edit_phase()
         else:
