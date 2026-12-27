@@ -20,7 +20,7 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import bible_look, song_edit
+from . import bible_look, song_edit, speaker
 
 log = logging.getLogger(__name__)
 
@@ -539,13 +539,13 @@ def fill_cue(item):
     _redraw(item)
 
 
-def add_cue(title, where='next', show=False, minutes=None, notes=''):
+def add_cue(title, where='next', show=False, minutes=None, notes='', words=''):
     api = _api()
     title = ' '.join(str(title or '').split())[:120]
     if not title:
         raise ValueError('type what this part is, e.g. Prayer')
     item = make_cue(title, show)
-    item.notes = api.notes_with_user(item.notes, notes)
+    item.notes = speaker.with_words(api.notes_with_user(item.notes, notes), words)
     if minutes:
         item.notes = api.notes_with_mark(item.notes, 'minutes', f'{_minutes(minutes)} min')
     manager = _manager()
@@ -573,7 +573,8 @@ def _one(item_id):
 
 
 def change(item_id, fields):
-    """Rename an item in the flow (title), its notes, planned minutes, or its own theme. Only what is given changes."""
+    """Rename an item in the flow (title), its notes, the words for the MC or speaker, planned minutes, or its own
+    theme. Only what is given changes."""
     api = _api()
     index, item = _one(item_id)
     name = shown_title(item)
@@ -595,6 +596,8 @@ def change(item_id, fields):
             redraw = True
         if 'notes' in fields:
             item.notes = api.notes_with_user(item.notes, fields.get('notes'))
+        if 'speaker' in fields:
+            item.notes = speaker.with_words(item.notes, fields.get('speaker'))
         if 'minutes' in fields:
             minutes = _minutes(fields.get('minutes') or 0)
             item.notes = api.notes_with_mark(item.notes, 'minutes', f'{minutes} min' if minutes else '')
@@ -789,7 +792,8 @@ def run(data):
     elif action == 'change':
         result = change(str(data.get('id')), data.get('fields') or {})
     elif action == 'cue':
-        result = add_cue(data.get('title'), where, bool(data.get('show')), data.get('minutes'), data.get('notes'))
+        result = add_cue(data.get('title'), where, bool(data.get('show')), data.get('minutes'), data.get('notes'),
+                         data.get('speaker'))
     elif action == 'copy-from':
         result = copy_from(str(data.get('file')), data.get('indexes') or [], where, data.get('sections', True))
     elif action == 'undo':

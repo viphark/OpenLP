@@ -1,7 +1,7 @@
 // Abundant Life Live, the desktop app.
 //
 // Stage 1: the Live control screen in a window of its own (no browser), talking to OpenLP on this computer.
-// Stage 2: the app also draws the projector and the stage (confidence) screen, full screen on the displays the
+// Stage 2: the app also draws the projector, the stage (confidence) screen and the MC screen, full screen on the displays the
 //          operator picks. OpenLP keeps the service and decides what is live; while the app's projector window is
 //          running, OpenLP hides its own projector, and takes it back by itself if the app closes or stops.
 'use strict';
@@ -16,7 +16,9 @@ const updater = require('./updater');
 const TITLE = 'Abundant Life Live';
 const ICON = path.join(__dirname, 'icon.png');
 const PRELOAD = path.join(__dirname, 'preload.js');
-const PAGE = { live: '', projector: 'projector.html?claim=1', confidence: 'confidence.html' };
+const PAGE = { live: '', projector: 'projector.html?claim=1', confidence: 'confidence.html', mc: 'mc.html' };
+const OUTPUTS = ['projector', 'confidence', 'mc'];
+const OUTPUT_NAME = { projector: 'Projector', confidence: 'Stage screen', mc: 'MC screen' };
 const CHECK_MS = 2000;
 const HELLO_MS = 4000;
 
@@ -26,7 +28,7 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 if (process.env.AL_USER_DATA) app.setPath('userData', process.env.AL_USER_DATA);  // tests
 
-const windows = { live: null, projector: null, confidence: null };
+const windows = { live: null, projector: null, confidence: null, mc: null };
 let connected = false;
 let checkTimer = null;
 let startedOpenLP = false;
@@ -96,7 +98,7 @@ function toggleHideOpenLP(item) {
 function onConnected() {
   hello();
   if (windows.live) windows.live.loadURL(pageUrl('live'));
-  for (const which of ['projector', 'confidence']) {
+  for (const which of OUTPUTS) {
     if (windows[which]) windows[which].loadURL(pageUrl(which));
   }
   buildMenu();
@@ -178,7 +180,7 @@ function displayFor(which) {
   return screen.getAllDisplays().find((d) => String(d.id) === String(id)) || null;
 }
 
-// The projector and the stage screen: no frame, full screen on their display, black behind, no cursor.
+// The projector, the stage screen and the MC screen: no frame, full screen on their display, black behind, no cursor.
 function openOutput(which) {
   const display = displayFor(which);
   const old = windows[which];
@@ -188,7 +190,7 @@ function openOutput(which) {
     return old;
   }
   const win = new BrowserWindow({
-    ...display.bounds, frame: false, show: false, backgroundColor: '#000000', title: which === 'projector' ? 'Projector' : 'Stage screen',
+    ...display.bounds, frame: false, show: false, backgroundColor: '#000000', title: OUTPUT_NAME[which],
     icon: ICON, skipTaskbar: true, fullscreenable: true, hasShadow: false, resizable: false, movable: false,
     enableLargerThanScreen: true, autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
@@ -212,11 +214,11 @@ function openOutput(which) {
 }
 
 function chooseDisplay(which, id) {
-  if (id != null && which === 'projector' && String(id) === String(settings.get('confidenceDisplay'))) settings.set('confidenceDisplay', null);
-  if (id != null && which === 'confidence' && String(id) === String(settings.get('projectorDisplay'))) settings.set('projectorDisplay', null);
+  for (const other of OUTPUTS) {  // one window per display
+    if (id != null && other !== which && String(id) === String(settings.get(other + 'Display'))) settings.set(other + 'Display', null);
+  }
   settings.set(which + 'Display', id);
-  openOutput('projector');
-  openOutput('confidence');
+  OUTPUTS.forEach(openOutput);
   buildMenu();
 }
 
@@ -228,8 +230,7 @@ function displayName(d, i) {
 
 function screensChanged() {
   // a projector unplugged: its window closes; plugged back in: it comes back on its own
-  openOutput('projector');
-  openOutput('confidence');
+  OUTPUTS.forEach(openOutput);
   buildMenu();
 }
 
@@ -257,11 +258,11 @@ function zoom(step) {
   if (windows.live) windows.live.webContents.setZoomFactor(z);
 }
 
-function outputMenu(which, label) {
+function outputMenu(which) {
   const displays = screen.getAllDisplays();
   const current = settings.get(which + 'Display');
   return {
-    label,
+    label: OUTPUT_NAME[which],
     submenu: [
       { label: 'Off', type: 'radio', checked: current == null || !displayFor(which), click: () => chooseDisplay(which, null) },
       { type: 'separator' },
@@ -271,7 +272,7 @@ function outputMenu(which, label) {
           if (d.id === screen.getPrimaryDisplay().id && displays.length > 1) {
             const answer = dialog.showMessageBoxSync(windows.live || undefined, {
               type: 'question', buttons: ['Cancel', 'Use this screen'], defaultId: 0, cancelId: 0,
-              message: `Show the ${which === 'projector' ? 'projector' : 'stage screen'} on this screen?`,
+              message: `Show the ${which === 'mc' ? 'MC screen' : OUTPUT_NAME[which].toLowerCase()} on this screen?`,
               detail: 'It will cover the Live screen. Turn it off again from the Screens menu (or press ' +
                 (process.platform === 'darwin' ? '⌘' : 'Ctrl+') + 'Shift+P).',
             });
@@ -318,10 +319,9 @@ function buildMenu() {
     {
       label: mac ? 'Screens' : '&Screens',
       submenu: [
-        outputMenu('projector', 'Projector'),
-        outputMenu('confidence', 'Stage screen'),
+        ...OUTPUTS.map(outputMenu),
         { type: 'separator' },
-        { label: 'Turn projector and stage screen off', accelerator: 'CmdOrCtrl+Shift+P', click: () => { chooseDisplay('projector', null); chooseDisplay('confidence', null); } },
+        { label: 'Turn projector, stage and MC screens off', accelerator: 'CmdOrCtrl+Shift+P', click: () => OUTPUTS.forEach((which) => chooseDisplay(which, null)) },
       ],
     },
     { role: 'windowMenu' },
@@ -464,8 +464,7 @@ if (!app.requestSingleInstanceLock()) {
     // sends 'activate' while the app is still starting, when no window can be made yet, and the line above opens it.
     app.on('activate', openLive);
     app.on('second-instance', openLive);
-    openOutput('projector');
-    openOutput('confidence');
+    OUTPUTS.forEach(openOutput);
     buildMenu();
     check();
     updater.onChange(() => buildMenu());

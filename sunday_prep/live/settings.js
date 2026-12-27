@@ -16,6 +16,7 @@
     ['keep_video', 'Keep videos on the projector', 'Videos don’t flash the desktop when they start or end'],
     ['black_between', 'Black between videos', 'The projector shows black, not the theme, between videos'],
     ['chrome_projector', 'Chrome draws the projector', 'Sharper fonts and transitions on the projector (Mac with Google Chrome)'],
+    ['stage_notes', 'Speaker notes on the stage screen', 'Notes typed for an item, or kept in a PowerPoint slide, show beside the slide (not during songs)'],
     ['live_at_start', 'Open the Live screen when OpenLP starts', ''],
   ];
   // this computer only (layout.js and app.css read these)
