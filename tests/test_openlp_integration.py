@@ -402,3 +402,45 @@ def test_black_between_videos(registry, qapp):
     video_backdrop.set_enabled(False)
     assert not video_backdrop.is_shown()
     video_backdrop.set_enabled(True)
+
+
+def test_songs_in_and_double_ones_tidied(registry, tmp_path, monkeypatch):
+    """Songs read from files go into OpenLP's own library; one of two is kept, with what the other had."""
+    from openlp.core.db.manager import DBManager
+    from openlp.plugins.songs.lib.db import init_schema
+    sys.path.insert(0, str(REPO))
+    from sunday_prep.lib import live_api, song_add, song_edit
+    manager = DBManager('songs', init_schema, db_file_path=tmp_path / 'songs.sqlite')
+    songs = _fake_plugin('songs', media_item=MagicMock())
+    songs.manager = manager
+    registry.register('songs_manager', manager)
+    registry.register('plugin_manager', _plugin_manager(songs=songs))
+    registry.register('theme_manager', SimpleNamespace(get_theme_names=lambda: []))
+    registry.register('service_manager', SimpleNamespace(service_items=[]))
+    monkeypatch.setattr(song_edit, '_store_path', lambda: tmp_path / 'kept' / 'song_versions.json')
+
+    def on_main(work):
+        return work()
+    text = 'Grace\n\nVerse 1\nAmazing grace how sweet the sound\n\nChorus 1\nMy chains are gone\n\n'
+    found = song_add.read([('a.txt', text.encode()), ('b.txt', (
+        text + 'CCLI Song # 4768151\nJohn Newton\n© 2006 x\n').encode())], on_main)
+    assert [s['twice'] for s in found['songs']] == [False, True] and not any(s['known'] for s in found['songs'])
+    first = song_add.add(found['token'], [0], 'Hymns', False, False, on_main)
+    again = song_add.add(found['token'], [0], 'Hymns', False, False, on_main)  # the answer got lost: asked twice
+    assert first == again and len(song_add.library(on_main)) == 1
+    song_add.add(found['token'], [1], 'Old', False, True, on_main)
+    with pytest.raises(ValueError):
+        song_add.add(found['token'], [1], '', False, True, on_main)
+
+    known = song_add.read([('a.txt', text.encode())], on_main)['songs'][0]['known']
+    assert known['kind'] == 'same'
+    group, = song_add.duplicates(on_main)['groups']
+    better, worse = group['songs']
+    assert group['kind'] == 'same' and better['ccli'] == '4768151'  # the fuller one is suggested
+    song_add.keep_one(worse['id'], [better['id']])
+    left, = song_add.library(on_main)
+    assert left['id'] == worse['id'] and left['ccli'] == '4768151' and left['authors'] == ['John Newton']
+    assert left['folders'] == ['Hymns', 'Old'] and left['copyright'] == '2006 x'
+    assert [d['title'] for d in song_edit.deleted_songs()] == ['Grace']
+    assert song_add.send_out('text', 'Hymns', '', on_main)[0] == 'Hymns.zip'
+    assert live_api.song_folders() == ['Hymns', 'Old']

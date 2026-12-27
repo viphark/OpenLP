@@ -36,6 +36,7 @@ from openlp.core.version import get_version  # noqa: E402
 # E2E_ONLY=band: only the Band page's click (e2e_band_click.js).
 # E2E_ONLY=bibles: adding a Bible and taking one out (e2e_bible_add_browser.js); 'late' has these too.
 # E2E_ONLY=extras: printing, projector power and the live camera (e2e_extras_browser.js); 'edit' has these too.
+# E2E_ONLY=songfiles: songs from and to other programs, and double songs; 'edit' has these too.
 # E2E_ONLY=serve: no checks; the test service stays open for trying things by hand.
 PORT = int(os.environ.get('E2E_PORT', 14316))
 WS_PORT, CLAUDE_PORT = PORT + 1, PORT + 83
@@ -278,6 +279,8 @@ def prepare(sm, plugin, live_api):
         elif ONLY == 'extras':
             install_test_bibles()
             extras_phase()
+        elif ONLY == 'songfiles':
+            song_files_phase()
         elif ONLY in ('edit', 'serve'):
             edit_phase()
         else:
@@ -541,6 +544,22 @@ def extras_done():
     result['extras'] = seen
     result['extras_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
     bad = browser['process'].returncode or result['extras_failed'] or seen.get('error') or seen.get('page_errors')
+    if bad or seen.get('missing') or ONLY == 'extras':
+        finish(2 if bad or seen.get('missing') else 0)
+        return
+    song_files_phase()
+
+
+def song_files_phase():
+    start_browser('e2e_song_files_browser.js', 'song-files.json', then=song_files_done)
+
+
+def song_files_done():
+    out = browser['out']
+    seen = json.loads(out.read_text()) if out.exists() else {'missing': True}
+    result['song_files'] = seen
+    result['song_files_failed'] = [k for k, v in seen.get('checks', {}).items() if v is not True]
+    bad = browser['process'].returncode or result['song_files_failed'] or seen.get('error') or seen.get('page_errors')
     finish(2 if bad or seen.get('missing') else 0)
 
 

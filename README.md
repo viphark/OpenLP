@@ -32,6 +32,9 @@ An OpenLP plugin that fills the weekly service from a shared folder in one click
 - **Print the order of service** with times, notes and, if wanted, the words.
 - **Projector power:** turn networked (PJLink) projectors on and off, and see lamp hours and faults.
 - **Live camera on the projector** (in the desktop app): a USB camera or HDMI capture box; the next slide replaces it.
+- **Songs from and to other programs:** import from SongSelect, ProPresenter 4 to 7, EasyWorship, OpenSong, OpenLyrics,
+  ChordPro or another OpenLP, seeing what is found (and what the library already has) before it's added; export as
+  OpenLyrics or plain text; and find songs that are in the library twice by their words, in English and Khmer.
 - **Keep computers the same:** songs, custom slides, themes, Bible looks and services stay the same on every computer
   through a folder in the church's own iCloud Drive, Dropbox or OneDrive. No server; both versions are kept when two
   people change the same thing.
@@ -62,6 +65,9 @@ usual Sunday-morning problems: a missing sermon, last week's PDF, or a PowerPoin
 | `sunday_prep/lib/pjlink.py` | Turning networked projectors on and off (no OpenLP code) |
 | `sunday_prep/lib/camera.py` | Which live camera is on the projector; the app's projector window opens it |
 | `sunday_prep/lib/bible_add.py` | Adding and removing Bibles from the Live screen |
+| `sunday_prep/lib/song_files.py` | Reads and writes other programs' song files (no OpenLP code) |
+| `sunday_prep/lib/song_duplicates.py` | Finds double songs by their words (no OpenLP code) |
+| `sunday_prep/lib/song_add.py` | Importing, exporting and tidying up songs from the Live screen |
 | `sunday_prep/lib/claude.py` | The Ask Claude features (Claude API over HTTPS) |
 | `sunday_prep/live/` | The Live screen itself (HTML, CSS, JavaScript), copied into OpenLP's `stages` folder |
 | `sunday_prep/lib/lyrics.py` | Turns pasted lyrics into verses, chorus, bridge and a verse order (no OpenLP code) |
