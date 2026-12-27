@@ -218,9 +218,10 @@ def different(ids, on_main):
 def keep_one(keep, remove):
     """
     Keep one song and take the others out (main thread). The one kept also gets their folders, and their writers, CCLI
-    number, copyright, order and notes where it has none. The others stay with the deleted songs, to bring back.
+    number, copyright, order, notes and click tempo where it has none. The others stay with the deleted songs, to
+    bring back.
     """
-    from . import song_edit
+    from . import band, song_edit
     keep = int(keep)
     remove = [int(i) for i in dict.fromkeys(remove) if int(i) != keep]
     if not remove:
@@ -239,6 +240,9 @@ def keep_one(keep, remove):
             content['authors'] = other['authors']
         for field in ('ccli', 'copyright', 'comments', 'alternate'):
             content[field] = content[field] or other[field]
+        tempo = band.song_tempo(other['comments'])  # a line the kept song may lack though it has notes
+        if tempo and not band.song_tempo(content['comments']):
+            content['comments'] = band.comments_with_tempo(content['comments'], **tempo)
         if not content['order'] and set(other['order'].split()) <= {s['tag'] for s in content['sections']}:
             content['order'] = other['order']
     if content != before:

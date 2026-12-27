@@ -33,7 +33,9 @@ def file_name(title):
     name = name[:80].strip('. ')
     if not key(name):
         raise ValueError('that song has no title to name')
-    return f'{name}.wav' if key(name) == key(title) and not RESERVED.match(name) else f'{name} {uuid.uuid5(uuid.NAMESPACE_OID, key(title)).hex[:8]}.wav'
+    if key(name) == key(title) and not RESERVED.match(name):
+        return f'{name}.wav'
+    return f'{name} {uuid.uuid5(uuid.NAMESPACE_OID, key(title)).hex[:8]}.wav'
 
 
 def stored(where=None):

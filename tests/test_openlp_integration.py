@@ -438,8 +438,12 @@ def test_songs_in_and_double_ones_tidied(registry, tmp_path, monkeypatch):
     group, = song_add.duplicates(on_main)['groups']
     better, worse = group['songs']
     assert group['kind'] == 'same' and better['ccli'] == '4768151'  # the fuller one is suggested
+    for song_id, comments in ((worse['id'], 'From the old computer'), (better['id'], 'Tempo: 72 bpm, 3/4')):
+        song_edit.save_song(dict(song_edit.song_content(song_edit._song(song_id)), id=song_id, comments=comments))
     song_add.keep_one(worse['id'], [better['id']])
     left, = song_add.library(on_main)
+    # the click's tempo comes along, though the kept song has notes of its own
+    assert left['comments'] == 'From the old computer\nTempo: 72 bpm, 3/4'
     assert left['id'] == worse['id'] and left['ccli'] == '4768151' and left['authors'] == ['John Newton']
     assert left['folders'] == ['Hymns', 'Old'] and left['copyright'] == '2006 x'
     assert [d['title'] for d in song_edit.deleted_songs()] == ['Grace']
