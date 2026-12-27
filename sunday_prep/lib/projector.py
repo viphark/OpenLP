@@ -272,7 +272,10 @@ def _after_decide_autoplay(media, result, service_item=None, controller=None, *a
     is off by default and about videos of their own; without this the background would stand still.
     """
     from openlp.core.ui import HideMode
-    if _controller_is_live(controller) and controller.media_info.is_theme_background and service_item.requires_video():
+    # (not service_item.requires_video(): OpenLP 3.1.5 doesn't have it)
+    has_video = service_item.is_capable(_capability('HasBackgroundVideo')) or \
+        service_item.is_capable(_capability('HasBackgroundStream'))
+    if _controller_is_live(controller) and controller.media_info.is_theme_background and has_video:
         media.will_autoplay_media_hidden = controller.current_hide_mode in (HideMode.Blank, HideMode.Screen)
         media.will_autoplay_media = True
 

@@ -461,3 +461,15 @@ def test_powerpoint_slide_notes(registry):
     assert speaker._slide_notes(SimpleNamespace(selected_row=0), item) == 'Tell the story\nSlowly'
     assert speaker._slide_notes(SimpleNamespace(selected_row=1), item) == ''
     assert speaker._slide_notes(SimpleNamespace(selected_row=9), item) == ''
+
+
+def test_theme_video_plays_on_every_openlp(registry):
+    """OpenLP 3.1.5's service items have no requires_video(): the video behind the words must start there too."""
+    from openlp.core.lib.serviceitem import ItemCapabilities
+    from sunday_prep.lib import projector
+    live = SimpleNamespace(is_live=True, current_hide_mode=None, media_info=SimpleNamespace(is_theme_background=True))
+    for has, plays in ((ItemCapabilities.HasBackgroundVideo, True), (ItemCapabilities.HasBackgroundAudio, False)):
+        media = SimpleNamespace(will_autoplay_media=False)
+        item = SimpleNamespace(is_capable=lambda capability, has=has: capability == has)
+        projector._after_decide_autoplay(media, None, item, live)
+        assert media.will_autoplay_media is plays
