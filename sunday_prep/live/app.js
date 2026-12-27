@@ -1318,7 +1318,7 @@
       crumb([{ text: 'Bible' }, { text: text || (state.status.bible_version || 'type a reference, e.g. John 3:16-18') }]);
       rows = text && hasPlugin('bibles') ? await findBible(text) : [];
       $('lib-count').textContent = '';
-      if (!text && hasPlugin('bibles') && state.status.bibles && window.AbundantBible) {
+      if (!text && hasPlugin('bibles') && state.status.bibles !== null && window.AbundantBible) {
         if (seq !== state.library.seq) return;
         state.library.rows = [];
         list.replaceChildren(window.AbundantBible.libraryPanel());
@@ -1347,7 +1347,7 @@
       let message = 'Nothing found';
       if (tab === 'bibles') {
         if (state.status.bibles === null || !hasPlugin('bibles')) message = 'The Bibles plugin is switched off. In OpenLP: Settings → Manage Plugins → Bibles → Active.';
-        else if (state.status.bibles === 0) message = 'No Bible is installed in OpenLP yet. In OpenLP: File → Import → Bible… (choose Web Download for a free translation), then come back.';
+        else if (state.status.bibles === 0) message = 'There is no Bible on this computer yet. Open the Bible (⌘B or Ctrl+B) and choose “Add a Bible…”.';
         else if (!text) message = 'Type a Bible reference above, e.g. Psalm 103:1-5';
         else message = 'Couldn’t find “' + text + '”. Check the book name and numbers, e.g. John 3:16-18. To look for words, open the Bible window.';
       } else if (tab === 'custom' && !hasPlugin('custom')) message = 'The Custom Slides plugin is switched off in OpenLP.';
@@ -1946,7 +1946,7 @@
       $('lib-search').placeholder = tab.dataset.tab === 'bibles' ? 'e.g. John 3:16' : 'Search';
       loadLibrary();
       // the Bible tab opens the Bible window (books, chapters, verses); the tab keeps recent passages
-      if (tab.dataset.tab === 'bibles' && window.AbundantBible && hasPlugin('bibles') && state.status.bibles) window.AbundantBible.open();
+      if (tab.dataset.tab === 'bibles' && window.AbundantBible && hasPlugin('bibles') && state.status.bibles !== null) window.AbundantBible.open();
     }));
     $('lib-search').addEventListener('input', () => { clearTimeout(loadLibrary.timer); loadLibrary.timer = setTimeout(loadLibrary, 250); });
     $('timer-reset').addEventListener('click', () => { store.remove(timerKey()); tick(); });

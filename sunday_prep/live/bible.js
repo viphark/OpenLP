@@ -172,8 +172,9 @@
     $('bible-crumb').replaceChildren();
     if (!bible.versions.length) {
       body.append(el('div', { class: 'bb-empty' },
-        el('b', { text: 'No Bible is installed in OpenLP yet.' }),
-        el('p', { text: 'In OpenLP choose File → Import → Bible… Free versions such as the KJV or WEB can be downloaded there (choose Web Download or a Crosswire/OSIS file). ESV, NIV, NLT and The Message need a licensed file from their publisher; import it the same way. Then reopen this window.' })));
+        el('b', { text: 'There is no Bible on this computer yet.' }),
+        el('p', { text: 'Get a free one (King James, World English and others), or add one from a file you are allowed to use.' }),
+        el('button', { type: 'button', class: 'bbtn bible-add', onclick: () => $('bible-manage').click() }, 'Add a Bible…')));
       return;
     }
     if (bible.view === 'read') return renderChapter(body);
@@ -1171,6 +1172,19 @@
     if (bible.view !== 'read') { search.focus(); search.select(); }
   }
 
+  // A Bible was added or taken out (bible-add.js): show it, or another one if the open one is gone
+  async function reload(name) {
+    const chosen = name || bible.version;
+    bible.chapters.clear();
+    bible.words.clear();
+    await loadVersions();
+    app.state.status.bibles = bible.versions.length;
+    app.reloadLibrary();
+    const version = bible.versions.some((v) => v.name === chosen) ? chosen : bible.version;
+    if (version) await setVersion(version);
+    else { bible.books = []; clearChosen(); showBooks(); }
+  }
+
   function close() {
     if (bible.replace) {  // back to the usual settings
       bible.replace = null;
@@ -1184,6 +1198,7 @@
     $('bible').hidden = true;
     $('bible-edit').hidden = true;
     $('bible-look').hidden = true;
+    $('bible-files').hidden = true;
     bible.editing = null;
     bible.open = false;
   }
@@ -1202,7 +1217,7 @@
     $('bible-close').addEventListener('click', close);
     $('bible').addEventListener('mousedown', (e) => {
       if (e.target !== $('bible')) return;
-      if (!$('bible-edit').hidden) leaveEditor(); else if (!$('bible-look').hidden) leaveLook(); else close();
+      if (!$('bible-edit').hidden) leaveEditor(); else if (!$('bible-look').hidden) leaveLook(); else if (!$('bible-files').hidden) $('bible-files-close').click(); else close();
     });
     $('bible-search').addEventListener('input', (e) => {
       bible.query = e.target.value;
@@ -1286,6 +1301,7 @@
       if (e.key === 'Escape') {
         if (!$('menu').hidden) return;
         e.preventDefault();
+        if (!$('bible-files').hidden) { $('bible-files-close').click(); return; }
         if (!$('bible-look').hidden) { leaveLook(); return; }
         if (!$('bible-edit').hidden) { leaveEditor(); return; }
         if (bible.view === 'read' && bible.book) openBook(bible.book);
@@ -1294,7 +1310,7 @@
         return;
       }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName)
-        || !!(document.activeElement && document.activeElement.isContentEditable) || !$('bible-edit').hidden || !$('bible-look').hidden;
+        || !!(document.activeElement && document.activeElement.isContentEditable) || !$('bible-edit').hidden || !$('bible-look').hidden || !$('bible-files').hidden;
       if (bible.view === 'read' && !typing && !e.metaKey && !e.ctrlKey) {
         if (e.key === 'ArrowRight') { const n = nextChapter(); if (n) { e.preventDefault(); openChapter(n.book, n.chapter); } }
         if (e.key === 'ArrowLeft') { const p = previousChapter(); if (p) { e.preventDefault(); openChapter(p.book, p.chapter); } }
@@ -1309,5 +1325,5 @@
 
   bind();
   loadLook().then(() => { if (app.state.live && app.state.live.kind === 'bible') app.refreshService(); });
-  window.AbundantBible = { open, close, isOpen: () => bible.open, libraryPanel, openPassage, editItem, repick, stage, lookupReference, addReference };
+  window.AbundantBible = { open, close, reload, versions: () => bible.versions, isOpen: () => bible.open, libraryPanel, openPassage, editItem, repick, stage, lookupReference, addReference };
 })();

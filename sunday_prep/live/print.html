@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order of service</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="print.css">
+</head>
+<body>
+<header class="bar">
+  <strong>Print the order of service</strong>
+  <label><input type="checkbox" id="opt-times" checked> Times</label>
+  <label><input type="checkbox" id="opt-notes" checked> Notes</label>
+  <label><input type="checkbox" id="opt-words"> Words of songs and readings</label>
+  <label>Text size <select id="opt-size"><option value="11">Small</option><option value="13" selected>Normal</option><option value="16">Large</option></select></label>
+  <button id="print" type="button">Print</button>
+  <span id="say" role="status"></span>
+</header>
+<main id="sheet" class="sheet">
+  <h1 id="title" contenteditable="plaintext-only" spellcheck="false" title="Click to change this heading">Order of service</h1>
+  <p id="when" contenteditable="plaintext-only" spellcheck="false" title="Click to change this line"></p>
+  <div id="items"></div>
+</main>
+<script src="print.js"></script>
+</body>
+</html>

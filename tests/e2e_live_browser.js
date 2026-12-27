@@ -61,7 +61,9 @@ const check = (name, value) => { result.checks[name] = value === true; if (value
     check('bible_count_reported', status.bibles === 0 || status.bibles);
     await page.locator('.tab[data-tab="bibles"]').click();
     await page.fill('#lib-search', 'John 3:16');
-    check('no_bible_message', await waitFor(async () => (await page.locator('#lib-list').innerText()).includes('No Bible is installed'), 'bible msg'));
+    // with no Bible yet, the tab opens the Bible window, which offers to add one
+    check('no_bible_offers_adding', await waitFor(async () => (await page.locator('#bible-body').innerText()).includes('no Bible on this computer yet') && await page.locator('#bible-body button', { hasText: 'Add a Bible' }).isVisible(), 'no bible'));
+    await page.locator('#bible-close').click();
     await page.fill('#lib-search', '');
     await page.locator('.tab[data-tab="songs"]').click();
 
